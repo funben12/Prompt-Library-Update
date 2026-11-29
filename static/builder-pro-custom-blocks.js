@@ -508,6 +508,76 @@
             }
         },
         {
+            id: "prompt_improver", name: "Prompt Improver", icon: "auto_awesome", line: "Turns a draft prompt into a clearer, more useful one.",
+            def: {
+                role: "standard", icon: "auto_awesome", section: "instructions",
+                inputs: [{ label: "Draft prompt", type: "prompt", desc: "The prompt to improve" }, { label: "Context", desc: "Goals and constraints to preserve" }],
+                outputs: [{ label: "Improved prompt", type: "prompt" }, { label: "Changes", type: "list", desc: "What changed and why" }],
+                settings: [{ label: "Detail level", type: "select", options: ["concise", "balanced", "detailed"], defaultValue: "balanced" }],
+                template: "Improve {{input:draft_prompt}} using {{input:context}}. Preserve the original intent and constraints; do not invent missing facts. Use a {{setting:detail_level}} level of detail. Return {{output:improved_prompt}}, then list the main {{output:changes}} and any unresolved questions."
+            }
+        },
+        {
+            id: "task_planner", name: "Task Planner", icon: "rule", line: "Turns a goal into practical steps and milestones.",
+            def: {
+                role: "standard", icon: "rule", section: "instructions",
+                inputs: [{ label: "Goal", desc: "What needs to be achieved" }, { label: "Constraints", desc: "Resources, deadlines and limits" }],
+                outputs: [{ label: "Steps", type: "list" }, { label: "Milestones", type: "list" }],
+                settings: [{ label: "Plan detail", type: "select", options: ["overview", "practical", "detailed"], defaultValue: "practical" }],
+                template: "Plan how to achieve {{input:goal}} within {{input:constraints}}. Use a {{setting:plan_detail}} level of detail. Provide ordered {{output:steps}} and measurable {{output:milestones}}. Identify dependencies and assumptions; do not invent dates or resources."
+            }
+        },
+        {
+            id: "brainstormer", name: "Brainstormer", icon: "lightbulb", line: "Generates varied ideas for a topic.",
+            def: {
+                role: "standard", icon: "lightbulb", section: "instructions",
+                inputs: [{ label: "Topic", desc: "The subject or problem" }, { label: "Context", desc: "Audience, aims and limits" }],
+                outputs: [{ label: "Ideas", type: "list" }],
+                settings: [{ label: "Number of ideas", type: "number", defaultValue: "5" }, { label: "Style", type: "select", options: ["practical", "balanced", "experimental"], defaultValue: "balanced" }],
+                template: "Brainstorm {{setting:number_of_ideas}} distinct ideas for {{input:topic}}, considering {{input:context}}. Aim for a {{setting:style}} style. Return {{output:ideas}} with a short explanation of each; avoid repeating the same idea."
+            }
+        },
+        {
+            id: "question_generator", name: "Question Generator", icon: "forum", line: "Creates useful questions for a topic or brief.",
+            def: {
+                role: "standard", icon: "forum", section: "instructions",
+                inputs: [{ label: "Topic", desc: "The subject to explore" }, { label: "Context", desc: "Purpose and audience" }],
+                outputs: [{ label: "Questions", type: "list" }],
+                settings: [{ label: "Number of questions", type: "number", defaultValue: "5" }, { label: "Question type", type: "select", options: ["research", "interview", "clarification"], defaultValue: "research" }],
+                template: "Create {{setting:number_of_questions}} useful {{setting:question_type}} questions about {{input:topic}}, using {{input:context}}. Return {{output:questions}} as a numbered list. Make each question distinct and open-ended where appropriate."
+            }
+        },
+        {
+            id: "test_case_designer", name: "Test Case Designer", icon: "fact_check", line: "Designs normal, edge and failure test cases.",
+            def: {
+                role: "standard", icon: "fact_check", section: "instructions",
+                inputs: [{ label: "Requirement", desc: "What the system should do" }, { label: "Context", desc: "Relevant rules and constraints" }],
+                outputs: [{ label: "Test cases", type: "list" }, { label: "Gaps", type: "list" }],
+                settings: [{ label: "Detail level", type: "select", options: ["concise", "standard", "detailed"], defaultValue: "standard" }],
+                template: "Design {{setting:detail_level}} test cases for {{input:requirement}} using {{input:context}}. Cover normal behaviour, edge cases and failures. In {{output:test_cases}}, include setup or inputs, actions and expected results. List unclear requirements and assumptions in {{output:gaps}}; do not claim tests were run."
+            }
+        },
+        {
+            id: "guardrails", name: "Guardrails", icon: "shield", line: "Creates clear rules and boundaries for a task.",
+            def: {
+                role: "standard", icon: "shield", section: "instructions",
+                inputs: [{ label: "Task", desc: "The task the rules apply to" }, { label: "Constraints", desc: "Required boundaries and priorities" }],
+                outputs: [{ label: "Rules", type: "list" }, { label: "Open questions", type: "list" }],
+                settings: [{ label: "Rule style", type: "select", options: ["concise", "specific", "detailed"], defaultValue: "specific" }],
+                template: "Write {{setting:rule_style}} guardrails for {{input:task}} using {{input:constraints}}. Return {{output:rules}} as actionable dos and don'ts, including how to handle missing information. List contradictions or missing details in {{output:open_questions}} rather than guessing."
+            }
+        },
+        {
+            id: "creative_brief", name: "Creative Brief", icon: "auto_awesome", line: "Shapes an idea into a brief for artwork, music or writing.",
+            def: {
+                role: "standard", icon: "auto_awesome", section: "instructions",
+                inputs: [{ label: "Idea", desc: "The concept or starting point" }, { label: "Context", desc: "Audience, inspiration and constraints" }],
+                outputs: [{ label: "Brief" }, { label: "Open questions", type: "list" }],
+                settings: [{ label: "Medium", type: "select", options: ["artwork", "music", "writing", "other"], defaultValue: "artwork" }, { label: "Style", type: "text", defaultValue: "open to exploration" }],
+                template: "Develop {{input:idea}} into a creative brief for {{setting:medium}}, using {{input:context}} and the style {{setting:style}}. In {{output:brief}}, cover the purpose, audience, mood, key elements and constraints. Put unspecified decisions in {{output:open_questions}} rather than presenting them as facts."
+            }
+        },
+        {
             id: "comparer", name: "Comparer", icon: "compare_arrows", line: "Adjustable options in, a comparison and a pick out.",
             def: {
                 role: "standard", icon: "compare_arrows", section: "instructions",
