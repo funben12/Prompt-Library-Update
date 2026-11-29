@@ -759,3 +759,11 @@ Resulting state:
 - **Checked:** scripted Chromium against the app with a mocked save bridge: 38 of 38 export actions saved with the right file and content; as plain browser downloads: 18 of 18; Prompt Board export both ways. Python bridge unit test: `python -m unittest discover tests/exports` (5 tests, pywebview stubbed).
 - **Not checked:** the real WebView2 window on Windows (no Windows here). Confirm on the installed build that Save As opens for each export and that the file lands where chosen.
 - **Cache:** loader `?v=` is `20261117c`; `app.js` hash refreshed by `update_hash.py`.
+
+## Component library: exact copies replaced, 641 per category (2026-11-29)
+
+- `static/components-data.js` now holds 15,384 blocks: 641 in each of the 24 categories, every block text unique, plus 641 frameworks (unchanged). 941 exact copies were dropped (first occurrence kept) and new blocks were written in their place, then each category was filled to 641.
+- New blocks use the most common icon of their category. Entries are emitted as JSON-quoted strings grouped by category with comment headers. Header line 3 states the counts.
+- Safe for saved data: `app.js` builds `BLOCKS` from the file at runtime and nothing stores block indexes.
+- The phone app regenerates its copy with `scripts/build-components-data.js <path to this file>` in AI-App-Factory `apps/app-003-prompt-library-mobile` (phone 0.15.0 uses it).
+- Backup of the old file: `_rollbacks/components-data v-pre-dedupe-641.js`. Branch `prompt-library-phone-ui-redesign-5m0a4h`.
