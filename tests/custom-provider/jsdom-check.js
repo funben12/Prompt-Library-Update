@@ -78,9 +78,9 @@ async function boot(storage) {
     click('#configModelRefresh');
     await waitFor(() => /models from/.test($('#configModelHint').textContent));
     const opts = [...d.querySelectorAll('#configModelSelect option')].map(o => o.value);
-    check('refresh list reads the service model list', opts.includes('fake-small') && opts.includes('fake-large') && shown('#configModelSelect'), opts.join(',') + ' / ' + $('#configModelHint').textContent);
-    set('#configModelSelect', 'fake-large');
-    check('picking a listed model fills the saved value', $('#configModelInput').value === 'fake-large');
+    check('refresh list reads the service model list', opts.includes('fake-small') && opts.includes('free/glm-5.3-flash') && shown('#configModelSelect'), opts.join(',') + ' / ' + $('#configModelHint').textContent);
+    set('#configModelSelect', 'free/glm-5.3-flash');
+    check('picking a listed model fills the saved value', $('#configModelInput').value === 'free/glm-5.3-flash');
 
     click('#configTestBtn');
     t = await testResult();
@@ -98,7 +98,7 @@ async function boot(storage) {
     check('saved provider used by the AI tools', reply === 'OK from chat', reply);
     const get = async p => (await fetch(ORIGIN + p)).json();
     const saved = { keys: await get('/api/settings/ai-keys'), urls: await get('/api/settings/ai-baseurls'), fmts: await get('/api/settings/ai-formats'), models: await get('/api/settings/ai-models') };
-    check('key, address, format and model kept in the database', saved.keys.apinex === 'good-key' && /5882\/v1/.test(saved.urls.apinex) && saved.fmts.apinex === 'openai' && saved.models.apinex === 'fake-large' && saved.models.active_provider === 'apinex', JSON.stringify(saved));
+    check('key, address, format and model kept in the database', saved.keys.apinex === 'good-key' && /5882\/v1/.test(saved.urls.apinex) && saved.fmts.apinex === 'openai' && saved.models.apinex === 'free/glm-5.3-flash' && saved.models.active_provider === 'apinex', JSON.stringify(saved));
     const pageErrors = errors.filter(e => !/Could not load|Not implemented|Could not parse CSS/.test(e));
     w.close();
 

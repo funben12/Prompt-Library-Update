@@ -29,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/v1/models':
             if self._key() != GOOD:
                 return self._send(401, {'error': {'message': 'Invalid API key provided', 'type': 'auth'}})
-            return self._send(200, {'data': [{'id': 'fake-small'}, {'id': 'fake-large'}]})
+            return self._send(200, {'data': [{'id': 'fake-small'}, {'id': 'free/glm-5.3-flash'}]})
         self._send(404, None, raw=b'<html><body><h1>Not Found</h1></body></html>')
 
     def do_POST(self):
@@ -40,7 +40,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, None, raw=b'<html><body><h1>Not Found</h1></body></html>')
         if self._key() != GOOD:
             return self._send(401, {'error': {'message': 'Invalid API key provided', 'type': 'auth'}})
-        if data.get('model') not in ('fake-small', 'fake-large'):
+        if data.get('model') not in ('fake-small', 'free/glm-5.3-flash'):
             return self._send(400, {'error': {'message': 'Unknown model: ' + str(data.get('model'))}})
         if self.path == '/v1/messages':
             if self.headers.get('anthropic-version') != '2023-06-01':
