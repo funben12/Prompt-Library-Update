@@ -11,7 +11,7 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=f2729def-plx">
+<link rel="stylesheet" href="/static/app.css?v=2da73b88-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261122j">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261122j">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261116m">
@@ -1078,6 +1078,9 @@
         <button type="button" class="btn btn-ghost" id="configAddProviderBtn" style="width:100%;margin-bottom:var(--sp-3);">
           <span class="material-symbols-outlined" style="font-size:16px;">add</span> Add another provider
         </button>
+        <button type="button" class="btn btn-ghost" id="configRemoveProviderBtn" style="width:100%;margin-bottom:var(--sp-3);display:none;">
+          <span class="material-symbols-outlined" style="font-size:16px;">delete</span> <span id="configRemoveProviderLabel">Remove this provider</span>
+        </button>
         <div class="config-section-label">API Key</div>
         <div class="config-api-row">
           <input type="password" id="configApiKeyInput" class="form-input" placeholder="Paste your API key…" autocomplete="off" />
@@ -1101,11 +1104,25 @@
             <small>A stronger Claude model advises the larger rewrites before they finish. Slower and costs more.</small></span>
         </label>
         <div id="configBaseUrlRow" style="display:none;">
-          <div class="config-section-label" style="margin-top:var(--sp-3);">Endpoint URL</div>
+          <div class="config-section-label" style="margin-top:var(--sp-3);" id="configBaseUrlLabel">Service address</div>
           <div class="config-api-row">
-            <input type="text" id="configBaseUrlInput" class="form-input" placeholder="https://your-resource.openai.azure.com/openai/deployments/.../chat/completions?api-version=2024-06-01" autocomplete="off" />
+            <input type="text" id="configBaseUrlInput" class="form-input" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" />
+          </div>
+          <p class="config-hint" id="configBaseUrlHint">Paste the base address from the service's setup page, usually ending in /v1. The app adds /chat/completions itself.</p>
+          <div id="configFormatRow">
+            <div class="config-section-label" style="margin-top:var(--sp-3);">Request format</div>
+            <div class="config-api-row">
+              <select id="configFormatSelect" class="form-input" aria-label="Request format">
+                <option value="openai">OpenAI compatible (most services)</option>
+                <option value="anthropic">Anthropic compatible</option>
+              </select>
+            </div>
           </div>
         </div>
+        <button type="button" class="btn btn-ghost" id="configTestBtn" style="width:100%;margin-top:var(--sp-3);">
+          <span class="material-symbols-outlined" style="font-size:16px;">network_check</span> Test connection
+        </button>
+        <p class="config-test-result" id="configTestResult" role="status" aria-live="polite"></p>
         <p style="font-size:11px;color:var(--ink-4);margin-top:var(--sp-2);line-height:1.5;">Stored in your local database file. Never sent anywhere except the selected provider.</p>
       </div>
       <button type="button" class="btn btn-accent" id="configSaveBtn" style="width:100%;">
@@ -5180,7 +5197,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=79135ec6"></script>
+<script defer src="/static/app.js?v=9c665cd4"></script>
 <script defer src="/static/randomiser-motion.js?v=b58f9ac7"></script>
 <script defer src="/static/vartypes-3d.js?v=8848706c"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
