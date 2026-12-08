@@ -6780,10 +6780,11 @@ Here are my prompts:
         // the working copy callAI reads. Existing localStorage-only keys migrate up.
         (async () => {
             try {
-                const [dbKeys, dbBaseUrls, customProviders] = await Promise.all([
+                const [dbKeys, dbBaseUrls, customProviders, dbFormats] = await Promise.all([
                     api('/settings/ai-keys'),
                     api('/settings/ai-baseurls').catch(() => ({})),
-                    api('/settings/ai-providers').catch(() => [])
+                    api('/settings/ai-providers').catch(() => []),
+                    api('/settings/ai-formats').catch(() => ({}))
                 ]);
                 (customProviders || []).forEach(cp => _addProviderTab(cp.slug, cp.label));
                 const dbModels = await api('/settings/ai-models').catch(() => ({}));
@@ -6822,6 +6823,19 @@ Here are my prompts:
                             }
                         });
                     }
+                    const localFmt = localStorage.getItem(`pl_api_format_${p}`) || '';
+                    const remoteFmt = (dbFormats && dbFormats[p]) || '';
+                    if (remoteFmt && remoteFmt !== localFmt) {
+                        localStorage.setItem(`pl_api_format_${p}`, remoteFmt);
+                    } else if (localFmt && !remoteFmt) {
+                        await api('/settings/ai-formats', {
+                            method: 'POST',
+                            body: {
+                                provider: p,
+                                format: localFmt
+                            }
+                        });
+                    }
                 }
             } catch (e) {
                 console.warn('ai-key sync:', e);
@@ -6851,12 +6865,8 @@ Here are my prompts:
             const saved = localStorage.getItem(`pl_api_key_${provider}`) || '';
             const input = $('#configApiKeyInput');
             if (input) input.value = saved;
-            const needsEndpoint = !['openai','anthropic','gemini','openrouter','mistral','groq','deepseek','xai','cohere','perplexity'].includes(provider);
+            _configSyncEndpointRow(provider);
             _configSyncModelRow(provider);
-            const baseUrlRow = $('#configBaseUrlRow');
-            const baseUrlInput = $('#configBaseUrlInput');
-            baseUrlRow && (baseUrlRow.style.display = needsEndpoint ? '' : 'none');
-            if (baseUrlInput && needsEndpoint) baseUrlInput.value = localStorage.getItem(`pl_base_url_${provider}`) || '';
         }
         if (tabsContainer) {
             tabsContainer.addEventListener('click', e => {
@@ -6869,7 +6879,7 @@ Here are my prompts:
         const addProviderBtn = $('#configAddProviderBtn');
         if (addProviderBtn) {
             addProviderBtn.addEventListener('click', async () => {
-                const label = (prompt('Provider name (e.g. Stability, ElevenLabs, custom endpoint):') || '').trim();
+                const label = (prompt('Name this provider (for example APInex, LM Studio, or any OpenAI compatible service):') || '').trim();
                 if (!label) return;
                 const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
                 if (!slug) {
@@ -6914,6 +6924,8 @@ Here are my prompts:
         }
         const modelRefresh = $('#configModelRefresh');
         if (modelRefresh) modelRefresh.addEventListener('click', _configRefreshModels);
+        const testBtn = $('#configTestBtn');
+        if (testBtn) testBtn.addEventListener('click', _configTestConnection);
 
         // Save button
         const saveBtn = $('#configSaveBtn');
@@ -6921,7 +6933,7 @@ Here are my prompts:
             saveBtn.addEventListener('click', () => {
                 const provider = ($$('.config-provider-tab.active')[0]?.dataset.provider) || 'openai';
                 const key = $('#configApiKeyInput')?.value?.trim() || '';
-                const needsEndpoint = !['openai','anthropic','gemini','openrouter','mistral','groq','deepseek','xai','cohere','perplexity'].includes(provider);
+                const needsEndpoint = _aiNeedsEndpoint(provider);
                 const model = $('#configModelInput')?.value?.trim() || '';
                 if (model) localStorage.setItem(_aiModelKey(provider), model);
                 else localStorage.removeItem(_aiModelKey(provider));
@@ -6930,6 +6942,17 @@ Here are my prompts:
                     const advisorOn = $('#configAdvisorToggle')?.checked ? '1' : '';
                     localStorage.setItem('pl_ai_advisor', advisorOn);
                     _aiSaveSetting('second_opinion', advisorOn);
+                }
+                if (_aiIsCustom(provider)) {
+                    const fmt = $('#configFormatSelect')?.value === 'anthropic' ? 'anthropic' : 'openai';
+                    localStorage.setItem(`pl_api_format_${provider}`, fmt);
+                    api('/settings/ai-formats', {
+                        method: 'POST',
+                        body: {
+                            provider,
+                            format: fmt
+                        }
+                    }).catch(() => {});
                 }
                 if (needsEndpoint) {
                     const url = $('#configBaseUrlInput')?.value?.trim() || '';
@@ -7021,6 +7044,11 @@ Here are my prompts:
 
     function _configDefaultHint(provider) {
         const def = _aiDefaultModel(provider);
+        if (_aiIsCustom(provider)) {
+            return _configCachedModels(provider)
+                ? 'Showing the list the service returned.'
+                : 'Type the model name the service lists, or press Refresh list to ask it.';
+        }
         if (!_CONFIG_MODELS[provider]) return def ? 'Leave blank to use ' + def + '.' : 'Use the model name your endpoint expects.';
         return _configCachedModels(provider)
             ? 'Showing the list your provider returned. Models it no longer offers are marked.'
@@ -7031,9 +7059,10 @@ Here are my prompts:
     function _configRenderModelSelect(provider, current) {
         const sel = $('#configModelSelect'), input = $('#configModelInput'), refresh = $('#configModelRefresh');
         if (!sel || !input) return;
-        const hasList = !!_CONFIG_MODELS[provider];
+        const custom = _aiIsCustom(provider);
+        const hasList = !!_CONFIG_MODELS[provider] || (custom && !!_configCachedModels(provider));
         sel.style.display = hasList ? '' : 'none';
-        if (refresh) refresh.style.display = hasList ? '' : 'none';
+        if (refresh) refresh.style.display = (hasList || custom) ? '' : 'none';
         if (!hasList) { input.style.display = ''; input.value = current; return; }
         const cached = _configCachedModels(provider);
         const ids = (cached ? cached.ids : _CONFIG_MODELS[provider]).slice();
@@ -7045,7 +7074,7 @@ Here are my prompts:
             o.textContent = label;
             sel.appendChild(o);
         };
-        add('', 'Default' + (def ? ' (' + def + ')' : ''));
+        add('', def ? 'Default (' + def + ')' : 'Choose a model');
         ids.forEach(id => add(id, id));
         if (current && !ids.includes(current)) add(current, current + (cached ? ' (no longer listed)' : ' (saved)'));
         add(_CONFIG_CUSTOM, 'Other model name…');
@@ -7055,7 +7084,7 @@ Here are my prompts:
     }
 
     // Ask the provider for its current chat models. Returns an array of ids.
-    async function _configFetchModels(provider, key) {
+    async function _configFetchModels(provider, key, extra) {
         const getJson = async (url, headers) => {
             const res = await _aiFetch(url, { headers: headers || {} }, 15000);
             const d = await res.json().catch(() => ({}));
@@ -7081,6 +7110,15 @@ Here are my prompts:
         } else if (provider === 'cohere') {
             const d = await getJson('https://api.cohere.com/v1/models?endpoint=chat&page_size=100', bearer);
             ids = (d.models || []).map(m => m.name);
+        } else if (_aiIsCustom(provider)) {
+            const base = (extra && extra.baseUrl) || localStorage.getItem('pl_base_url_' + provider) || '';
+            if (!base) throw new Error('Paste the service address first');
+            const format = (extra && extra.format) || _aiFormat(provider);
+            const r = await _aiRelay(_aiCustomUrl(base, format, 'models'), 'GET', _aiCustomHeaders(format, key), null, 20000);
+            if (r.status < 200 || r.status >= 300) throw new Error(_aiServiceError(r.status, r.text));
+            let d;
+            try { d = JSON.parse(r.text); } catch (e) { throw new Error('The service did not reply with a model list'); }
+            ids = (Array.isArray(d) ? d : (d.data || d.models || [])).map(m => String(typeof m === 'string' ? m : (m.id || m.name || '')).replace(/^models\//, ''));
         } else {
             throw new Error('This provider does not publish a model list. Use Other model name.');
         }
@@ -7101,12 +7139,16 @@ Here are my prompts:
         if (btn) btn.disabled = true;
         _configModelMessage('Asking ' + label + ' for its models…');
         try {
-            const ids = await _configFetchModels(provider, key);
+            const ids = await _configFetchModels(provider, key, {
+                baseUrl: ($('#configBaseUrlInput')?.value || '').trim(),
+                format: $('#configFormatSelect')?.value || ''
+            });
             try { localStorage.setItem('pl_models_' + provider, JSON.stringify({ at: Date.now(), ids })); } catch (e) {}
             _configRenderModelSelect(provider, (input?.value || '').trim());
             _configModelMessage(ids.length + ' models from ' + label + '. Any saved model it no longer offers is marked.');
         } catch (e) {
-            _configModelMessage('Could not load the list: ' + (e.message || 'unknown error') + '. The built-in shortlist is still available.', true);
+            const tail = _CONFIG_MODELS[provider] ? ' The built-in shortlist is still available.' : ' You can still type the model name.';
+            _configModelMessage('Could not load the list. ' + String(e.message || 'Unknown error').replace(/[.\s]*$/, '.') + tail, true);
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -7133,12 +7175,73 @@ Here are my prompts:
         const key = localStorage.getItem(`pl_api_key_${provider}`) || '';
         const input = $('#configApiKeyInput');
         if (input) input.value = key;
-        const needsEndpoint = !['openai','anthropic','gemini','openrouter','mistral','groq','deepseek','xai','cohere','perplexity'].includes(provider);
+        _configSyncEndpointRow(provider);
         _configSyncModelRow(provider);
-        const baseUrlRow = $('#configBaseUrlRow');
-        const baseUrlInput = $('#configBaseUrlInput');
-        baseUrlRow && (baseUrlRow.style.display = needsEndpoint ? '' : 'none');
-        if (baseUrlInput && needsEndpoint) baseUrlInput.value = localStorage.getItem(`pl_base_url_${provider}`) || '';
+    }
+
+    // Show the address and format fields for providers without a fixed address
+    function _configSyncEndpointRow(provider) {
+        const needs = _aiNeedsEndpoint(provider), custom = _aiIsCustom(provider);
+        const row = $('#configBaseUrlRow'), input = $('#configBaseUrlInput');
+        if (row) row.style.display = needs ? '' : 'none';
+        if (input) {
+            input.value = needs ? (localStorage.getItem(`pl_base_url_${provider}`) || '') : '';
+            input.placeholder = custom ? 'https://api.example.com/v1' : 'https://your-resource.openai.azure.com/openai/deployments/.../chat/completions?api-version=2024-06-01';
+        }
+        const label = $('#configBaseUrlLabel');
+        if (label) label.textContent = custom ? 'Service address' : 'Endpoint URL';
+        const hint = $('#configBaseUrlHint');
+        if (hint) hint.textContent = custom
+            ? 'Paste the base address from the service\'s setup page, usually ending in /v1. The app adds the rest.'
+            : 'Paste the full deployment address from the Azure portal.';
+        const fmtRow = $('#configFormatRow');
+        if (fmtRow) fmtRow.style.display = custom ? '' : 'none';
+        const fmt = $('#configFormatSelect');
+        if (fmt) fmt.value = _aiFormat(provider);
+        _configTestMessage('');
+    }
+
+    function _configTestMessage(text, kind) {
+        const el = $('#configTestResult');
+        if (!el) return;
+        el.textContent = text || '';
+        el.classList.toggle('is-ok', kind === 'ok');
+        el.classList.toggle('is-error', kind === 'error');
+    }
+
+    // Send one short message with what is in the form now, and show the service's own reply or error
+    async function _configTestConnection() {
+        const tab = $$('.config-provider-tab.active')[0];
+        const provider = (tab && tab.dataset.provider) || 'openai';
+        const label = ((tab && tab.textContent) || 'the provider').trim();
+        const key = ($('#configApiKeyInput')?.value || '').trim();
+        if (!key) {
+            _configTestMessage('Paste your API key first.', 'error');
+            return;
+        }
+        const opts = { provider, key, model: ($('#configModelInput')?.value || '').trim(), plain: true, timeoutMs: 45000 };
+        if (_aiNeedsEndpoint(provider)) {
+            opts.baseUrl = ($('#configBaseUrlInput')?.value || '').trim();
+            if (!opts.baseUrl) {
+                _configTestMessage('Paste the service address first.', 'error');
+                return;
+            }
+            if (_aiIsCustom(provider)) opts.format = $('#configFormatSelect')?.value === 'anthropic' ? 'anthropic' : 'openai';
+        }
+        const btn = $('#configTestBtn');
+        if (btn) btn.disabled = true;
+        _configTestMessage('Sending a short test message to ' + label + '…');
+        try {
+            const reply = await callAI('You are a connection test. Reply with the single word OK.', 'Test', 64, opts);
+            const where = opts.format ? '\nAddress used: ' + _aiCustomUrl(opts.baseUrl, opts.format, 'chat') : '';
+            const model = opts.model || _aiModel(provider) || 'the service default';
+            _configTestMessage('Connected to ' + label + '. Model: ' + model + '. Reply: ' + (reply ? reply.slice(0, 80) : '(empty)') + where + '\nPress Save settings to keep it.', 'ok');
+        } catch (e) {
+            const where = opts.format ? '\nAddress used: ' + _aiCustomUrl(opts.baseUrl, opts.format, 'chat') : '';
+            _configTestMessage('Test failed. ' + (e.message || 'Unknown error') + where, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     }
 
     /* ── AI Role Generation ──────────────────────────────────────────────────── */
@@ -22094,6 +22197,100 @@ Must avoid: [Anything sensitive or previously declined]`
         return provider === 'openrouter' ? 'pl_openrouter_model' : 'pl_model_' + provider;
     }
 
+    // Built-in providers have a fixed address; any other needs one saved in Settings
+    function _aiNeedsEndpoint(provider) {
+        return !['openai','anthropic','gemini','openrouter','mistral','groq','deepseek','xai','cohere','perplexity'].includes(provider);
+    }
+
+    // A provider the user added themselves (Azure keeps its own full-address handling)
+    function _aiIsCustom(provider) {
+        return _aiNeedsEndpoint(provider) && provider !== 'azure_openai';
+    }
+
+    function _aiFormat(provider) {
+        return localStorage.getItem('pl_api_format_' + provider) === 'anthropic' ? 'anthropic' : 'openai';
+    }
+
+    // Turn a pasted base address into the full chat or model list address
+    function _aiCustomUrl(base, format, kind) {
+        let u = String(base || '').trim();
+        if (!u) return '';
+        let q = '';
+        const qi = u.indexOf('?');
+        if (qi !== -1) {
+            q = u.slice(qi);
+            u = u.slice(0, qi);
+        }
+        u = u.replace(/\/+$/, '').replace(/\/(chat\/completions|messages|models)$/i, '');
+        if (format === 'anthropic' && !/\/v\d+[a-z]*$/i.test(u)) u += '/v1';
+        const tail = kind === 'models' ? '/models' : (format === 'anthropic' ? '/messages' : '/chat/completions');
+        return u + tail + q;
+    }
+
+    function _aiCustomHeaders(format, key) {
+        const h = { 'Authorization': 'Bearer ' + key };
+        if (format === 'anthropic') {
+            h['x-api-key'] = key;
+            h['anthropic-version'] = '2023-06-01';
+        }
+        return h;
+    }
+
+    // Custom providers go through the local Flask app, so the browser's cross-site rules can't hide the reply
+    async function _aiRelay(url, method, headers, payload, timeoutMs) {
+        const r = await api('/ai/relay', {
+            method: 'POST',
+            body: { url, method, headers, payload, timeout: Math.round((timeoutMs || 60000) / 1000) }
+        });
+        if (!r || (!r.status && r.error)) throw new Error((r && r.error) || 'No reply from the local app');
+        return { status: r.status, text: r.body || '' };
+    }
+
+    // Plain words for a failed reply, keeping the service's own error text
+    function _aiServiceError(status, text) {
+        let msg = '';
+        try {
+            const d = JSON.parse(text);
+            const e = d && d.error !== undefined ? d.error : d;
+            msg = typeof e === 'string' ? e : ((e && (e.message || e.msg || e.detail || e.error)) || (d && (d.message || d.detail)) || '');
+            if (msg && typeof msg !== 'string') msg = JSON.stringify(msg);
+            if (!msg) msg = JSON.stringify(d).slice(0, 300);
+        } catch (err) {
+            msg = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+        }
+        msg = String(msg).trim().replace(/[.\s]+$/, '');
+        const why = (status === 401 || status === 403) ? ' The service turned the key down. Check the key, and that it belongs to this service.'
+            : status === 404 ? ' Check the service address (most end in /v1) and the model name.'
+            : status === 429 ? ' The service is rate limiting, or the account is out of credit.'
+            : '';
+        return 'The service replied ' + status + (msg ? ': ' + msg : '') + '.' + why;
+    }
+
+    async function _aiCustomCall(provider, apiKey, model, systemPrompt, userMsg, maxTokens, opts) {
+        const base = opts.baseUrl != null ? opts.baseUrl : (localStorage.getItem('pl_base_url_' + provider) || '');
+        if (!base) throw new Error('No service address set for this provider. Add one in Settings.');
+        const format = opts.format || _aiFormat(provider);
+        const payload = format === 'anthropic'
+            ? { ...(model ? { model } : {}), ...(systemPrompt ? { system: systemPrompt } : {}), messages: [{ role: 'user', content: userMsg }], max_tokens: maxTokens }
+            : { ...(model ? { model } : {}), messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userMsg }], max_tokens: maxTokens };
+        const r = await _aiRelay(_aiCustomUrl(base, format, 'chat'), 'POST', _aiCustomHeaders(format, apiKey), payload, opts.timeoutMs || 120000);
+        if (r.status < 200 || r.status >= 300) throw new Error(_aiServiceError(r.status, r.text));
+        let data;
+        try {
+            data = JSON.parse(r.text);
+        } catch (e) {
+            const said = r.text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+            throw new Error('The service replied, but not in the expected format. Check the address and request format.' + (said ? ' It said: ' + said : ''));
+        }
+        if (data && data.error) throw new Error(_aiServiceError(r.status, r.text));
+        if (format === 'anthropic') {
+            if (opts.json && data.stop_reason === 'max_tokens') throw new Error('Reply hit the token limit, try again');
+            return (data.content || []).filter(b => b.type === 'text').map(b => b.text || '').join('').trim();
+        }
+        if (opts.json && data.choices?.[0]?.finish_reason === 'length') throw new Error('Reply hit the token limit, try again');
+        return (data.choices?.[0]?.message?.content || '').trim();
+    }
+
     function _aiModel(provider) {
         return localStorage.getItem(_aiModelKey(provider)) || _aiDefaultModel(provider);
     }
@@ -22219,10 +22416,11 @@ Must avoid: [Anything sensitive or previously declined]`
     async function callAI(systemPrompt, userMsg, maxTokens, opts) {
         maxTokens = maxTokens || 1200;
         opts = opts || {};
-        const provider = localStorage.getItem('pl_ai_provider') || 'openai';
-        const apiKey = localStorage.getItem('pl_api_key_' + provider) || '';
+        // opts.provider, key, model, baseUrl and format let Test connection try unsaved settings
+        const provider = opts.provider || localStorage.getItem('pl_ai_provider') || 'openai';
+        const apiKey = opts.key != null ? opts.key : (localStorage.getItem('pl_api_key_' + provider) || '');
         if (!apiKey) throw new Error('No API key — add one in Settings (⚙ bottom left)');
-        const model = _aiModel(provider);
+        const model = opts.model || _aiModel(provider);
         const cutOff = () => {
             throw new Error('Reply hit the token limit — try again');
         };
@@ -22376,10 +22574,12 @@ Must avoid: [Anything sensitive or previously declined]`
             if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
             return (data.choices?.[0]?.message?.content || '').trim();
 
+        } else if (_aiIsCustom(provider)) {
+            return _aiCustomCall(provider, apiKey, model, systemPrompt, userMsg, maxTokens, opts);
+
         } else {
-            // Azure OpenAI or a custom-added provider — both need a stored
-            // endpoint URL since there's no single well-known base URL.
-            const baseUrl = localStorage.getItem('pl_base_url_' + provider) || '';
+            // Azure OpenAI needs its full stored deployment URL
+            const baseUrl = opts.baseUrl != null ? opts.baseUrl : (localStorage.getItem('pl_base_url_' + provider) || '');
             if (!baseUrl) throw new Error(`No endpoint URL set for "${provider}" — add one in Settings`);
             const isAzure = provider === 'azure_openai';
             const headers = {
