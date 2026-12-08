@@ -4005,6 +4005,22 @@ def save_ai_provider():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/settings/ai-providers/<slug>', methods=['DELETE'])
+def delete_ai_provider(slug):
+    """Remove a custom provider tab and everything saved for it (key, address, format, model)."""
+    if not re.match(r'^[a-z0-9_]{1,40}$', slug):
+        return jsonify({'error': 'invalid provider'}), 400
+    try:
+        with get_db() as con:
+            if not con.execute("SELECT 1 FROM settings WHERE key = ?", ('ai_customprovider_' + slug,)).fetchone():
+                return jsonify({'error': 'not a custom provider'}), 404
+            for prefix in ('ai_customprovider_', 'ai_apikey_', 'ai_baseurl_', 'ai_format_', 'ai_model_'):
+                con.execute("DELETE FROM settings WHERE key = ?", (prefix + slug,))
+            con.execute("DELETE FROM settings WHERE key = 'ai_model_active_provider' AND value = ?", (slug,))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/settings/ai-formats', methods=['GET'])
 def get_ai_formats():
     """Return the request format (openai or anthropic) chosen for each custom provider."""

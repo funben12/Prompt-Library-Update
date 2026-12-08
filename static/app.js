@@ -6927,6 +6927,36 @@ Here are my prompts:
         const testBtn = $('#configTestBtn');
         if (testBtn) testBtn.addEventListener('click', _configTestConnection);
 
+        // Remove a provider you added yourself, with everything saved for it
+        const removeProviderBtn = $('#configRemoveProviderBtn');
+        if (removeProviderBtn) {
+            removeProviderBtn.addEventListener('click', async () => {
+                const tab = $$('.config-provider-tab.active')[0];
+                const slug = tab && tab.dataset.provider;
+                if (!slug || !_aiIsCustom(slug)) return;
+                const label = tab.textContent.trim();
+                if (!confirm('Remove ' + label + '? Its key, address and model are deleted from this computer. Your prompts stay as they are.')) return;
+                try {
+                    await api('/settings/ai-providers/' + encodeURIComponent(slug), { method: 'DELETE' });
+                } catch (e) {
+                    if (!/API 404/.test(e.message || '')) {
+                        toast('Could not remove ' + label, 'error');
+                        return;
+                    }
+                }
+                ['pl_api_key_', 'pl_base_url_', 'pl_api_format_', 'pl_models_'].forEach(k => localStorage.removeItem(k + slug));
+                localStorage.removeItem(_aiModelKey(slug));
+                if (localStorage.getItem('pl_ai_provider') === slug) {
+                    localStorage.setItem('pl_ai_provider', 'openai');
+                    _aiSaveSetting('active_provider', 'openai');
+                }
+                tab.remove();
+                const first = $('.config-provider-tab[data-provider="openai"]') || $$('.config-provider-tab')[0];
+                if (first) _selectProviderTab(first);
+                toast(label + ' removed', 'success');
+            });
+        }
+
         // Save button
         const saveBtn = $('#configSaveBtn');
         if (saveBtn) {
@@ -6966,10 +6996,14 @@ Here are my prompts:
                         }
                     }).catch(() => {});
                 }
+                // A provider with no address can't answer, so it doesn't become the one the AI tools use
+                const missingAddress = needsEndpoint && !($('#configBaseUrlInput')?.value?.trim());
                 if (key) {
                     localStorage.setItem(`pl_api_key_${provider}`, key);
-                    localStorage.setItem('pl_ai_provider', provider);
-                    _aiSaveSetting('active_provider', provider);
+                    if (!missingAddress) {
+                        localStorage.setItem('pl_ai_provider', provider);
+                        _aiSaveSetting('active_provider', provider);
+                    }
                     api('/settings/ai-keys', {
                         method: 'POST',
                         body: {
@@ -6979,10 +7013,10 @@ Here are my prompts:
                     }).catch(() => {});
                     const status = $('#configStatus');
                     if (status) {
-                        status.textContent = 'Saved to your database.';
+                        status.textContent = missingAddress ? 'Key saved. Add the service address before the AI tools can use it.' : 'Saved to your database.';
                         setTimeout(() => {
                             status.textContent = '';
-                        }, 2000);
+                        }, missingAddress ? 5000 : 2000);
                     }
                 } else {
                     localStorage.removeItem(`pl_api_key_${provider}`);
@@ -7196,6 +7230,11 @@ Here are my prompts:
             : 'Paste the full deployment address from the Azure portal.';
         const fmtRow = $('#configFormatRow');
         if (fmtRow) fmtRow.style.display = custom ? '' : 'none';
+        const removeBtn = $('#configRemoveProviderBtn');
+        if (removeBtn) removeBtn.style.display = custom ? '' : 'none';
+        const removeLabel = $('#configRemoveProviderLabel');
+        const tab = $(`.config-provider-tab[data-provider="${provider}"]`);
+        if (removeLabel) removeLabel.textContent = 'Remove ' + ((tab && tab.textContent.trim()) || 'this provider');
         const fmt = $('#configFormatSelect');
         if (fmt) fmt.value = _aiFormat(provider);
         _configTestMessage('');

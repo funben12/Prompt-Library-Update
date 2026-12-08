@@ -43,6 +43,24 @@ class CustomProviderTests(unittest.TestCase):
         self.c.post('/api/settings/ai-formats', json={'provider': 'apinex', 'format': ''})
         self.assertNotIn('apinex', self.c.get('/api/settings/ai-formats').get_json())
 
+    def test_remove_custom_provider_clears_everything(self):
+        c = self.c
+        c.post('/api/settings/ai-providers', json={'slug': 'oops', 'label': 'Oops'})
+        c.post('/api/settings/ai-keys', json={'provider': 'oops', 'key': 'k'})
+        c.post('/api/settings/ai-formats', json={'provider': 'oops', 'format': 'openai'})
+        c.post('/api/settings/ai-models', json={'provider': 'active_provider', 'model': 'oops'})
+        self.assertEqual(c.delete('/api/settings/ai-providers/oops').status_code, 200)
+        self.assertNotIn('oops', [p['slug'] for p in c.get('/api/settings/ai-providers').get_json()])
+        self.assertNotIn('oops', c.get('/api/settings/ai-keys').get_json())
+        self.assertNotIn('oops', c.get('/api/settings/ai-formats').get_json())
+        self.assertNotEqual(c.get('/api/settings/ai-models').get_json().get('active_provider'), 'oops')
+
+    def test_built_in_provider_cannot_be_removed(self):
+        c = self.c
+        c.post('/api/settings/ai-keys', json={'provider': 'openai', 'key': 'keep-me'})
+        self.assertEqual(c.delete('/api/settings/ai-providers/openai').status_code, 404)
+        self.assertEqual(c.get('/api/settings/ai-keys').get_json().get('openai'), 'keep-me')
+
     def test_chat_ok(self):
         d = self.relay(url=BASE + '/chat/completions', headers={'Authorization': 'Bearer good-key'},
                        payload={'model': 'fake-small', 'messages': [{'role': 'user', 'content': 'hi'}]})

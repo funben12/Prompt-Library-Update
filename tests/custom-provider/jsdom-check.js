@@ -114,7 +114,34 @@ async function boot(storage) {
     check('built-in provider hides the address row', $2('#configBaseUrlRow').style.display === 'none');
     $2('.config-provider-tab[data-provider="azure_openai"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
     check('Azure keeps full endpoint field, no format choice', $2('#configBaseUrlRow').style.display === '' && $2('#configFormatRow').style.display === 'none' && $2('#configBaseUrlLabel').textContent === 'Endpoint URL');
-    check('no script errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
+    // Cancelling the name box leaves no blank provider
+    const tabsBefore = d.querySelectorAll('.config-provider-tab').length;
+    w.prompt = () => null;
+    $2('#configAddProviderBtn').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await sleep(300);
+    check('cancelling Add another provider leaves nothing behind', d.querySelectorAll('.config-provider-tab').length === tabsBefore);
+
+    // A provider saved with a key but no address does not take over the AI tools
+    w.prompt = () => 'Oops';
+    $2('#configAddProviderBtn').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    for (let i = 0; i < 30 && !$2('.config-provider-tab.active[data-provider="oops"]'); i++) await sleep(100);
+    $2('#configApiKeyInput').value = 'stray';
+    $2('#configSaveBtn').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await sleep(500);
+    check('half set up provider does not become active', w.localStorage.getItem('pl_ai_provider') === 'apinex' && /Add the service address/.test($2('#configStatus').textContent), w.localStorage.getItem('pl_ai_provider') + ' / ' + $2('#configStatus').textContent);
+    check('Remove button shown for custom provider', $2('#configRemoveProviderBtn').style.display === '' && /Remove Oops/.test($2('#configRemoveProviderLabel').textContent));
+
+    // Remove works on an unfinished provider even if an older version made it active
+    w.localStorage.setItem('pl_ai_provider', 'oops');
+    w.confirm = () => true;
+    $2('#configRemoveProviderBtn').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await sleep(800);
+    const after = { provs: await get('/api/settings/ai-providers'), keys: await get('/api/settings/ai-keys'), models: await get('/api/settings/ai-models') };
+    check('Remove deletes the tab and everything saved for it', !$2('.config-provider-tab[data-provider="oops"]') && !after.provs.some(p => p.slug === 'oops') && !('oops' in after.keys) && !w.localStorage.getItem('pl_api_key_oops'), JSON.stringify(after));
+    check('Remove hands the AI tools back to OpenAI', w.localStorage.getItem('pl_ai_provider') === 'openai' && after.models.active_provider === 'openai' && $2('.config-provider-tab.active').dataset.provider === 'openai');
+    check('Remove button hidden on built-in tabs', $2('#configRemoveProviderBtn').style.display === 'none');
+    check('APInex untouched', after.provs.some(p => p.slug === 'apinex') && after.keys.apinex === 'good-key');
+    check('no script errors', pageErrors.length === 0 && errors.filter(e => !/Could not load|Not implemented|Could not parse CSS/.test(e)).length === 0, pageErrors.concat(errors).slice(0, 3).join(' | '));
     w.close();
 })().catch(e => { console.error(e); failed++; }).finally(() => {
     kids.forEach(k => k.kill());
