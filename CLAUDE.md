@@ -303,3 +303,28 @@ A Pro workspace opened from the launcher's My Favorites list. It is a node canva
 - `grep -c "<script" static/index.html` is **11** (re-checked 2026-11-16, combine-prompts.js restored; was 10 on 2026-11-15, deck-shuffles.js and dice-rolls.js added: components-data, forge-frameworks, xray-views, qrcode.min, app.js, randomiser-motion, vartypes-3d, inline bootstrap), not 5 or 3. Use 10 in the truncation check and the triage list.
 - `Prompt Library Interface Files/` is not in this git repository. It may exist only on Eugene's machine. If it is missing, work from the live files in `static/`.
 - Browser checks in cloud sessions have been run with scripted Playwright (the `playwright` Node library with headless Chromium) against a disposable data folder. The Playwright MCP tools were not tried there, so the rule above still stands for local sessions.
+
+
+---
+
+## Meta Prompt Architect (added 2026-12-03)
+
+A Pro workspace in the launcher's Build list. A prompt studio for meta, modular, framework and system prompts, built from stackable blocks with blanks, show or hide rules and optional routing. Easy mode by default, Advanced behind a header switch. Details are in MEMORY.md.
+
+**It does not live in `app.js`.** Four files own it, plus a test:
+
+- `static/meta-architect-engine.js` -- compile engine, no DOM. Exposes `window.PLMeta`.
+- `static/meta-architect-data.js` -- starters and ready made blocks as data. Exposes `window.PLMetaData`.
+- `static/meta-architect.js` -- the interface. Exposes `window.openMetaArchitectWorkspace`, `window.PL_closeMetaArchitect`, `window.__mpa` (tests).
+- `static/meta-architect.css` -- all styles.
+- `tests/meta-architect/engine.test.js` -- run `node tests/meta-architect/engine.test.js` after any change to the engine or the data.
+
+**Rules for this workspace:**
+
+1. Every id and class is prefixed `mpa-`, and every CSS rule sits under `#metaArchitectWorkspace`. Check a class name is not already a utility class before reusing it (a state class once shared a name with a `display: none` helper).
+2. Colours come from `app.css` tokens only. No hex values, no blur. Icons are Material Symbols.
+3. Keep Easy mode plain: Block, Blank, Path. Technical words (routing, variables, conditions) belong in Advanced mode only.
+4. **Cache busting is separate.** `update_hash.py` does not touch these files. They carry a hand set `?v=` in `index.html` (the stylesheet link and the loader line, currently `20261203a`). Bump it whenever one of them changes.
+5. Storage is localStorage `meta-architect.v1` only. No schema change.
+6. The grip for drag and drop is a `<span draggable>`, not a `<button>`: Chromium does not start a drag from a button.
+7. Never use `window.prompt`, `alert` or `confirm`: PyWebView does not reliably show them. Use the in page dialogs.
