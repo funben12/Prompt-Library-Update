@@ -146,7 +146,7 @@
     }
     const m = f.fr, T = mul(f.n, R);
     const mat = `matrix3d(${[m.u[0], m.u[1], m.u[2], 0, m.d[0], m.d[1], m.d[2], 0, m.n[0], m.n[1], m.n[2], 0, T[0], T[1], T[2], 1].map(f4).join(',')})`;
-    return `<svg class="vd3-f" data-i="${i}" width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" style="left:${-h}px;top:${-h}px;transform:${mat}" aria-hidden="true"><polygon class="vd3-o" points="${poly}" style="stroke-width:${f4(2 * ROUND * R + 3)}px"/><polygon class="vd3-p" points="${poly}" style="stroke-width:${rw}px"/><polygon class="vd3-s" points="${poly}" style="stroke-width:${rw}px" opacity="${shade}"/>${body}</svg>`;
+    return `<svg class="vd3-f" data-i="${i}" data-n="${f.n.map(f4).join(',')}" width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" style="left:${-h}px;top:${-h}px;transform:${mat}" aria-hidden="true"><polygon class="vd3-o" points="${poly}" style="stroke-width:${f4(2 * ROUND * R + 3)}px"/><polygon class="vd3-p" points="${poly}" style="stroke-width:${rw}px"/><polygon class="vd3-s" points="${poly}" style="stroke-width:${rw}px" opacity="${shade}"/><polygon class="vd3-h" points="${poly}" style="stroke-width:${rw}px" opacity="0"/>${body}</svg>`;
   }
   // labels: the text for each value index; pose: a transform string for the cube
   function cubeHtml(sides, labels, d, pose, pips) {
@@ -334,6 +334,35 @@
   M.rolls = M.rolls || {};
   M.rolls.tumble = M.rolls.tumble || throwDie;
   M.dice = { geom, facing, IDLE, unit, f4, rand, clamp, room, sweeps };
+  // ---- light: each face is shaded by where it points now, not where it points on the model, so the die reads as a solid ----
+  const LIGHT = unit([-0.5, -0.7, 0.55]);
+  function relight(cube) {
+    let mx = null;
+    try { const t = getComputedStyle(cube).transform; mx = new DOMMatrix(t && t !== 'none' ? t : IDLE); } catch (_) { return; }
+    cube.querySelectorAll('.vd3-f').forEach(f => {
+      if (!f._n) f._n = String(f.dataset.n || '0,0,1').split(',').map(Number);
+      const p = mx.transformPoint({ x: f._n[0], y: f._n[1], z: f._n[2], w: 0 }), w = unit([p.x, p.y, p.z]), d = dot(w, LIGHT);
+      const s = f.querySelector('.vd3-s'), h = f.querySelector('.vd3-h');
+      if (s) s.setAttribute('opacity', clamp(0.16 * (1 - d), 0, 0.3).toFixed(3));
+      if (h) h.setAttribute('opacity', clamp((d - 0.5) * 0.8, 0, 0.38).toFixed(3));
+    });
+  }
+  const relightIn = root => root.querySelectorAll('.vd3-cube').forEach(relight);
+  // while the dice move, follow every frame; stop when the stage settles
+  function follow(st) {
+    if (st._lit) return;
+    const tick = () => { relightIn(st); if (st.isConnected && st.classList.contains('vd-rolling')) st._lit = requestAnimationFrame(tick); else { st._lit = 0; relightIn(st); } };
+    st._lit = requestAnimationFrame(tick);
+  }
+  // dice drawn into the page by any route get their light on the next frame
+  if (window.MutationObserver) {
+    let queued = false;
+    new MutationObserver(safe('dice-light', () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; document.querySelectorAll('.vd-stage').forEach(st => { if (!st.classList.contains('vd-rolling')) relightIn(st); }); });
+    })).observe(document.documentElement, { childList: true, subtree: true });
+  }
   function roll(g) {
     const vals = faceValues(g);
     if (!vals.length) return;
@@ -370,6 +399,7 @@
       g._busy = false; go.disabled = false; st.classList.remove('vd-rolling');
       const text = resultText(picks);
       out.textContent = text; hidden.value = text;
+      relightIn(st);
       if (window.PL_VARS && window.PL_VARS.onChange) window.PL_VARS.onChange(g.dataset.vd, text);
     };
     const md = mode();
@@ -386,6 +416,7 @@
       const a = rollFn(cell, faceOf(ks[i], i), sides, i * 110 / c.speed, D, md === 'short' ? c.intensity * 0.5 : c.intensity, rooms[i], xs[i]);
       last = a[0];
     });
+    follow(st);
     let done = false;
     const end = () => { if (done) return; done = true; g._end = null; finish(); };
     g._end = end;
@@ -419,9 +450,10 @@
 .vd3-fly{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 75%}
 .vd3-cube{position:absolute;left:50%;top:var(--cy);width:0;height:0;transform-style:preserve-3d}
 .vd3-f{position:absolute;max-width:none;max-height:none;overflow:visible;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.vd3-o{fill:none;stroke:var(--ink-3);stroke-linejoin:round}
+.vd3-o{fill:none;stroke:var(--ink-2);stroke-linejoin:round}
 .vd3-p{fill:var(--surface-2);stroke:var(--surface-2);stroke-linejoin:round}
 .vd3-s{fill:var(--ink);stroke:var(--ink);stroke-linejoin:round}
+.vd3-h{fill:oklch(99.5% .004 70);stroke:oklch(99.5% .004 70);stroke-linejoin:round}
 .vd3-f text{fill:var(--ink);font-family:var(--ff-mono);font-weight:700}
 .vd3-f circle{fill:var(--ink)}
 .vd3-f.win .vd3-p{fill:var(--surface);stroke:var(--surface)}
@@ -452,7 +484,7 @@
 @keyframes vd-morph{0%{opacity:0;scale:.7}100%{opacity:1;scale:1}}
 .vd-fade{animation:vd-fade .12s linear}
 @keyframes vd-fade{0%{opacity:0}100%{opacity:1}}
-@media (prefers-color-scheme:dark){.vd{--vd-sh:rgba(0,0,0,.55)}}
+@media (prefers-color-scheme:dark){.vd{--vd-sh:rgba(0,0,0,.55)}.vd3-h{fill:oklch(72% .01 70);stroke:oklch(72% .01 70)}}
 @media (prefers-reduced-motion:reduce){.vd-morph .vd3-cube{animation:none!important}}
 `);
 
