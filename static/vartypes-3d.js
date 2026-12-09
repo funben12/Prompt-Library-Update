@@ -737,7 +737,7 @@
 .vc-table{position:relative;height:164px;border-radius:var(--r-lg);background:var(--surface-3);border:1px solid var(--line-strong);box-shadow:inset 0 1px 3px oklch(18% 0.04 260 / .08);overflow:hidden}
 .vc-deck,.vc-slot{position:absolute;top:36px;width:76px;height:106px}
 .vc-deck{left:44px;z-index:1}
-.vc-slot{left:62px;margin-left:140px;perspective:700px;z-index:2}
+.vc-slot{left:min(202px,calc(100% - 90px));perspective:700px;z-index:2}
 .vc.shuffling .vc-deck{z-index:3}
 .vc-slot::before{content:'';position:absolute;inset:0;border:1.5px dashed var(--line-strong);border-radius:var(--r-lg);background:var(--surface-sunk);opacity:.9}
 .vc-c{position:absolute;inset:0;box-sizing:border-box;border:1px solid var(--surface);border-radius:var(--r-lg);background:var(--accent);box-shadow:inset 0 0 0 5px var(--accent),inset 0 0 0 6px var(--on-accent),var(--shadow-sm);transform:translate(calc(var(--i) * -.4px),calc(var(--i) * -1.4px));z-index:calc(var(--i) + 1)}
