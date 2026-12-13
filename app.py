@@ -4005,6 +4005,99 @@ def save_ai_provider():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/settings/ai-providers/<slug>', methods=['DELETE'])
+def delete_ai_provider(slug):
+    """Remove a custom provider tab and everything saved for it (key, address, format, model)."""
+    if not re.match(r'^[a-z0-9_]{1,40}$', slug):
+        return jsonify({'error': 'invalid provider'}), 400
+    try:
+        with get_db() as con:
+            if not con.execute("SELECT 1 FROM settings WHERE key = ?", ('ai_customprovider_' + slug,)).fetchone():
+                return jsonify({'error': 'not a custom provider'}), 404
+            for prefix in ('ai_customprovider_', 'ai_apikey_', 'ai_baseurl_', 'ai_format_', 'ai_model_'):
+                con.execute("DELETE FROM settings WHERE key = ?", (prefix + slug,))
+            con.execute("DELETE FROM settings WHERE key = 'ai_model_active_provider' AND value = ?", (slug,))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/settings/ai-formats', methods=['GET'])
+def get_ai_formats():
+    """Return the request format (openai or anthropic) chosen for each custom provider."""
+    try:
+        with get_db() as con:
+            rows = con.execute(
+                "SELECT key, value FROM settings WHERE key LIKE 'ai_format_%'"
+            ).fetchall()
+        return jsonify({r['key'][len('ai_format_'):]: r['value'] for r in rows})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/settings/ai-formats', methods=['POST'])
+def save_ai_format():
+    """Store or clear one custom provider's request format in the DB file."""
+    data = _json_body()
+    provider = data.get('provider') or ''
+    fmt = (data.get('format') or '').strip()
+    if not re.match(r'^[a-z0-9_]{1,40}$', provider) or fmt not in ('', 'openai', 'anthropic'):
+        return jsonify({'error': 'invalid format'}), 400
+    try:
+        with get_db() as con:
+            if fmt:
+                con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+                            ('ai_format_' + provider, fmt))
+            else:
+                con.execute("DELETE FROM settings WHERE key = ?", ('ai_format_' + provider,))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+_AI_RELAY_HEADERS = {'authorization', 'x-api-key', 'api-key', 'anthropic-version', 'content-type', 'accept'}
+
+@app.route('/api/ai/relay', methods=['POST'])
+def ai_relay():
+    """Pass one request to a custom AI provider from this computer, so the browser's
+    cross-site rules can't hide the provider's reply. Returns the provider's status
+    and body as they came back. Nothing is logged or stored."""
+    import urllib.request, urllib.error
+    if not _is_loopback(request.remote_addr):
+        return jsonify({'error': 'Only available on this computer'}), 403
+    origin = request.headers.get('Origin')
+    if origin and origin.rstrip('/') != request.host_url.rstrip('/'):
+        return jsonify({'error': 'Refused'}), 403
+    data = request.get_json(silent=True) or {}
+    url = (data.get('url') or '').strip()
+    method = (data.get('method') or 'POST').upper()
+    if not re.match(r'^https?://[^\s/]+', url, re.I) or method not in ('GET', 'POST'):
+        return jsonify({'status': 0, 'body': '', 'error': 'The address must start with https:// or http://'})
+    headers = {k: str(v) for k, v in (data.get('headers') or {}).items()
+               if isinstance(k, str) and k.lower() in _AI_RELAY_HEADERS}
+    headers.setdefault('Accept', 'application/json')
+    headers['User-Agent'] = 'PromptLibrary/desktop'
+    body = None
+    if method == 'POST':
+        body = json.dumps(data.get('payload') or {}).encode('utf-8')
+        headers['Content-Type'] = 'application/json'
+    try:
+        timeout = max(5, min(int(data.get('timeout') or 60), 180))
+    except (TypeError, ValueError):
+        timeout = 60
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            text = resp.read(4_000_000).decode('utf-8', 'replace')
+            return jsonify({'status': resp.status, 'body': text})
+    except urllib.error.HTTPError as e:
+        try:
+            text = e.read(200_000).decode('utf-8', 'replace')
+        except Exception:
+            text = ''
+        return jsonify({'status': e.code, 'body': text})
+    except urllib.error.URLError as e:
+        return jsonify({'status': 0, 'body': '', 'error': 'Could not reach the address: ' + str(e.reason)})
+    except Exception as e:
+        return jsonify({'status': 0, 'body': '', 'error': 'Request failed: ' + str(e)})
+
 @app.route('/api/roles', methods=['GET'])
 def list_roles():
     conn  = get_db()
