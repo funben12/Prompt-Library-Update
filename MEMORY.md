@@ -899,6 +899,14 @@ Resulting state:
 - **Rule for next time:** whenever a file loaded with a hand-set `?v=` changes, bump that value in `index.html` in the same change. Other hand-set values currently live: `20261123d` (four builder-pro scripts), `20261122j` (builder-pro css), `20261123b` (components-data), `20261122a` (gauntlet-suite). `forge-frameworks.js`, `xray-views.js` and `qrcode.min.js` carry no `?v=` at all.
 - **Where the work lives:** all of the above is on branch `prompt-builder-templates` (open PR #76 into `main`, not merged). A copy of the app that runs `main`, or has not pulled that branch, will not show any of it.
 
+## Custom AI provider (2026-12-08, branch claude/project-thread-kc2sjt)
+
+- Settings, Add another provider makes a custom provider tab (for example APInex). Its fields: key, service address (base, usually ending in /v1; the app adds /chat/completions, /messages or /models), request format (OpenAI or Anthropic compatible), model (Refresh list asks the service's /models).
+- Test connection (every provider) sends one short message with the unsaved form values through `callAI(..., { provider, key, model, baseUrl, format })` and shows the service's own status and error text, plus the address used for custom providers.
+- Custom providers call the service through `POST /api/ai/relay` in `app.py` (loopback only, refuses a foreign Origin, forwards only auth and content headers, logs nothing), so WebView cross-site rules can't hide errors. Azure OpenAI keeps its old full-URL path, unchanged.
+- Storage: same as other providers. Key in settings `ai_apikey_<slug>` plus localStorage; address `ai_baseurl_<slug>`; new format setting `ai_format_<slug>` (`/api/settings/ai-formats`, localStorage `pl_api_format_<slug>`). No schema change, no new dependency (urllib).
+- Checks: `tests/custom-provider` (unittest for the relay, jsdom click-through). Not yet run on Windows.
+- Remove (same branch): custom tabs show "Remove <name>" under Add another provider. Confirm, then `DELETE /api/settings/ai-providers/<slug>` clears its key, address, format and model; if it was active, the AI tools go back to OpenAI. Built-in providers can't be removed (404). Saving a custom provider with a key but no address keeps the key but doesn't make it the active provider (that was the "add an endpoint" dead end).
 
 ## Meta Prompt Architect (2026-12-03)
 

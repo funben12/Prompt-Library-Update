@@ -3258,6 +3258,10 @@
   }
   .config-api-row { display: flex; flex-direction: column; gap: var(--sp-2); }
   .config-hint { font-size: 11px; color: var(--ink-4); margin-top: var(--sp-1); line-height: 1.5; }
+  .config-test-result { font-size: 11px; line-height: 1.5; color: var(--ink-3); margin: var(--sp-2) 0 0; white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow: auto; }
+  .config-test-result:empty { display: none; }
+  .config-test-result.is-ok { color: var(--accent); }
+  .config-test-result.is-error { color: var(--danger, var(--ink-2)); }
   .config-switch-row {
     display: flex; align-items: flex-start; gap: var(--sp-2);
     margin-top: var(--sp-3); padding: var(--sp-3);
