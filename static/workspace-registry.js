@@ -42,9 +42,6 @@
         openPlxSurgeonWorkspace: { tags: ['tag-quality', 'tag-safety', 'tag-ai'] },
         openBackupWorkspace: { tags: ['tag-safety'] },
         openIntegrityWorkspace: { tags: ['tag-safety'] },
-        openPromptPackBuilderWorkspace: { category: 'cat-publish', tags: ['tag-export', 'tag-community'] },
-        openPromptWorkflowStudioWorkspace: { category: 'cat-build', tags: ['tag-canvas', 'tag-workflow', 'tag-quality'] },
-        openContextPackBuilderWorkspace: { category: 'cat-publish', tags: ['tag-context', 'tag-export'] },
         openMetaArchitectWorkspace: { category: 'cat-build', tags: ['tag-workflow', 'tag-quality'] },
         openSkillFoundryWorkspace: { category: 'cat-build', tags: ['tag-export', 'tag-safety', 'tag-ai'] }
     };

@@ -941,3 +941,7 @@ Resulting state:
 - **Rule:** after any change to `static/components-data.js`, run `node tests/builder-showcases/validate.js`. Showcases name records by category and label.
 - **Running Python tests in a cloud session:** `pip install playwright==1.63.0` in a venv and set `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`.
 - Backups: `_rollbacks/*13-12-2026-pre-*`.
+
+## Release 1.0.0 branch (2026-12-15)
+
+`release/1.0.0` (from `main`, with PR 90 merged) removes Prompt Book Builder, Prompt Pack Builder, Prompt Workflow Studio and Context Pack Builder. Their files, launcher cards, stylesheet links, loader entries, escape ids, preview layouts and registry seeds are gone. Context Bank's `PL_ctxList` stays. Backups are in `_rollbacks/` with the `15-12-2026-pre-...` names. Context Pack Builder is parked for a redesign and rename after release (it builds a Claude project folder).
