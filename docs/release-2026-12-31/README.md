@@ -118,6 +118,10 @@ Working back from 31 December. Christmas falls in the middle, so the buffer is d
 - This file is the only release document. Update the checklist ticks here as work finishes.
 - Anything found that is not in Gate 1 to 4 goes into a "1.0.1" list below, not into 1.0.0.
 
+### Post-release redesign (after 1.0.0)
+
+- **Context Pack Builder:** it builds a Claude project folder, so the name and the UI need to change to match that purpose. Redesign and rename after release. It ships in 1.0.0 only if Eugene decides so (open question, not yet answered).
+
 ### 1.0.1 list (after release)
 
 - Move AI provider keys out of plain localStorage.
