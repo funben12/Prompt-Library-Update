@@ -12,9 +12,6 @@
 
     // The four workspaces being added; used for name and icon until the launcher carries them.
     const NEWS = {
-        openPromptPackBuilderWorkspace: { name: 'Prompt Pack Builder', icon: 'inventory_2' },
-        openPromptWorkflowStudioWorkspace: { name: 'Prompt Workflow Studio', icon: 'conversion_path' },
-        openContextPackBuilderWorkspace: { name: 'Context Pack Builder', icon: 'deployed_code' }
     };
 
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -422,18 +419,6 @@
         col({ g: 10, f: 1 }, rep(7, i => li({ c: 'wsv-card wsv-tall' }, '<i class="wsv-tile wsv-sm wsv-k wsv-k-' + KS[i] + '" style="width:36px;height:36px"></i>', bar(24 + (i * 9) % 20, 'hd'), '<span class="wsv-end">' + (i % 3 === 2 ? chip(54, 'n') : mono('••••••••') + dot('ok') + btn('g', 80)) + '</span>'), 5))));
 
     // ---- the four new workspaces ----
-    LAY.openPromptPackBuilderWorkspace = id => frame(id, { acts: [['g', 100], ['a', 130], 'sq'], sub: 330 },
-        row({ f: 1, g: 18, p: '20px 28px' },
-            pane({ w: S ? 380 : 440, g: 10 }, row({ jc: 'space-between', al: 'center' }, lab(130), mono('12 prompts')),
-                col({ g: 7, f: 1 }, rep(11, i => li({ c: 'wsv-card' }, ic('drag_indicator', 20, 'wsv-faint'), check(i !== 5), bar(38 + (i * 13) % 34, 'soft'), '<span class="wsv-end">' + chip(48, KS[i % 10], false) + '</span>'), 5)),
-                li({ c: 'wsv-card', x: 'border-style:dashed;justify-content:center;flex:none' }, ic('add', 20, 'wsv-ac'), bar(24, 'acc'))),
-            col({ f: 1, g: 14 }, pane({ g: 14 }, lab(110),
-                row({ g: 18 }, '<i class="wsv-tile wsv-k wsv-k-teal" style="width:108px;height:108px;border-radius:14px;flex:none">' + ic('inventory_2', 44) + '</i>', col({ f: 1, g: 10 }, field(null, { fill: 54 }), row({ g: 10 }, field('50%', { fill: 40 }), '<div class="wsv-field wsv-line" style="flex:1 1 0"><span class="wsv-mono wsv-ink">v1.2.0</span></div>'))),
-                area([94, 80, 56], { h: 84 }), chips([[56, 'cyan'], [60, 'purple'], [48, 'amber'], [52, 'green']])),
-                pane({ g: 12, f: 1 }, lab(120), row({ g: 10 }, [['Markdown', 1], ['JSON', 0], ['HTML', 0]].map(f => '<div class="wsv-pane' + (f[1] ? ' wsv-sel' : '') + '" style="flex:1 1 0;gap:9px;padding:14px;' + (f[1] ? 'background:var(--accent-soft)' : '') + '">' + row({ al: 'center', g: 8 }, ic(f[1] ? 'description' : 'data_object', 22, f[1] ? 'wsv-ac' : ''), '<span class="wsv-mono wsv-ink" style="font-size:17px;font-weight:600;' + (f[1] ? 'color:var(--accent)' : '') + '">' + f[0] + '</span>') + bar(70, 'soft') + '</div>').join('')),
-                    fine(lab(100)), fine(D('area', { c: 'wsv-out wsv-mono-lines', f: 1 }, [ln([40, 70, 56, 84, 62, 76], 9)])),
-                    row({ g: 10, jc: 'flex-end', x: 'flex:none' }, btn('g', 120, true), btn('a', 180, true))))));
-
     LAY.openLibraryBrowserWorkspace = id => frame(id, { acts: [['g', 110], 'sq'], sub: 320 },
         row({ f: 1, g: 18, p: '20px 28px' },
             pane({ w: S ? 300 : 340, g: 10 },
@@ -443,30 +428,6 @@
                 pane({ g: 8, x: 'flex:none' }, lab(120), row({ g: 18 }, mono('36'), mono('5'), mono('9'), mono('27'))),
                 pane({ g: 10, f: 1 }, lab(150),
                     col({ g: 8, f: 1 }, rep(6, i => li({ c: 'wsv-card' }, ic('description', 20, 'wsv-faint'), col({ g: 5, f: 1 }, bar(44 + (i * 9) % 30, 'hd'), bar(72, 'soft')), '<span class="wsv-end">' + chips([[40, KS[i % 10]], [44, KS[(i + 3) % 10]]]) + '</span>')))))));
-
-    LAY.openPromptWorkflowStudioWorkspace = id => frame(id, { acts: [['g', 110], ['a', 130], 'sq'], sub: 340 },
-        row({ f: 1, g: 0 },
-            cv(880, 700,
-                wire(150, 225, 200, 225, 'wsv-w-a') + wire(380, 225, 430, 225, 'wsv-w-a') + wire(610, 225, 660, 225, 'wsv-w-ok') +
-                wpath('M520 300 L520 420', 'wsv-w-bad wsv-w-d', '520,420 514,408 526,408') + wpath('M430 485 L290 485 L290 300', 'wsv-w-bad wsv-w-d', '290,300 284,312 296,312') +
-                wpath('M750 300 L750 550', 'wsv-w-ok', '750,550 744,538 756,538'),
-                node(0, 185, 150, 80, 'blue', '', nh('input', 52, 'blue') + ln([80], 9), 'r') +
-                node(200, 150, 180, 150, 'teal', '', nh('terminal', 56, 'teal') + ln([88, 70, 50], 9), 'lrb') +
-                node(430, 150, 180, 150, 'amber', 'wsv-sel', nh('rule', 60, 'amber') + ln([84, 60], 9) + row({ g: 6 }, chip(44, 'ok'), chip(44, 'bad')), 'lrb') +
-                node(660, 150, 180, 150, 'green', '', nh('verified', 62, 'green') + ln([86, 62], 9), 'lb') +
-                node(430, 420, 180, 130, 'red', '', nh('healing', 56, 'red') + ln([80, 56], 9), 'tl') +
-                node(660, 550, 180, 70, 'violet', 'wsv-pill', ic('output', 22, 'wsv-kc') + bar(50, 'hd'), 't') +
-                node(0, 560, 340, 100, 'n', 'wsv-flat', row({ g: 10, al: 'center' }, ic('description', 22, 'wsv-ac'), bar(40, 'hd'), '<span style="flex:1"></span>', chip(60, 'a')) + ln([90, 64], 9), '')),
-            fine(rail({ w: 300, c: 'wsv-r wsv-plain' }, row({ g: 10, al: 'center' }, '<i class="wsv-tile wsv-sm wsv-k wsv-k-amber">' + ic('rule') + '</i>', col({ g: 7, f: 1 }, bar(60, 'hd'), bar(40, 'soft'))), lab(70),
-                col({ g: 8 }, rep(3, i => li({ c: 'wsv-card wsv-sl' }, ic(i === 2 ? 'radio_button_unchecked' : 'check_circle', 20, i === 2 ? 'wsv-faint' : 'wsv-ok'), bar(70 - i * 10, 'soft')))), lab(70), sel(), lab(60), chips([[70, 'blue'], [60, 'green']]), btn('g', 150, true)))));
-
-    LAY.openContextPackBuilderWorkspace = id => frame(id, { acts: [['g', 100], ['a', 150], 'sq'], sub: 340 },
-        col({ f: 1, g: 14, p: '20px 28px' },
-            row({ f: 1, g: 14 }, [['Project', 'folder', 'teal', 3], ['Rules', 'gavel', 'orange', 3], ['Background', 'article', 'purple', 2], ['Reference', 'menu_book', 'blue', 3]].slice(0, S ? 3 : 4).map((m, mi) =>
-                '<div class="wsv-pane wsv-k wsv-k-' + m[2] + '" style="flex:1 1 0;gap:10px;padding:14px">' + row({ g: 9, al: 'center' }, ic(m[1], 22, 'wsv-kc'), txt(m[0]), '<span style="flex:1"></span>', mono(String(m[3] * 4 + mi))) + hr() +
-                rep(m[3] + 3, i => col({ g: 8, x: 'padding:10px;border-radius:9px;border:2px solid var(--line);background:var(--surface-2);flex:none' }, row({ g: 8, al: 'center' }, chipT(['pdf', 'url', 'note', 'repo', 'md'][(i + mi) % 5], ['red', 'cyan', 'amber', 'indigo', 'green'][(i + mi) % 5]), bar(44 + (i * 17) % 24, 'hd')), row({ g: 8, al: 'center' }, bar(50, 'soft'), '<span style="flex:1"></span>', mono(String(840 + i * 410 + mi * 170)))), 3) + '</div>').join('')),
-            pane({ g: 10, x: 'flex:none;padding:14px 18px' }, row({ g: 14, al: 'center' }, lab(110), '<div class="wsv-trk wsv-tall" style="display:flex;gap:3px;background:var(--surface-3)"><i style="width:30%;background:var(--c-teal)"></i><i style="width:24%;background:var(--c-orange)"></i><i style="width:18%;background:var(--c-purple)"></i><i style="width:14%;background:var(--c-blue)"></i></div>', mono('18,240 / 32,000 tokens', 'ac')),
-                row({ g: 8, al: 'center' }, lab(110), ['Claude', 'ChatGPT', 'Gemini', 'Copilot', 'Custom'].map((p, i) => chipT(p, i === 0 ? 'a' : 'n', i === 0)).join('')))));
 
     // Combine Prompts is a dialog over the library: two prompts side by side, pick or edit each field, one combined result.
     LAY.openCombineWorkspace = id => {
