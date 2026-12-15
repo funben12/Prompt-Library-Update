@@ -9,10 +9,34 @@ global.window = global;
 global.document = { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener: noop, createElement: stub, body: stub(), documentElement: stub() };
 global.localStorage = { getItem: () => null, setItem: noop, removeItem: noop };
 global.addEventListener = noop;
+// Same list the app builds in app.js: inline blocks first, then components-data.js, duplicate text in a category dropped, first kept.
+function mergedBlocks(data) {
+    const src = require('fs').readFileSync(path.join(root, 'static/app.js'), 'utf8');
+    const at = src.indexOf('var BLOCKS = [');
+    if (at < 0 || src.indexOf('var BLOCKS = [', at + 1) >= 0) throw new Error('validate.js: expected exactly one "var BLOCKS = [" in static/app.js');
+    const open = src.indexOf('[', at);
+    let depth = 0, close = -1;
+    for (let i = open; i < src.length && close < 0; i++) {
+        const c = src[i];
+        if (c === "'" || c === '"' || c === '`') { for (i++; src[i] !== c; i++) if (src[i] === '\\') i++; continue; }
+        if (src.startsWith('//', i)) { i = src.indexOf('\n', i); continue; }
+        if (c === '[') depth++;
+        else if (c === ']' && --depth === 0) close = i;
+    }
+    const inline = require('vm').runInNewContext(src.slice(open, close + 1));
+    const seen = new Set();
+    return inline.concat(data).filter(b => {
+        const k = String(b.cat || 'core') + ':' + b.text.trim().toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+    });
+}
 const quiet = console.log;
 console.log = () => {};
 require(path.join(root, 'static/builder-pro-engine.js'));
 require(path.join(root, 'static/components-data.js'));
+window._pcwBLOCKS = mergedBlocks(window._pcwBLOCKS || []);
 require(path.join(root, 'static/builder-pro.js'));
 require(path.join(root, 'static/builder-pro-showcases.js'));
 console.log = quiet;
