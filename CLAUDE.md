@@ -124,6 +124,18 @@ in `_shared/shared.css` -- grep both before concluding something isn't styled.
 
 ---
 
+## Motion and interaction design
+
+Use Disney's 12 principles of animation as the reference for any motion or interaction work (skill: `disneys-12-principles-of-animation-and-ui`). Translate them into practical interface motion, not cartoon animation.
+
+- Apply them selectively. Not every interaction needs motion, and nothing may slow an everyday workflow.
+- Every animation needs a purpose: anticipation before an action, easing (slow in, slow out) on every move, follow through so related elements settle, one clear focal point (staging), timing matched to importance.
+- Keep it short and natural: no decorative loops, no effects that distract from the prompts.
+- Respect the app's own Randomiser motion setting (see above) and never gate motion on `prefers-reduced-motion` for the randomisers. Other UI motion must stay usable with motion reduced.
+- Check motion in the running app before calling it done.
+
+---
+
 ## Hard rules -- never touch without asking
 
 1. **Never use the Edit or Write tool on this project's static/app.js or static/index.html.** Historically (bindfs mount, confirmed 2026-06-21) the Edit/Write path silently truncated growing files back to their previous length, and its own success message did not reflect this. Root mount has since changed to native Windows (per 2026-07-25 memory) so this may no longer reproduce -- but it has not been re-verified. Until confirmed safe, keep using bash + Python `content.replace()` for edits to these two files, and verify independently via bash after every write.
