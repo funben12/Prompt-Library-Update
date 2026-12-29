@@ -414,7 +414,7 @@
       <div class="pbp-ws-list" id="pbp-ws-list"></div>
     </section>
     <div class="pbp-pane-head">
-      <div class="pbp-pane-head-row pbp-library-head-row"><span class="pbp-label">Block library</span><div class="pbp-lib-head-actions"><span class="pbp-mono pbp-count" id="pbp-lib-count"></span><button type="button" class="btn btn-accent pbp-btn-xs pbp-create-custom" data-act="createCustom" aria-haspopup="dialog" title="Design your own block: its inputs, outputs, settings and instructions"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span><span>Create block</span></button></div></div>
+      <div class="pbp-pane-head-row pbp-library-head-row"><span class="pbp-label">Block library</span><div class="pbp-lib-head-actions"><span class="pbp-mono pbp-count" id="pbp-lib-count"></span><button type="button" class="btn pbp-btn-xs pbp-create-custom" data-act="createCustom" aria-haspopup="dialog" title="Design your own block: its inputs, outputs, settings and instructions"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span><span>Create block</span></button></div></div>
       <input id="pbp-block-search" class="form-input" type="search" placeholder="Search blocks" aria-label="Search blocks" autocomplete="off">
       <div class="pbp-chips" id="pbp-cat-chips" role="group" aria-label="Filter by category"></div>
     </div>
@@ -459,6 +459,7 @@
           <button class="pbp-tab" data-format="xml" aria-pressed="false">XML</button>
           <button class="pbp-tab" data-format="json" aria-pressed="false">Messages</button>
         </div>
+        <details class="pbp-options" id="pbp-options"><summary>Options</summary>
         <div class="pbp-toggles">
           <label class="pbp-toggle">Sample values<button class="pbp-switch" role="switch" id="pbp-sample-switch" aria-checked="false" aria-label="Fill variables with sample values"></button></label>
           <label class="pbp-toggle" title="Adds your blocks to the end of a copied or exported prompt as a hidden comment, so Import can give the same blocks back. Turn it off for a clean prompt to paste into a model.">Keep blocks in copy<button class="pbp-switch" role="switch" id="pbp-embed-switch" aria-checked="true" aria-label="Add the blocks to the end of a copied or exported prompt so it can be imported again"></button></label>
@@ -466,6 +467,7 @@
           <label class="pbp-toggle" title="On: Parallel Execution blocks tell the model to run their tracks at the same time. Off: they are written as steps in order.">Parallel execution<button class="pbp-switch" role="switch" id="pbp-parallel-switch" aria-checked="true" aria-label="Run Parallel Execution tracks at the same time"></button></label>
           <div class="pbp-toggle pbp-tracks" id="pbp-tracks" title="How many inputs and outputs a new Parallel Execution block starts with">Tracks<span class="pbp-stepper"><button type="button" data-tracks="-1" aria-label="Fewer tracks">&minus;</button><output id="pbp-tracks-n" aria-live="polite">2</output><button type="button" data-tracks="1" aria-label="More tracks">+</button></span></div>
         </div>
+        </details>
       </div>
     </div>
     <div class="pbp-tabpanel" id="pbp-panel-prompt" role="tabpanel">
