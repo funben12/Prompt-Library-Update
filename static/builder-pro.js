@@ -825,15 +825,31 @@
             return esc(text).replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, v) => `<span class="pbp-var"${defined.has(v) ? '' : ' data-undefined title="No Input block defines this"'}>${m}</span>`);
         }
 
+        // Parts whose text changed since the last render glow for a moment, so a wire or an edit answers "what changed".
+        let prevParts = null, lastFreshAt = 0;
+        function markFreshParts(wrap) {
+            const cur = {};
+            wrap.querySelectorAll('.pbp-part').forEach(el => { cur[el.dataset.node] = el.textContent; });
+            const changed = prevParts ? [...wrap.querySelectorAll('.pbp-part')].filter(el => prevParts[el.dataset.node] !== cur[el.dataset.node]) : [];
+            const now = Date.now();
+            if (changed.length && changed.length <= 2 && now - lastFreshAt > 1200) {
+                changed.forEach(el => el.setAttribute('data-fresh', ''));
+                lastFreshAt = now;
+            }
+            prevParts = cur;
+        }
+
         function renderPrompt() {
             const wrap = $('#pbp-doc-wrap');
             const names = { role: 'Persona Role', task: 'Task Instruction', output: 'Output Format' };
             $('#pbp-suggest').innerHTML = result.missing.length ? `<span>Most prompts also have</span>` + result.missing.map(t => `<button data-add="${t}">+ ${names[t]}</button>`).join('') : '';
             if (!result.sections.length) {
+                prevParts = null;
                 wrap.innerHTML = state.nodes.length
                     ? `<div class="pbp-empty"><b>Nothing is wired yet</b>Drag from the dot on the right of one block to another, or let the builder connect them for you.<br><br><button class="btn btn-sm" data-act="autoWire">Wire loose blocks</button></div>`
                     : `<div class="pbp-empty"><b>Your prompt appears here</b>Add a block from the library, or load a template to start from a working flow.</div>`;
             } else if (state.format === 'json') {
+                prevParts = null;
                 wrap.innerHTML = `<div class="pbp-doc"><pre>${markVars(result.text)}</pre></div>`;
             } else {
                 wrap.innerHTML = `<div class="pbp-doc">${result.sections.map(s => `
@@ -843,6 +859,7 @@
                         ${s.parts.map(p => `<div class="pbp-part" tabindex="0" role="button" data-node="${p.nodeId}" data-nodes="${p.nodeIds.join(' ')}" ${p.nodeIds.includes(state.selected) ? 'data-selected' : ''}>${markVars(p.text)}</div>`).join('')}
                         ${s.close ? `<div class="pbp-sec-close">${esc(s.close)}</div>` : ''}
                     </div>`).join('')}</div>`;
+                markFreshParts(wrap);
             }
             $('#pbp-count-tokens').textContent = result.tokens.toLocaleString('en-GB');
             $('#pbp-count-chars').textContent = result.chars.toLocaleString('en-GB');
@@ -1428,11 +1445,20 @@
             await copyText(state.format === 'json' ? result.text : withBlocks(result.text));
             const issues = result.diagnostics.filter(d => d.level !== 'info').length;
             toast(issues ? `Copied, with ${issues} open check${issues === 1 ? '' : 's'}` : 'Prompt copied', 'success');
+            // Both words sit in one grid cell and cross-fade, so the button never changes width. The icon swaps to a tick.
             const label = btn && btn.querySelector('.pbp-btn-label');
-            if (label && !label.dataset.old) {
-                label.dataset.old = label.textContent;
-                label.textContent = 'Copied';
-                setTimeout(() => { label.textContent = label.dataset.old; delete label.dataset.old; }, 1400);
+            if (label && !btn.dataset.copied) {
+                const old = label.textContent;
+                const icon = btn.querySelector('.material-symbols-outlined');
+                label.classList.add('pbp-swap');
+                label.innerHTML = `<span>${esc(old)}</span><span aria-hidden="true">Copied</span>`;
+                btn.dataset.copied = '1';
+                if (icon) { icon.dataset.was = icon.textContent; icon.textContent = 'check'; icon.classList.add('pbp-icon-pop'); }
+                setTimeout(() => {
+                    delete btn.dataset.copied;
+                    if (icon) { icon.textContent = icon.dataset.was; icon.classList.remove('pbp-icon-pop'); }
+                    setTimeout(() => { label.classList.remove('pbp-swap'); label.textContent = old; }, 180);
+                }, 1400);
             }
         }
         // Four export formats, each built from the compiled prompt. JSON and XML are parsed before saving.

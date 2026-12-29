@@ -11,8 +11,8 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=2da73b88-plx">
-<link rel="stylesheet" href="/static/builder-pro.css?v=20261122j">
+<link rel="stylesheet" href="/static/app.css?v=0b5bf77b-plx">
+<link rel="stylesheet" href="/static/builder-pro.css?v=20261229a">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261122j">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261116m">
 <link rel="stylesheet" href="/static/workspace-sidebar.css?v=20261117b">
@@ -1188,7 +1188,7 @@
         <span class="material-symbols-outlined">close</span>
       </button>
     </div>
-    <form id="promptForm">
+    <form id="promptForm" novalidate>
       <input type="hidden" id="promptId" />
       <div class="modal-body">
 
@@ -1203,7 +1203,7 @@
         <!-- Description -->
         <div class="form-row single">
           <div class="form-group">
-            <label class="form-label" for="promptDesc">Description <span class="req">*</span></label>
+            <label class="form-label" for="promptDesc">Description <span class="opt">Optional</span></label>
             <textarea id="promptDesc" class="form-textarea" rows="3" placeholder="Describe what your prompt does and how it should be used" style="resize:vertical"></textarea>
           </div>
         </div>
@@ -1239,7 +1239,7 @@
               </div>
               <div class="editor-grid-2">
                 <textarea id="promptContent" placeholder="Enter your system prompt here... Use [[variable]], {{variable}}, or ((variable)) for placeholders." required></textarea>
-                <div id="editorPreview"><span class="hint">Live preview...</span></div>
+                <div id="editorPreview"><span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span></div>
               </div>
             </div>
 
@@ -5197,7 +5197,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=9c665cd4"></script>
+<script defer src="/static/app.js?v=8884cf8a"></script>
 <script defer src="/static/randomiser-motion.js?v=b58f9ac7"></script>
 <script defer src="/static/vartypes-3d.js?v=4b4786f5"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
@@ -5212,7 +5212,7 @@
   if (typeof window.createFolderInline !== 'function') window.createFolderInline = function () {};
   if (typeof window.clearAllFilters    !== 'function') window.clearAllFilters    = function () {};
   (function(){ var s=document.createElement("script"); s.src="/static/gauntlet-suite.js?v=20261122a"; s.defer=true; document.head.appendChild(s); })();
-  ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261123d"; s.async=false; document.head.appendChild(s); });
+  ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261229a"; s.async=false; document.head.appendChild(s); });
   ["workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261124a"; s.async=false; document.head.appendChild(s); });
   ["meta-architect-engine.js", "meta-architect-data.js", "meta-architect.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261203a"; s.async=false; document.head.appendChild(s); });
 </script>

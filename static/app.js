@@ -298,6 +298,19 @@
         setTimeout(() => el.remove(), 3000);
     }
 
+    // Toast with an Undo button. Returns nothing; onUndo runs once if the button is pressed before ms runs out.
+    function toastUndo(msg, onUndo, ms = 6000) {
+        const root = $('#toastContainer');
+        if (!root) return;
+        const el = document.createElement('div');
+        el.className = 'toast info toast-undo';
+        el.innerHTML = `<span class="material-symbols-outlined">info</span><span>${escapeHtml(msg)}</span><button type="button" class="toast-undo-btn">Undo</button>`;
+        root.appendChild(el);
+        const close = () => { el.style.opacity = '0'; el.style.transform = 'translateY(6px)'; el.style.transition = 'opacity 150ms var(--ease-in), transform 150ms var(--ease-in)'; setTimeout(() => el.remove(), 170); };
+        el.querySelector('.toast-undo-btn').addEventListener('click', () => { close(); onUndo(); }, { once: true });
+        setTimeout(close, ms);
+    }
+
     /* ============================================================================
        CLIPBOARD
        ============================================================================ */
@@ -770,6 +783,7 @@
 
         if (!list.length && !(isVault && (state.vaultFolders || []).length)) {
             container.innerHTML = folderTilesHtml + renderEmptyState();
+            staggerCardsOnViewChange(container);
             return;
         }
 
@@ -778,6 +792,22 @@
         } else {
             container.innerHTML = folderTilesHtml + list.map(renderPromptCard).join('');
         }
+        staggerCardsOnViewChange(container);
+    }
+
+    // Cards rise in only when the person moves to another view, never on a re-render from a favourite, edit or search.
+    let _lastViewSig = null;
+    function staggerCardsOnViewChange(container) {
+        const sig = String(state.view) + '|' + state.viewMode;
+        const changed = _lastViewSig !== null && sig !== _lastViewSig;
+        _lastViewSig = sig;
+        if (!changed) return;
+        container.querySelectorAll('.prompt-card').forEach((card, i) => {
+            if (i > 5) return;
+            card.style.animationDelay = (i * 40) + 'ms';
+            card.classList.add('stagger-in');
+            card.addEventListener('animationend', () => { card.classList.remove('stagger-in'); card.style.animationDelay = ''; }, { once: true });
+        });
     }
 
     function renderVaultFolderTiles() {
@@ -2739,22 +2769,29 @@
             }
             return;
         }
-        if (!confirm('Delete this prompt? This cannot be undone.')) return;
-        try {
-            await api(`/prompts/${id}`, {
-                method: 'DELETE'
-            });
-            if (state.detailId === id) closeDetailPanel();
-            if (_bulkSelection.has(id)) {
-                _bulkSelection.delete(id);
-                renderBulkToolbar();
+        // Reversible, so no confirm box: the prompt leaves the list at once and is removed for good after the Undo window.
+        const at = state.prompts.findIndex(x => x.id === id);
+        const gone = at >= 0 ? state.prompts[at] : null;
+        if (gone) { state.prompts.splice(at, 1); renderPrompts(); }
+        if (state.detailId === id) closeDetailPanel();
+        if (_bulkSelection.has(id)) { _bulkSelection.delete(id); renderBulkToolbar(); }
+        let undone = false;
+        toastUndo('Prompt deleted', () => {
+            undone = true;
+            if (gone && !state.prompts.some(x => x.id === id)) state.prompts.splice(Math.min(at, state.prompts.length), 0, gone);
+            renderPrompts();
+        }, 6000);
+        setTimeout(async () => {
+            if (undone) return;
+            try {
+                await api(`/prompts/${id}`, { method: 'DELETE' });
+                await loadPrompts();
+                await loadFilterOptions();
+            } catch (err) {
+                toast('Could not delete prompt', 'error');
+                await loadPrompts();
             }
-            await loadPrompts();
-            await loadFilterOptions();
-            toast('Prompt deleted', 'info');
-        } catch (err) {
-            toast('Could not delete prompt', 'error');
-        }
+        }, 6200);
     }
 
     async function useFromCard(id) {
@@ -2951,7 +2988,7 @@ STYLE/THEME: [[reserved for future use]]`;
         // Reset varsbadge + previews
         $('#varsCountBadge').hidden = true;
         _syncVarsCount(0);
-        $('#editorPreview').innerHTML = '<span class="hint">Live preview...</span>';
+        $('#editorPreview').innerHTML = '<span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span>';
         $('#varMetaList').innerHTML = '<p style="font-size: var(--fs-sm); color: var(--ink-3);">No variables yet. Use <code>[[name]]</code> in your prompt content.</p>';
         $('#chainList').innerHTML = '<p style="font-size: var(--fs-sm); color: var(--ink-3);">No steps yet.</p>';
         $('#chatTurnsList').innerHTML = '';
@@ -3097,7 +3134,7 @@ STYLE/THEME: [[reserved for future use]]`;
         const badgeTxt = $('#varsCountText');
 
         if (!content.trim()) {
-            preview.innerHTML = '<span class="hint">Live preview...</span>';
+            preview.innerHTML = '<span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span>';
             badge.hidden = true;
             _syncVarsCount(0);
             return;
@@ -3114,6 +3151,33 @@ STYLE/THEME: [[reserved for future use]]`;
         }
         // Sync the variable meta list as you type
         renderVarMetaList();
+    }
+
+    // Marks a field wrong in place: red edge, a short shake, the reason beside it, focus on it. Clears as soon as it is edited.
+    function flagInvalid(el, msg) {
+        if (!el) return;
+        el.classList.remove('is-invalid');
+        void el.offsetWidth;
+        el.classList.add('is-invalid');
+        el.setAttribute('aria-invalid', 'true');
+        let m = el.parentNode.querySelector(':scope > .field-msg');
+        if (!m) {
+            m = document.createElement('div');
+            m.className = 'field-msg';
+            m.id = (el.id || 'field') + 'Msg';
+            m.setAttribute('role', 'alert');
+            el.insertAdjacentElement('afterend', m);
+        }
+        m.textContent = msg;
+        el.setAttribute('aria-describedby', m.id);
+        el.focus();
+    }
+    function clearInvalid(el) {
+        if (!el || !el.classList.contains('is-invalid')) return;
+        el.classList.remove('is-invalid');
+        el.removeAttribute('aria-invalid');
+        const m = el.parentNode.querySelector(':scope > .field-msg');
+        if (m) m.remove();
     }
 
     async function handlePromptSubmit(e) {
@@ -3172,10 +3236,8 @@ STYLE/THEME: [[reserved for future use]]`;
             chain_ids: JSON.parse($('#promptChainIds').value || '[]'),
             chat_turns: JSON.parse($('#promptChatTurns').value || '[]'),
         };
-        if (!data.title || !data.content) {
-            toast('Title and content are required', 'warning');
-            return;
-        }
+        if (!data.title) { flagInvalid($('#promptTitle'), 'Add a title so you can find this prompt later.'); return; }
+        if (!data.content) { flagInvalid($('#promptContent'), 'Add the prompt text. Use {{name}} for a blank to fill in later.'); return; }
         try {
             const url = id ? `/prompts/${id}` : '/prompts';
             const method = id ? 'PUT' : 'POST';
@@ -5441,6 +5503,7 @@ Here are my prompts:
         $('#smartTagBtn')?.addEventListener('click', runSmartTag);
         $('#cancelPromptBtn')?.addEventListener('click', closePromptModal);
         $('#promptForm')?.addEventListener('submit', handlePromptSubmit);
+        $('#promptForm')?.addEventListener('input', e => clearInvalid(e.target));
         $('#promptModal')?.addEventListener('click', (e) => {
             if (e.target === e.currentTarget) closePromptModal();
         });

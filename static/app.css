@@ -11408,3 +11408,68 @@ body.plx-workspace-open{overflow:hidden}
 .ctxpick-foot { display: flex; justify-content: flex-end; font-size: 12px; color: var(--ink-3); }
 .ctxpick-foot select { margin-left: 6px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
 @media (prefers-reduced-motion: reduce) { .ctxpick-item, .ctxpick-item:hover, .ctxpick-item:active { transform: none; } }
+
+/* ============================================================================
+   MOTION AND UX PASS: library list, prompt editor, undo toast
+   Calm by default: no travel on hover, press shown by colour, one thing leads at a time.
+   ============================================================================ */
+:root {
+  --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-leave: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+/* Library: cards rise in 40ms apart (first six) when the view changes */
+@keyframes card-rise { from { opacity: 0; transform: translateY(8px); } }
+.prompt-card.stagger-in { animation: card-rise 220ms var(--ease-move) backwards; }
+
+/* Library: a wide row answers a press with colour, not scale */
+#promptsContainer.list-view .prompt-card:active { background: var(--surface-3); }
+
+/* Library: row actions stay still on hover, press shrinks a touch, hit area is 40px, Delete stands apart */
+.card-actions .icon-btn {
+  position: relative;
+  width: 32px; height: 32px;
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast), transform 150ms var(--ease-move);
+}
+.card-actions .icon-btn:hover { transform: none; box-shadow: none; }
+.card-actions .icon-btn:active { transform: scale(0.94); box-shadow: none; }
+.card-actions .icon-btn::after { content: ""; position: absolute; top: 50%; left: 50%; width: 36px; height: 40px; translate: -50% -50%; }
+.card-actions { gap: 4px; }
+.card-actions .icon-btn.danger { margin-left: 10px; }
+.card-actions .icon-btn.danger::before {
+  content: ""; position: absolute; left: -8px; top: 6px; bottom: 6px; width: 1px; background: var(--line);
+}
+#promptsContainer.list-view .card-actions { transform: translateX(6px); transition: opacity var(--t-fast), transform 150ms var(--ease-move); }
+#promptsContainer.list-view .prompt-card:hover .card-actions,
+#promptsContainer.list-view .prompt-card:focus-within .card-actions { transform: none; }
+
+/* Editor: opens from slightly below and leaves faster than it arrived */
+.modal-main-wrap { transition: transform 220ms var(--ease-move), opacity 160ms ease-out, width var(--t-slow) var(--ease-out-expo); }
+.modal-overlay.leaving .modal-main-wrap { animation-duration: 150ms; animation-timing-function: var(--ease-leave); }
+
+/* Editor: optional marker, inline errors */
+.form-label .opt { margin-left: 6px; font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-4); }
+.form-input.is-invalid, .form-textarea.is-invalid, #promptContent.is-invalid {
+  border-color: var(--danger);
+  animation: field-shake 360ms var(--ease-move);
+}
+#promptForm .is-invalid, #promptForm .is-invalid:focus { border-color: var(--danger); }
+#promptForm .is-invalid:focus { box-shadow: 0 0 0 3px var(--danger-soft); outline: none; }
+.field-msg { margin-top: 6px; font-size: var(--fs-sm); color: var(--danger); animation: field-msg-in 160ms var(--ease-move); }
+@keyframes field-shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-10px); } 30% { transform: translateX(10px); } 45% { transform: translateX(-6px); } 60% { transform: translateX(6px); } 80% { transform: translateX(-3px); } }
+@keyframes field-msg-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Undo toast */
+.toast-undo-btn {
+  margin-left: auto; padding: 4px 10px; border-radius: var(--r-sm);
+  font: inherit; font-weight: 600; color: var(--accent); background: transparent; border: 1px solid var(--line-strong);
+  cursor: pointer; transition: background var(--t-fast), transform 150ms var(--ease-move);
+}
+.toast-undo-btn:hover { background: var(--accent-soft); }
+.toast-undo-btn:active { transform: scale(0.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt-card.stagger-in, .form-input.is-invalid, .form-textarea.is-invalid, #promptContent.is-invalid, .field-msg { animation: none; }
+  #promptsContainer.list-view .card-actions { transform: none; }
+  .card-actions .icon-btn:active, .toast-undo-btn:active { transform: none; }
+}
