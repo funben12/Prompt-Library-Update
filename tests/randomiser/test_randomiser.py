@@ -13,7 +13,7 @@ import time
 import unittest
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CHROME = os.environ.get('CHROME') or None
@@ -76,6 +76,13 @@ class Randomiser(unittest.TestCase):
         page.goto(self.base + '/')
         page.wait_for_function('window.PL_openDetail')
         page.wait_for_timeout(600)
+        # A fresh data folder has no licence key, so the first launch licence screen covers the app: wait for it, then lift it
+        try:
+            page.wait_for_function("document.body.classList.contains('gate-open')", timeout=5000)
+        except PlaywrightTimeout:
+            print('note: the licence screen did not open within 5 s, carrying on without lifting it')
+        page.evaluate("(() => { const g = document.getElementById('activationGate'); if (g) g.hidden = true; document.body.classList.remove('gate-open'); const a = document.getElementById('app'); if (a) a.removeAttribute('inert'); })()")
+        self.assertFalse(page.evaluate("document.getElementById('app').hasAttribute('inert')"), 'the licence screen still covers the app')
         page.evaluate(f'window.PL_openDetail({self.pid})')
         page.wait_for_selector('#variableFields .var-field')
         return page
