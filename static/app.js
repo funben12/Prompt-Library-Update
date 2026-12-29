@@ -42,7 +42,7 @@
             tags: []
         },
         view: 'library', // 'library' | 'favorites' | <folder id>
-        viewMode: 'list', // 'list' | 'grid'
+        viewMode: (function () { try { var m = localStorage.getItem('pl.libMode'); return ['list', 'grid', 'desk'].indexOf(m) >= 0 ? m : 'desk'; } catch (e) { return 'desk'; } })(), // 'desk' | 'list' | 'grid'
         sortBy: 'updated',
         groupByFolder: false,
         search: '',
@@ -589,6 +589,7 @@
         try {
             state.filters = await api('/prompts/filters');
             renderSidebarFilters();
+            if (window.PL_LW) window.PL_LW.afterRender();
         } catch (err) {
             console.error('loadFilterOptions:', err);
         }
@@ -774,8 +775,8 @@
         const container = $('#promptsContainer');
         if (!container) return;
 
-        container.classList.remove('list-view', 'grid-view');
-        container.classList.add(state.viewMode === 'grid' ? 'grid-view' : 'list-view');
+        container.classList.remove('list-view', 'grid-view', 'desk-view');
+        container.classList.add(state.viewMode === 'grid' ? 'grid-view' : state.viewMode === 'desk' ? 'desk-view' : 'list-view');
 
         const list = getFilteredPrompts();
         const isVault = state.librarySource && state.librarySource.type === 'vault';
@@ -784,6 +785,7 @@
         if (!list.length && !(isVault && (state.vaultFolders || []).length)) {
             container.innerHTML = folderTilesHtml + renderEmptyState();
             staggerCardsOnViewChange(container);
+            if (window.PL_LW) window.PL_LW.afterRender(container);
             return;
         }
 
@@ -793,6 +795,7 @@
             container.innerHTML = folderTilesHtml + list.map(renderPromptCard).join('');
         }
         staggerCardsOnViewChange(container);
+        if (window.PL_LW) window.PL_LW.afterRender(container);
     }
 
     // Cards rise in only when the person moves to another view, never on a re-render from a favourite, edit or search.
@@ -988,6 +991,12 @@
         }).join('');
     }
 
+    // First lines of the prompt itself, with blanks picked out, so a card shows what is inside without opening it.
+    function cardSnippet(p) {
+        const t = String(p.content || '').replace(/\r/g, '').trim().slice(0, 360);
+        return escapeHtml(t).replace(/(\{\{[^}\n]{1,40}\}\}|\[\[[^\]\n]{1,40}\]\]|\(\([^)\n]{1,40}\)\))/g, '<span class="lw-var">$1</span>');
+    }
+
     function renderPromptCard(p) {
         const allCats = p.categories || [];
         const allTags = p.tags || [];
@@ -1018,9 +1027,10 @@
         const metaRow = metaBits.join('<span class="card-meta-sep">&middot;</span>');
 
         return `
-    <article class="prompt-card ${active}" onclick="window.PL_openDetail(${p.id})" data-id="${p.id}">
+    <article class="prompt-card ${active}" onclick="window.PL_openDetail(${p.id})" data-id="${p.id}" tabindex="0"${allCats[0] ? ` data-cat="${escapeAttr(allCats[0])}"` : ''}>
       <div class="card-rule ${colour}"></div>
       <div class="card-body">
+        <div class="card-cat"><i class="card-cat-dot"></i><span>${escapeHtml(allCats[0] || 'Uncategorised')}</span></div>
         <div class="card-title-row">
           <input type="checkbox" class="card-select" onclick="event.stopPropagation()" onchange="window.PL_toggleBulkSelect(${p.id})" ${_bulkSelection.has(p.id) ? 'checked' : ''} aria-label="Select ${escapeAttr(p.title)}" />
           <h3 class="card-title">${escapeHtml(p.title)}</h3>
@@ -1028,13 +1038,14 @@
           ${rating > 0 ? `<span class="card-rating">${'\u2605'.repeat(rating)}${'\u2606'.repeat(5 - rating)}</span>` : ''}
         </div>
         ${desc ? `<p class="card-desc">${escapeHtml(desc)}</p>` : ''}
+        <pre class="card-snippet" aria-hidden="true">${cardSnippet(p)}</pre>
         ${forkParent ? `<p class="card-fork-subtitle"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:-2px;">call_split</span> forked from ${escapeHtml(forkParent.title || 'Untitled')}</p>` : ''}
         <div class="card-meta">${metaRow}</div>
         ${tagPills ? `<div class="card-tags" style="margin-top: 4px;">${tagPills}</div>` : ''}
       </div>
       <div class="card-actions" onclick="event.stopPropagation()">
         <button class="icon-btn card-copy" onclick="window.PL_useFromCard(${p.id})" title="Copy to clipboard">
-          <span class="material-symbols-outlined">content_copy</span><span class="card-copy-label">Copy</span>
+          <span class="material-symbols-outlined">content_copy</span><span class="card-copy-label">${varCount > 0 ? 'Fill' : 'Copy'}</span>
         </button>
         <button class="icon-btn ${isFav ? 'fav-on' : ''}" onclick="window.PL_toggleFav(${p.id})" title="${isFav ? 'Remove from favourites' : 'Add to favourites'}">
           <span class="material-symbols-outlined">star</span>
@@ -1548,6 +1559,7 @@
                 $$('.prompt-card').forEach(el => {
                     el.classList.toggle('active', Number(el.dataset.id) === id);
                 });
+                if (window.PL_LW) { window.PL_LW.detailChanged(true); window.PL_LW.focusCard(id); }
                 return;
             }
             const p = await api(`/prompts/${id}`);
@@ -1560,6 +1572,7 @@
             $$('.prompt-card').forEach(el => {
                 el.classList.toggle('active', Number(el.dataset.id) === id);
             });
+            if (window.PL_LW) { window.PL_LW.detailChanged(true); window.PL_LW.focusCard(id); }
         } catch (err) {
             console.error('openDetail:', err);
             toast('Could not load prompt', 'error');
@@ -1571,6 +1584,7 @@
         $('#detailPanel').setAttribute('aria-hidden', 'true');
         state.detailId = null;
         $$('.prompt-card').forEach(el => el.classList.remove('active'));
+        if (window.PL_LW) { window.PL_LW.detailChanged(false); window.PL_LW.blurCards(); }
     }
 
     function renderDetailPanel(p) {
@@ -2815,6 +2829,7 @@
                 const text = prependRole(p.content, role, false);
                 const ok = await copyToClipboard(text);
                 if (ok) {
+                    if (window.PL_LW) window.PL_LW.flash(id);
                     api(`/prompts/${id}/use`, {
                         method: 'POST'
                     }).catch(() => {});
@@ -5230,6 +5245,7 @@ Here are my prompts:
     window.PL_toggleFav = toggleFav;
     window.PL_useFromCard = useFromCard;
     window.PL_deletePrompt = deletePromptById;
+    window.PL_ctx = { state, setFilterPill, clearFilterPill };
     window.PL_restoreVersion = restoreVersion;
     window.PL_toggleBulkSelect = toggleBulkSelect;
 
@@ -5631,15 +5647,17 @@ Here are my prompts:
 
         $('#sortSelect')?.addEventListener('change', (e) => {
             state.sortBy = e.target.value;
-            renderPrompts();
+            if (window.PL_LW) window.PL_LW.vt(renderPrompts); else renderPrompts();
         });
 
+        $$('#viewToggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.viewMode));
         $$('#viewToggle button').forEach(btn => {
             btn.addEventListener('click', () => {
+                if (btn.dataset.mode === state.viewMode) return;
                 $$('#viewToggle button').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                state.viewMode = btn.dataset.mode;
-                renderPrompts();
+                const go = () => { state.viewMode = btn.dataset.mode; try { localStorage.setItem('pl.libMode', state.viewMode); } catch (e) {} renderPrompts(); };
+                if (window.PL_LW) window.PL_LW.vt(go); else go();
             });
         });
 
