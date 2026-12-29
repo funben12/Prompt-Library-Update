@@ -11778,3 +11778,13 @@ body.plx-workspace-open{overflow:hidden}
   #promptsContainer.desk-view .prompt-card.lw-copied::after { opacity: 1; }
   ::view-transition-group(*), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+
+/* Editor grows out of the card it was opened from, and returns to it (origin set in _peOriginFromCard).
+   Plain opens (new prompt) rise 8px; both use keyframes because a display change cannot run a transition. */
+#promptModal.active .modal-main-wrap { animation: pe-rise 200ms var(--ease-move) backwards; }
+#promptModal.from-card.active .modal-main-wrap { animation: pe-grow 240ms var(--ease-move) backwards; }
+#promptModal.from-card.leaving .modal-main-wrap { animation: pe-return 160ms var(--ease-leave) forwards; }
+@keyframes pe-rise { from { opacity: 0; transform: scale(0.97) translateY(8px); } }
+@keyframes pe-grow { from { opacity: 0; transform: scale(0.9); } }
+@keyframes pe-return { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.9); } }
+@media (prefers-reduced-motion: reduce) { #promptModal.active .modal-main-wrap, #promptModal.from-card.active .modal-main-wrap { animation: none; } }

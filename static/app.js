@@ -3023,7 +3023,7 @@ STYLE/THEME: [[reserved for future use]]`;
         updateChainSelect(null);
 
         updateTokenCounter('');
-        $('#promptModal').classList.add('active');
+        _peOriginFromCard(null); $('#promptModal').classList.add('active');
         refreshModalCategories(); // sync chips with DB categories
         updateVaultTemplateBtnVisibility(!!(state.librarySource && state.librarySource.type === 'vault'));
         setTimeout(() => { $('#promptTitle').focus(); _peSync(); }, 50);
@@ -3036,8 +3036,35 @@ STYLE/THEME: [[reserved for future use]]`;
     }
     window.PL_openNewPromptInFolder = openNewPromptInFolder;
 
+    // The editor grows out of the card it was opened from and returns to it. New prompts and reduced motion keep the plain open.
+    let _peFromId = null, _peCloseTimer = 0;
+    const _peReduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function _peOriginFromCard(id) {
+        const modal = $('#promptModal'), wrap = $('#promptModalWrap');
+        clearTimeout(_peCloseTimer);
+        modal.classList.remove('leaving');
+        const card = id != null && !_peReduced() ? $(`.prompt-card[data-id="${id}"]`) : null;
+        const r = card ? card.getBoundingClientRect() : null;
+        _peFromId = card && r.width && r.bottom > 0 && r.top < window.innerHeight ? id : null;
+        modal.classList.toggle('from-card', _peFromId != null);
+        if (_peFromId == null) { wrap.style.transformOrigin = ''; return; }
+        // The editor is centred, so its origin is the card centre measured from the editor's own top left.
+        const ww = Math.min(1180, window.innerWidth * 0.96), wh = Math.min(780, window.innerHeight * 0.92);
+        wrap.style.transformOrigin = Math.round(r.left + r.width / 2 - (window.innerWidth - ww) / 2) + 'px ' + Math.round(r.top + r.height / 2 - (window.innerHeight - wh) / 2) + 'px';
+    }
+
     function closePromptModal() {
-        $('#promptModal').classList.remove('active');
+        const modal = $('#promptModal');
+        if (!modal.classList.contains('active') || modal.classList.contains('leaving')) return;
+        const card = _peFromId != null ? $(`.prompt-card[data-id="${_peFromId}"]`) : null;
+        const done = () => {
+            modal.classList.remove('active', 'leaving', 'from-card');
+            _peFromId = null;
+            if (card && card.isConnected) card.focus({ preventScroll: true });
+        };
+        if (_peReduced()) { done(); return; }
+        modal.classList.add('leaving');
+        _peCloseTimer = setTimeout(done, 160);
     }
 
     function encodeVaultPath(relativePath) {
@@ -3065,7 +3092,7 @@ STYLE/THEME: [[reserved for future use]]`;
             renderVarMetaList({});
             switchEditorTab('variables');
             switchPromptBlockTab('system');
-            $('#promptModal').classList.add('active');
+            _peOriginFromCard(id); $('#promptModal').classList.add('active');
             setTimeout(() => { $('#promptTitle').focus(); _peSync(); }, 50);
             return;
         }
@@ -3120,7 +3147,7 @@ STYLE/THEME: [[reserved for future use]]`;
             }
 
             switchEditorTab('variables');
-            $('#promptModal').classList.add('active');
+            _peOriginFromCard(id); $('#promptModal').classList.add('active');
         } catch (err) {
             toast('Could not load prompt for editing', 'error');
         }
