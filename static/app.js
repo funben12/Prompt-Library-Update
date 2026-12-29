@@ -3011,7 +3011,7 @@ STYLE/THEME: [[reserved for future use]]`;
         $('#promptModal').classList.add('active');
         refreshModalCategories(); // sync chips with DB categories
         updateVaultTemplateBtnVisibility(!!(state.librarySource && state.librarySource.type === 'vault'));
-        setTimeout(() => $('#promptTitle').focus(), 50);
+        setTimeout(() => { $('#promptTitle').focus(); _peSync(); }, 50);
     }
     window.PL_openNewPromptModal = openNewPromptModal;
 
@@ -3051,7 +3051,7 @@ STYLE/THEME: [[reserved for future use]]`;
             switchEditorTab('variables');
             switchPromptBlockTab('system');
             $('#promptModal').classList.add('active');
-            setTimeout(() => $('#promptTitle').focus(), 50);
+            setTimeout(() => { $('#promptTitle').focus(); _peSync(); }, 50);
             return;
         }
         try {
@@ -3127,6 +3127,31 @@ STYLE/THEME: [[reserved for future use]]`;
         el.hidden = !n;
     }
 
+    // Blank chips under the prompt and the one-line "what to do next" in the editor footer.
+    let _peChipSig = '';
+    function _peSync() {
+        const title = ($('#promptTitle')?.value || '').trim();
+        const content = ($('#promptContent')?.value || '').trim();
+        const vars = detectVariables(content);
+        const chips = $('#peVarChips');
+        const sig = vars.join('\u0001');
+        if (chips && sig !== _peChipSig) {
+            const prev = _peChipSig ? _peChipSig.split('\u0001') : [];
+            _peChipSig = sig;
+            chips.innerHTML = vars.length
+                ? vars.slice(0, 8).map(v => '<button type="button" class="pe-chip' + (prev.includes(v) ? '' : ' is-new') + '" title="Set up this blank">' + escapeHtml(v) + '</button>').join('') + (vars.length > 8 ? '<span class="pe-vars-more">+' + (vars.length - 8) + '</span>' : '')
+                : '<span class="pe-vars-none">Type {{name}} to add a blank people fill in</span>';
+        }
+        const next = $('#peNext');
+        if (!next) return;
+        let msg, ready = false;
+        if (!title) msg = 'Start with a title.';
+        else if (!content) msg = 'Now write the prompt, or insert a component.';
+        else { ready = true; msg = vars.length ? 'Ready to save. ' + vars.length + (vars.length === 1 ? ' blank becomes a field' : ' blanks become fields') + ' when you use it.' : 'Ready to save.'; }
+        if (next.textContent !== msg) next.textContent = msg;
+        next.classList.toggle('is-ready', ready);
+    }
+
     function updateEditorPreview() {
         const content = $('#promptContent').value || '';
         const preview = $('#editorPreview');
@@ -3137,6 +3162,7 @@ STYLE/THEME: [[reserved for future use]]`;
             preview.innerHTML = '<span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span>';
             badge.hidden = true;
             _syncVarsCount(0);
+            _peSync();
             return;
         }
 
@@ -3151,6 +3177,7 @@ STYLE/THEME: [[reserved for future use]]`;
         }
         // Sync the variable meta list as you type
         renderVarMetaList();
+        _peSync();
     }
 
     // Marks a field wrong in place: red edge, a short shake, the reason beside it, focus on it. Clears as soon as it is edited.
@@ -5508,6 +5535,20 @@ Here are my prompts:
             if (e.target === e.currentTarget) closePromptModal();
         });
         $('#promptContent')?.addEventListener('input', updateEditorPreview);
+        $('#promptTitle')?.addEventListener('input', _peSync);
+        // Blank chips open the blanks panel; Ctrl+Enter saves; Esc closes the open panel first, then the editor.
+        $('#peVarChips')?.addEventListener('click', e => {
+            if (!e.target.closest('.pe-chip')) return;
+            if (!$('#promptVarsPanel')?.classList.contains('open')) $('#varsPanelToggleBtn')?.click();
+        });
+        $('#promptModal')?.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#promptForm')?.requestSubmit(); return; }
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            if (e.target.closest && e.target.closest('#tagsTagInput')) return;
+            const open = $('#promptModal .modal-side-panel.open');
+            if (open) { e.preventDefault(); e.stopPropagation(); const b = $$('.panel-toggle-btn.active')[0]; open.classList.remove('open'); $$('.panel-toggle-btn').forEach(x => x.classList.remove('active')); b && b.focus(); return; }
+            closePromptModal();
+        });
         $('#promptContent')?.addEventListener('input', () => updatePromptScore($('#promptContent')?.value || ''));
         $('#promptContent')?.addEventListener('input', () => updateTokenCounter($('#promptContent')?.value || ''));
         $('#insertVaultTemplateBtn')?.addEventListener('click', insertVaultPromptTemplate);
@@ -9435,6 +9476,8 @@ Must avoid: [Anything sensitive or previously declined]`
         $(btnId)?.classList.add('active');
         if (panelId === '#promptCtxPanel') _ctxPanelRefresh();
         if (panelId === '#promptSnippetsPanel') _snipPanelRefresh();
+        const find = { '#promptCtxPanel': '#ctxPanelSearch', '#promptComponentsPanel': '#compPanelSearch', '#promptSnippetsPanel': '#snipPanelSearch' }[panelId];
+        if (find) setTimeout(() => $(find)?.focus({ preventScroll: true }), 180);
     }
 
     function _panelClose(panelId, btnId) {
