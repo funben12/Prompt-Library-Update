@@ -42,7 +42,7 @@
             tags: []
         },
         view: 'library', // 'library' | 'favorites' | <folder id>
-        viewMode: 'list', // 'list' | 'grid'
+        viewMode: (function () { try { var m = localStorage.getItem('pl.libMode'); return ['list', 'grid', 'desk'].indexOf(m) >= 0 ? m : 'desk'; } catch (e) { return 'desk'; } })(), // 'desk' | 'list' | 'grid'
         sortBy: 'updated',
         groupByFolder: false,
         search: '',
@@ -296,6 +296,19 @@
             el.style.transition = 'all 200ms ease-out';
         }, 2700);
         setTimeout(() => el.remove(), 3000);
+    }
+
+    // Toast with an Undo button. Returns nothing; onUndo runs once if the button is pressed before ms runs out.
+    function toastUndo(msg, onUndo, ms = 6000) {
+        const root = $('#toastContainer');
+        if (!root) return;
+        const el = document.createElement('div');
+        el.className = 'toast info toast-undo';
+        el.innerHTML = `<span class="material-symbols-outlined">info</span><span>${escapeHtml(msg)}</span><button type="button" class="toast-undo-btn">Undo</button>`;
+        root.appendChild(el);
+        const close = () => { el.style.opacity = '0'; el.style.transform = 'translateY(6px)'; el.style.transition = 'opacity 150ms var(--ease-in), transform 150ms var(--ease-in)'; setTimeout(() => el.remove(), 170); };
+        el.querySelector('.toast-undo-btn').addEventListener('click', () => { close(); onUndo(); }, { once: true });
+        setTimeout(close, ms);
     }
 
     /* ============================================================================
@@ -576,6 +589,7 @@
         try {
             state.filters = await api('/prompts/filters');
             renderSidebarFilters();
+            if (window.PL_LW) window.PL_LW.afterRender();
         } catch (err) {
             console.error('loadFilterOptions:', err);
         }
@@ -761,8 +775,8 @@
         const container = $('#promptsContainer');
         if (!container) return;
 
-        container.classList.remove('list-view', 'grid-view');
-        container.classList.add(state.viewMode === 'grid' ? 'grid-view' : 'list-view');
+        container.classList.remove('list-view', 'grid-view', 'desk-view');
+        container.classList.add(state.viewMode === 'grid' ? 'grid-view' : state.viewMode === 'desk' ? 'desk-view' : 'list-view');
 
         const list = getFilteredPrompts();
         const isVault = state.librarySource && state.librarySource.type === 'vault';
@@ -770,6 +784,8 @@
 
         if (!list.length && !(isVault && (state.vaultFolders || []).length)) {
             container.innerHTML = folderTilesHtml + renderEmptyState();
+            staggerCardsOnViewChange(container);
+            if (window.PL_LW) window.PL_LW.afterRender(container);
             return;
         }
 
@@ -778,6 +794,23 @@
         } else {
             container.innerHTML = folderTilesHtml + list.map(renderPromptCard).join('');
         }
+        staggerCardsOnViewChange(container);
+        if (window.PL_LW) window.PL_LW.afterRender(container);
+    }
+
+    // Cards rise in only when the person moves to another view, never on a re-render from a favourite, edit or search.
+    let _lastViewSig = null;
+    function staggerCardsOnViewChange(container) {
+        const sig = String(state.view) + '|' + state.viewMode;
+        const changed = _lastViewSig !== null && sig !== _lastViewSig;
+        _lastViewSig = sig;
+        if (!changed) return;
+        container.querySelectorAll('.prompt-card').forEach((card, i) => {
+            if (i > 5) return;
+            card.style.animationDelay = (i * 40) + 'ms';
+            card.classList.add('stagger-in');
+            card.addEventListener('animationend', () => { card.classList.remove('stagger-in'); card.style.animationDelay = ''; }, { once: true });
+        });
     }
 
     function renderVaultFolderTiles() {
@@ -958,6 +991,12 @@
         }).join('');
     }
 
+    // First lines of the prompt itself, with blanks picked out, so a card shows what is inside without opening it.
+    function cardSnippet(p) {
+        const t = String(p.content || '').replace(/\r/g, '').trim().slice(0, 360);
+        return escapeHtml(t).replace(/(\{\{[^}\n]{1,40}\}\}|\[\[[^\]\n]{1,40}\]\]|\(\([^)\n]{1,40}\)\))/g, '<span class="lw-var">$1</span>');
+    }
+
     function renderPromptCard(p) {
         const allCats = p.categories || [];
         const allTags = p.tags || [];
@@ -988,9 +1027,10 @@
         const metaRow = metaBits.join('<span class="card-meta-sep">&middot;</span>');
 
         return `
-    <article class="prompt-card ${active}" onclick="window.PL_openDetail(${p.id})" data-id="${p.id}">
+    <article class="prompt-card ${active}" onclick="window.PL_openDetail(${p.id})" data-id="${p.id}" tabindex="0"${allCats[0] ? ` data-cat="${escapeAttr(allCats[0])}"` : ''}>
       <div class="card-rule ${colour}"></div>
       <div class="card-body">
+        <div class="card-cat"><i class="card-cat-dot"></i><span>${escapeHtml(allCats[0] || 'Uncategorised')}</span></div>
         <div class="card-title-row">
           <input type="checkbox" class="card-select" onclick="event.stopPropagation()" onchange="window.PL_toggleBulkSelect(${p.id})" ${_bulkSelection.has(p.id) ? 'checked' : ''} aria-label="Select ${escapeAttr(p.title)}" />
           <h3 class="card-title">${escapeHtml(p.title)}</h3>
@@ -998,16 +1038,17 @@
           ${rating > 0 ? `<span class="card-rating">${'\u2605'.repeat(rating)}${'\u2606'.repeat(5 - rating)}</span>` : ''}
         </div>
         ${desc ? `<p class="card-desc">${escapeHtml(desc)}</p>` : ''}
+        <pre class="card-snippet" aria-hidden="true">${cardSnippet(p)}</pre>
         ${forkParent ? `<p class="card-fork-subtitle"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:-2px;">call_split</span> forked from ${escapeHtml(forkParent.title || 'Untitled')}</p>` : ''}
         <div class="card-meta">${metaRow}</div>
         ${tagPills ? `<div class="card-tags" style="margin-top: 4px;">${tagPills}</div>` : ''}
       </div>
       <div class="card-actions" onclick="event.stopPropagation()">
+        <button class="icon-btn card-copy" onclick="window.PL_useFromCard(${p.id})" title="Copy to clipboard">
+          <span class="material-symbols-outlined">content_copy</span><span class="card-copy-label">${varCount > 0 ? 'Fill' : 'Copy'}</span>
+        </button>
         <button class="icon-btn ${isFav ? 'fav-on' : ''}" onclick="window.PL_toggleFav(${p.id})" title="${isFav ? 'Remove from favourites' : 'Add to favourites'}">
           <span class="material-symbols-outlined">star</span>
-        </button>
-        <button class="icon-btn" onclick="window.PL_useFromCard(${p.id})" title="Copy to clipboard">
-          <span class="material-symbols-outlined">content_copy</span>
         </button>
         <button class="icon-btn" onclick="window.PL_pinToBoard(${p.id}, this)" title="Save to a board">
           <span class="material-symbols-outlined">push_pin</span>
@@ -1518,6 +1559,7 @@
                 $$('.prompt-card').forEach(el => {
                     el.classList.toggle('active', Number(el.dataset.id) === id);
                 });
+                if (window.PL_LW) { window.PL_LW.detailChanged(true); window.PL_LW.focusCard(id); }
                 return;
             }
             const p = await api(`/prompts/${id}`);
@@ -1530,6 +1572,7 @@
             $$('.prompt-card').forEach(el => {
                 el.classList.toggle('active', Number(el.dataset.id) === id);
             });
+            if (window.PL_LW) { window.PL_LW.detailChanged(true); window.PL_LW.focusCard(id); }
         } catch (err) {
             console.error('openDetail:', err);
             toast('Could not load prompt', 'error');
@@ -1541,6 +1584,7 @@
         $('#detailPanel').setAttribute('aria-hidden', 'true');
         state.detailId = null;
         $$('.prompt-card').forEach(el => el.classList.remove('active'));
+        if (window.PL_LW) { window.PL_LW.detailChanged(false); window.PL_LW.blurCards(); }
     }
 
     function renderDetailPanel(p) {
@@ -2739,22 +2783,29 @@
             }
             return;
         }
-        if (!confirm('Delete this prompt? This cannot be undone.')) return;
-        try {
-            await api(`/prompts/${id}`, {
-                method: 'DELETE'
-            });
-            if (state.detailId === id) closeDetailPanel();
-            if (_bulkSelection.has(id)) {
-                _bulkSelection.delete(id);
-                renderBulkToolbar();
+        // Reversible, so no confirm box: the prompt leaves the list at once and is removed for good after the Undo window.
+        const at = state.prompts.findIndex(x => x.id === id);
+        const gone = at >= 0 ? state.prompts[at] : null;
+        if (gone) { state.prompts.splice(at, 1); renderPrompts(); }
+        if (state.detailId === id) closeDetailPanel();
+        if (_bulkSelection.has(id)) { _bulkSelection.delete(id); renderBulkToolbar(); }
+        let undone = false;
+        toastUndo('Prompt deleted', () => {
+            undone = true;
+            if (gone && !state.prompts.some(x => x.id === id)) state.prompts.splice(Math.min(at, state.prompts.length), 0, gone);
+            renderPrompts();
+        }, 6000);
+        setTimeout(async () => {
+            if (undone) return;
+            try {
+                await api(`/prompts/${id}`, { method: 'DELETE' });
+                await loadPrompts();
+                await loadFilterOptions();
+            } catch (err) {
+                toast('Could not delete prompt', 'error');
+                await loadPrompts();
             }
-            await loadPrompts();
-            await loadFilterOptions();
-            toast('Prompt deleted', 'info');
-        } catch (err) {
-            toast('Could not delete prompt', 'error');
-        }
+        }, 6200);
     }
 
     async function useFromCard(id) {
@@ -2778,6 +2829,7 @@
                 const text = prependRole(p.content, role, false);
                 const ok = await copyToClipboard(text);
                 if (ok) {
+                    if (window.PL_LW) window.PL_LW.flash(id);
                     api(`/prompts/${id}/use`, {
                         method: 'POST'
                     }).catch(() => {});
@@ -2951,7 +3003,7 @@ STYLE/THEME: [[reserved for future use]]`;
         // Reset varsbadge + previews
         $('#varsCountBadge').hidden = true;
         _syncVarsCount(0);
-        $('#editorPreview').innerHTML = '<span class="hint">Live preview...</span>';
+        $('#editorPreview').innerHTML = '<span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span>';
         $('#varMetaList').innerHTML = '<p style="font-size: var(--fs-sm); color: var(--ink-3);">No variables yet. Use <code>[[name]]</code> in your prompt content.</p>';
         $('#chainList').innerHTML = '<p style="font-size: var(--fs-sm); color: var(--ink-3);">No steps yet.</p>';
         $('#chatTurnsList').innerHTML = '';
@@ -3097,7 +3149,7 @@ STYLE/THEME: [[reserved for future use]]`;
         const badgeTxt = $('#varsCountText');
 
         if (!content.trim()) {
-            preview.innerHTML = '<span class="hint">Live preview...</span>';
+            preview.innerHTML = '<span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span>';
             badge.hidden = true;
             _syncVarsCount(0);
             return;
@@ -3114,6 +3166,33 @@ STYLE/THEME: [[reserved for future use]]`;
         }
         // Sync the variable meta list as you type
         renderVarMetaList();
+    }
+
+    // Marks a field wrong in place: red edge, a short shake, the reason beside it, focus on it. Clears as soon as it is edited.
+    function flagInvalid(el, msg) {
+        if (!el) return;
+        el.classList.remove('is-invalid');
+        void el.offsetWidth;
+        el.classList.add('is-invalid');
+        el.setAttribute('aria-invalid', 'true');
+        let m = el.parentNode.querySelector(':scope > .field-msg');
+        if (!m) {
+            m = document.createElement('div');
+            m.className = 'field-msg';
+            m.id = (el.id || 'field') + 'Msg';
+            m.setAttribute('role', 'alert');
+            el.insertAdjacentElement('afterend', m);
+        }
+        m.textContent = msg;
+        el.setAttribute('aria-describedby', m.id);
+        el.focus();
+    }
+    function clearInvalid(el) {
+        if (!el || !el.classList.contains('is-invalid')) return;
+        el.classList.remove('is-invalid');
+        el.removeAttribute('aria-invalid');
+        const m = el.parentNode.querySelector(':scope > .field-msg');
+        if (m) m.remove();
     }
 
     async function handlePromptSubmit(e) {
@@ -3172,10 +3251,8 @@ STYLE/THEME: [[reserved for future use]]`;
             chain_ids: JSON.parse($('#promptChainIds').value || '[]'),
             chat_turns: JSON.parse($('#promptChatTurns').value || '[]'),
         };
-        if (!data.title || !data.content) {
-            toast('Title and content are required', 'warning');
-            return;
-        }
+        if (!data.title) { flagInvalid($('#promptTitle'), 'Add a title so you can find this prompt later.'); return; }
+        if (!data.content) { flagInvalid($('#promptContent'), 'Add the prompt text. Use {{name}} for a blank to fill in later.'); return; }
         try {
             const url = id ? `/prompts/${id}` : '/prompts';
             const method = id ? 'PUT' : 'POST';
@@ -5168,6 +5245,7 @@ Here are my prompts:
     window.PL_toggleFav = toggleFav;
     window.PL_useFromCard = useFromCard;
     window.PL_deletePrompt = deletePromptById;
+    window.PL_ctx = { state, setFilterPill, clearFilterPill };
     window.PL_restoreVersion = restoreVersion;
     window.PL_toggleBulkSelect = toggleBulkSelect;
 
@@ -5441,6 +5519,7 @@ Here are my prompts:
         $('#smartTagBtn')?.addEventListener('click', runSmartTag);
         $('#cancelPromptBtn')?.addEventListener('click', closePromptModal);
         $('#promptForm')?.addEventListener('submit', handlePromptSubmit);
+        $('#promptForm')?.addEventListener('input', e => clearInvalid(e.target));
         $('#promptModal')?.addEventListener('click', (e) => {
             if (e.target === e.currentTarget) closePromptModal();
         });
@@ -5568,15 +5647,17 @@ Here are my prompts:
 
         $('#sortSelect')?.addEventListener('change', (e) => {
             state.sortBy = e.target.value;
-            renderPrompts();
+            if (window.PL_LW) window.PL_LW.vt(renderPrompts); else renderPrompts();
         });
 
+        $$('#viewToggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.viewMode));
         $$('#viewToggle button').forEach(btn => {
             btn.addEventListener('click', () => {
+                if (btn.dataset.mode === state.viewMode) return;
                 $$('#viewToggle button').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                state.viewMode = btn.dataset.mode;
-                renderPrompts();
+                const go = () => { state.viewMode = btn.dataset.mode; try { localStorage.setItem('pl.libMode', state.viewMode); } catch (e) {} renderPrompts(); };
+                if (window.PL_LW) window.PL_LW.vt(go); else go();
             });
         });
 

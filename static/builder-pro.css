@@ -1193,3 +1193,49 @@
 #builderProWorkspace .pbp-stepper-note { font-size: var(--fs-xs); color: var(--ink-3); }
 #builderProWorkspace .pbp-tracks { display: inline-flex; align-items: center; gap: var(--sp-2); }
 #builderProWorkspace .pbp-tracks.pbp-is-off { opacity: 0.55; }
+
+/* ============================================================================
+   MOTION AND UX PASS
+   Dense, constant-use controls stay still on hover and answer a press with colour or a small shrink.
+   ============================================================================ */
+#builderProWorkspace { --btn-spring: 150ms cubic-bezier(0.32, 0.72, 0, 1); }
+
+#builderProWorkspace :is(.pbp-lib-item, .pbp-lesson, .pbp-tab):hover { transform: none; box-shadow: none; }
+#builderProWorkspace .pbp-lib-item:hover { box-shadow: none; }
+#builderProWorkspace .pbp-lib-item:active { transform: none; box-shadow: none; background: var(--surface-3); }
+#builderProWorkspace :is(.pbp-tab, .pbp-ws-btn, .pbp-check):active { transform: scale(0.97); box-shadow: none; }
+
+/* Copy button: labels cross-fade in one cell, icon pops to a tick */
+#builderProWorkspace .pbp-btn-label.pbp-swap { display: inline-grid; }
+#builderProWorkspace .pbp-btn-label.pbp-swap > span { grid-area: 1 / 1; text-align: center; transition: opacity 150ms var(--ease-out-quart), transform 150ms var(--ease-out-quart); }
+#builderProWorkspace .pbp-btn-label.pbp-swap > span:last-child { opacity: 0; transform: translateY(4px); }
+#builderProWorkspace [data-copied] .pbp-btn-label.pbp-swap > span:first-child { opacity: 0; transform: translateY(-4px); }
+#builderProWorkspace [data-copied] .pbp-btn-label.pbp-swap > span:last-child { opacity: 1; transform: none; }
+@keyframes pbp-icon-pop { from { opacity: 0; transform: scale(0.3); } }
+#builderProWorkspace .pbp-icon-pop { animation: pbp-icon-pop 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+
+/* Preview: a part whose text just changed glows once */
+@keyframes pbp-fresh { from { background: color-mix(in oklch, var(--accent-soft) 75%, transparent); } }
+#builderProWorkspace .pbp-part[data-fresh] { animation: pbp-fresh 900ms cubic-bezier(0.32, 0.72, 0, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  #builderProWorkspace .pbp-part[data-fresh], #builderProWorkspace .pbp-icon-pop { animation: none; }
+  #builderProWorkspace :is(.pbp-tab, .pbp-ws-btn, .pbp-check):active { transform: none; }
+}
+
+/* ---------- design pass: the prompt comes first, settings sit behind one row ---------- */
+#builderProWorkspace .pbp-options[open] { flex-basis: 100%; }
+#builderProWorkspace .pbp-options > summary {
+  display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; list-style: none;
+  font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); padding: 4px 0;
+}
+#builderProWorkspace .pbp-options > summary::-webkit-details-marker { display: none; }
+#builderProWorkspace .pbp-options > summary::before {
+  content: ''; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg); transition: transform 150ms cubic-bezier(0.32, 0.72, 0, 1); margin-right: 4px;
+}
+#builderProWorkspace .pbp-options[open] > summary::before { transform: rotate(45deg); }
+#builderProWorkspace .pbp-options > summary:hover { color: var(--ink); }
+#builderProWorkspace .pbp-options > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+#builderProWorkspace .pbp-options .pbp-toggles { padding: var(--sp-2) 0 var(--sp-1); }
+@media (prefers-reduced-motion: reduce) { #builderProWorkspace .pbp-options > summary::before { transition: none; } }
