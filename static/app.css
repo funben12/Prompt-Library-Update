@@ -11788,3 +11788,5 @@ body.plx-workspace-open{overflow:hidden}
 @keyframes pe-grow { from { opacity: 0; transform: scale(0.9); } }
 @keyframes pe-return { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.9); } }
 @media (prefers-reduced-motion: reduce) { #promptModal.active .modal-main-wrap, #promptModal.from-card.active .modal-main-wrap { animation: none; } }
+/* Detail panel starts below the header so header controls are never covered */
+#detailPanel { top: var(--lw-hdr, 0px); }
