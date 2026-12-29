@@ -1033,11 +1033,11 @@
         ${tagPills ? `<div class="card-tags" style="margin-top: 4px;">${tagPills}</div>` : ''}
       </div>
       <div class="card-actions" onclick="event.stopPropagation()">
+        <button class="icon-btn card-copy" onclick="window.PL_useFromCard(${p.id})" title="Copy to clipboard">
+          <span class="material-symbols-outlined">content_copy</span><span class="card-copy-label">Copy</span>
+        </button>
         <button class="icon-btn ${isFav ? 'fav-on' : ''}" onclick="window.PL_toggleFav(${p.id})" title="${isFav ? 'Remove from favourites' : 'Add to favourites'}">
           <span class="material-symbols-outlined">star</span>
-        </button>
-        <button class="icon-btn" onclick="window.PL_useFromCard(${p.id})" title="Copy to clipboard">
-          <span class="material-symbols-outlined">content_copy</span>
         </button>
         <button class="icon-btn" onclick="window.PL_pinToBoard(${p.id}, this)" title="Save to a board">
           <span class="material-symbols-outlined">push_pin</span>

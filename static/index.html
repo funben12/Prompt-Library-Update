@@ -11,7 +11,7 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=0b5bf77b-plx">
+<link rel="stylesheet" href="/static/app.css?v=58413d60-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261229a">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261122j">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261116m">
@@ -1200,14 +1200,6 @@
           </div>
         </div>
 
-        <!-- Description -->
-        <div class="form-row single">
-          <div class="form-group">
-            <label class="form-label" for="promptDesc">Description <span class="opt">Optional</span></label>
-            <textarea id="promptDesc" class="form-textarea" rows="3" placeholder="Describe what your prompt does and how it should be used" style="resize:vertical"></textarea>
-          </div>
-        </div>
-
         <!-- Prompt block: system + conversation tabs -->
         <div class="form-group" style="margin-bottom: var(--sp-4);">
           <div class="prompt-label-row">
@@ -1261,6 +1253,14 @@
             </div>
           </div>
           <p class="form-hint">Use <code>{{variable_name}}</code> syntax to define customisable variables in any message.</p>
+        </div>
+
+        <!-- Description -->
+        <div class="form-row single">
+          <div class="form-group">
+            <label class="form-label" for="promptDesc">Description <span class="opt">Optional</span></label>
+            <textarea id="promptDesc" class="form-textarea" rows="3" placeholder="Describe what your prompt does and how it should be used" style="resize:vertical"></textarea>
+          </div>
         </div>
 
         <!-- Categories chip grid -->
@@ -5197,7 +5197,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=8884cf8a"></script>
+<script defer src="/static/app.js?v=607d50bb"></script>
 <script defer src="/static/randomiser-motion.js?v=b58f9ac7"></script>
 <script defer src="/static/vartypes-3d.js?v=4b4786f5"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>

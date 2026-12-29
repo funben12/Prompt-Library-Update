@@ -11473,3 +11473,27 @@ body.plx-workspace-open{overflow:hidden}
   #promptsContainer.list-view .card-actions { transform: none; }
   .card-actions .icon-btn:active, .toast-undo-btn:active { transform: none; }
 }
+
+/* ============================================================================
+   DESIGN PASS (Charles design laws): library rows and prompt editor, current look kept
+   ============================================================================ */
+/* Library: the select box sits in the left gutter so title, description and meta share one edge (proximity, alignment) */
+.prompt-card .card-title-row { position: relative; }
+#promptsContainer.list-view .prompt-card .card-select { position: absolute; left: -21px; top: 50%; translate: 0 -50%; margin: 0; }
+/* Library: the meta line is text only, the icon beside "variables" decoded nothing */
+.card-meta-item > .material-symbols-outlined { display: none; }
+/* Library: Copy is the top task, so it is the one labelled action in the row */
+.card-actions .icon-btn.card-copy {
+  width: auto; padding: 0 12px 0 10px; gap: 6px;
+  display: inline-flex; align-items: center;
+  color: var(--accent); border-color: var(--accent-line, var(--accent)); background: var(--accent-soft);
+  font-size: var(--fs-sm); font-weight: 600;
+  margin-right: 8px;
+}
+.card-actions .icon-btn.card-copy:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.card-actions .icon-btn.card-copy::after { width: 100%; }
+.card-actions .icon-btn.card-copy .card-copy-label { line-height: 1; }
+
+/* Editor: the heading says it, so the caption goes; tools and Close stop looking alike */
+#promptModal .modal-header > div:first-child > p { display: none; }
+#promptModal .modal-panel-toggles { margin-right: var(--sp-2); padding-right: var(--sp-3); border-right: 1px solid var(--line); }
