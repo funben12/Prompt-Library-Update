@@ -11678,3 +11678,6 @@ body.plx-workspace-open{overflow:hidden}
   #promptsContainer.desk-view .prompt-card.lw-copied::after { opacity: 1; }
   ::view-transition-group(*), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+
+/* Detail panel starts below the header so header controls are never covered */
+#detailPanel { top: var(--lw-hdr, 0px); }

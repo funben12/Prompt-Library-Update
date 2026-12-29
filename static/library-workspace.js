@@ -116,7 +116,20 @@
     }
 
     /* ---------- focus, detail dock, copy feedback ---------- */
+    // keep the detail panel below the header so New prompt, search and the toggles stay reachable
+    function syncHeader() {
+        const h = $('#contentHeader');
+        if (h) document.documentElement.style.setProperty('--lw-hdr', h.offsetHeight + 'px');
+    }
+    (function () {
+        const h = document.getElementById('contentHeader');
+        if (h && window.ResizeObserver) new ResizeObserver(syncHeader).observe(h);
+        window.addEventListener('resize', syncHeader);
+        syncHeader();
+    })();
+
     function detailChanged(open) {
+        syncHeader();
         const was = document.body.classList.contains('detail-open');
         if (was === open) return;
         vt(() => document.body.classList.toggle('detail-open', open));
