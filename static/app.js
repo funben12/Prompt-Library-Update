@@ -3026,7 +3026,7 @@ STYLE/THEME: [[reserved for future use]]`;
         _peOriginFromCard(null); $('#promptModal').classList.add('active');
         refreshModalCategories(); // sync chips with DB categories
         updateVaultTemplateBtnVisibility(!!(state.librarySource && state.librarySource.type === 'vault'));
-        setTimeout(() => { $('#promptTitle').focus(); _peSync(); }, 50);
+        setTimeout(() => { $('#promptTitle').focus(); _peSync(); _peStageAt('idea'); }, 60);
     }
     window.PL_openNewPromptModal = openNewPromptModal;
 
@@ -3093,7 +3093,7 @@ STYLE/THEME: [[reserved for future use]]`;
             switchEditorTab('variables');
             switchPromptBlockTab('system');
             _peOriginFromCard(id); $('#promptModal').classList.add('active');
-            setTimeout(() => { $('#promptTitle').focus(); _peSync(); }, 50);
+            setTimeout(() => { $('#promptTitle').focus(); _peSync(); _peStageAt('idea'); }, 60);
             return;
         }
         try {
@@ -3157,7 +3157,7 @@ STYLE/THEME: [[reserved for future use]]`;
     function switchEditorTab(name) {
         // 'content' was the old system-prompt pane, now always visible as prompt-block.
         // Both it and 'variables' (now its own side panel) map to the first advanced tab, Chain.
-        const target = (name === 'content' || name === 'variables') ? 'chain' : name;
+        const target = (name === 'content' || name === 'variables') ? 'file' : name;
         $$('.editor-tab').forEach(t => t.classList.toggle('active', t.dataset.pane === target));
         $$('.editor-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${target}`));
     }
@@ -3167,6 +3167,58 @@ STYLE/THEME: [[reserved for future use]]`;
         if (!el) return;
         el.textContent = String(n);
         el.hidden = !n;
+    }
+
+    // Stage strip: Idea, Build, Blanks, Check, File. It shows what is done and follows where you are working.
+    function _peStages(title, content, vars) {
+        const st = $('#peStages');
+        if (!st) return;
+        const filed = !!($('#promptFolder')?.value || getChipCategories().length || getTagInputValues('tagsTagInput').length);
+        const done = { idea: !!title, build: !!content, blanks: vars.length > 0, check: !!content, file: filed };
+        st.querySelectorAll('.pe-stage').forEach(b => {
+            const d = !!done[b.dataset.stage];
+            if (d && !b.classList.contains('done')) { b.classList.add('done', 'pop'); setTimeout(() => b.classList.remove('pop'), 280); }
+            else if (!d) b.classList.remove('done');
+        });
+        const bl = $('#peStageBlanks'); if (bl) bl.textContent = vars.length ? String(vars.length) : '';
+        const starters = $('#peStarters'); if (starters) starters.hidden = !!content;
+    }
+    function _peStageAt(name) {
+        const st = $('#peStages');
+        const b = st && st.querySelector('.pe-stage[data-stage="' + name + '"]');
+        if (!b) return;
+        st.querySelectorAll('.pe-stage').forEach(x => x.classList.toggle('active', x === b));
+        st.style.setProperty('--mx', b.offsetLeft + 'px');
+        st.style.setProperty('--ms', String(b.offsetWidth / 100));
+    }
+    // Insert a blank at the cursor; the word inside is selected so typing renames it, or a selection is wrapped.
+    function _peInsertBlank() {
+        const ta = $('#promptContent');
+        if (!ta) return;
+        switchPromptBlockTab('system');
+        ta.focus();
+        const a = ta.selectionStart, z = ta.selectionEnd, sel = ta.value.slice(a, z);
+        const word = sel || 'blank';
+        ta.setRangeText('{{' + word + '}}', a, z, 'end');
+        ta.setSelectionRange(a + 2, a + 2 + word.length);
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    // A small ghost of the chosen material travels in an arc to the prompt (340ms). Skipped for reduced motion.
+    function _peGhost(from) {
+        const ta = $('#promptContent');
+        if (_peReduced() || !ta || !ta.offsetParent || !from.animate) return;
+        const a = from.getBoundingClientRect(), t = ta.getBoundingClientRect();
+        const label = (from.querySelector('.pcw-block-tile-label, .ctx-panel-block-title') || from).textContent.trim().slice(0, 26);
+        if (!label) return;
+        const g = document.createElement('div');
+        g.className = 'pe-ghost'; g.textContent = label;
+        document.body.appendChild(g);
+        const x0 = a.left + 8, y0 = a.top + a.height / 2 - 12, x1 = t.left + 24, y1 = t.top + 20;
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - dist * 0.15;
+        const f = (x, y, sc, o) => ({ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + sc + ')', opacity: o });
+        const an = g.animate([f(x0, y0, 1, 1), f(mx, my, 1.06, 1), f(x1, y1, 0.92, 0)], { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+        an.onfinish = an.oncancel = () => g.remove();
     }
 
     // Blank chips under the prompt and the one-line "what to do next" in the editor footer.
@@ -3184,6 +3236,7 @@ STYLE/THEME: [[reserved for future use]]`;
                 ? vars.slice(0, 8).map(v => '<button type="button" class="pe-chip' + (prev.includes(v) ? '' : ' is-new') + '" title="Set up this blank">' + escapeHtml(v) + '</button>').join('') + (vars.length > 8 ? '<span class="pe-vars-more">+' + (vars.length - 8) + '</span>' : '')
                 : '<span class="pe-vars-none">Type {{name}} to add a blank people fill in</span>';
         }
+        _peStages(title, content, vars);
         const next = $('#peNext');
         if (!next) return;
         let msg, ready = false;
@@ -5579,6 +5632,45 @@ Here are my prompts:
         });
         $('#promptContent')?.addEventListener('input', updateEditorPreview);
         $('#promptTitle')?.addEventListener('input', _peSync);
+        // Workshop stage strip: click to go to a stage; the mark follows where you are working.
+        $('#peStages')?.addEventListener('click', e => {
+            const b = e.target.closest('.pe-stage');
+            if (!b) return;
+            const closeTools = () => { $$('#promptModal .modal-side-panel.open').forEach(x => x.classList.remove('open')); $$('.panel-toggle-btn').forEach(x => x.classList.remove('active')); };
+            const k = b.dataset.stage;
+            if (k === 'idea') { closeTools(); $('#promptTitle')?.focus(); }
+            else if (k === 'build') { closeTools(); switchPromptBlockTab('system'); $('#promptContent')?.focus(); }
+            else if (k === 'blanks') { if (!$('#promptVarsPanel')?.classList.contains('open')) $('#varsPanelToggleBtn')?.click(); }
+            else if (k === 'check') { closeTools(); switchEditorTab('score'); }
+            else if (k === 'file') { closeTools(); switchEditorTab('file'); }
+            _peStageAt(k);
+        });
+        $('#promptForm')?.addEventListener('focusin', e => {
+            const t = e.target;
+            if (t.closest('.pe-head')) _peStageAt('idea');
+            else if (t.closest('.pe-block')) _peStageAt('build');
+            else if (t.closest('#peVars')) _peStageAt('blanks');
+            else if (t.closest('.pe-rail-scroll')) _peStageAt($('#pane-score.active, #pane-tokens.active') ? 'check' : 'file');
+        });
+        $$('.editor-tab').forEach(t => t.addEventListener('click', () => _peStageAt(t.dataset.pane === 'score' || t.dataset.pane === 'tokens' ? 'check' : 'file')));
+        $('.pe-rail')?.addEventListener('click', () => setTimeout(_peSync, 0));
+        $('.pe-rail')?.addEventListener('change', () => setTimeout(_peSync, 0));
+        $('#peAddBlank')?.addEventListener('click', _peInsertBlank);
+        $('#peStarters')?.addEventListener('click', e => {
+            const b = e.target.closest('.pe-starter');
+            if (!b) return;
+            const k = b.dataset.starter;
+            if (k === 'comp') $('#compPanelToggleBtn')?.click();
+            else if (k === 'snip') $('#snipPanelToggleBtn')?.click();
+            else _peInsertBlank();
+        });
+        // The Check stage shows the live score.
+        const _scoreEl = $('#scoreTotalNum');
+        if (_scoreEl && window.MutationObserver) new MutationObserver(() => { const v = (_scoreEl.textContent || '').trim(); const c = $('#peStageCheck'); if (c) c.textContent = /^\d/.test(v) ? v : ''; }).observe(_scoreEl, { childList: true, characterData: true, subtree: true });
+        $('#promptModal')?.addEventListener('click', e => {
+            const t = e.target.closest('.pcw-block-tile, .pcw-fw-tile, .ctx-panel-block');
+            if (t && t.closest('.modal-side-panel')) _peGhost(t);
+        }, true);
         // Blank chips open the blanks panel; Ctrl+Enter saves; Esc closes the open panel first, then the editor.
         $('#peVarChips')?.addEventListener('click', e => {
             if (!e.target.closest('.pe-chip')) return;

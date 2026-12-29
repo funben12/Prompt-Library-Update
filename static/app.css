@@ -11790,3 +11790,55 @@ body.plx-workspace-open{overflow:hidden}
 @media (prefers-reduced-motion: reduce) { #promptModal.active .modal-main-wrap, #promptModal.from-card.active .modal-main-wrap { animation: none; } }
 /* Detail panel starts below the header so header controls are never covered */
 #detailPanel { top: var(--lw-hdr, 0px); }
+
+/* ============================================================================
+   WORKSHOP: stage strip, starters, rail tabs, material ghost. Idea, Build, Blanks, Check, File.
+   ============================================================================ */
+#promptModal .pe-eyebrow { gap: var(--sp-4); }
+#promptModal .pe-stages { position: relative; display: flex; gap: 2px; margin-left: auto; padding-bottom: 6px; }
+#promptModal .pe-stage { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 6px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; border-radius: var(--r-sm); transition: color 150ms ease, background 150ms ease, transform 150ms var(--ease-move); }
+#promptModal .pe-stage:hover { color: var(--ink); background: var(--surface-2); }
+#promptModal .pe-stage:active { transform: scale(0.96); }
+#promptModal .pe-stage.active { color: var(--ink); }
+#promptModal .pe-stage-n { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 11px var(--ff-mono, monospace); border: 1px solid var(--line-strong, var(--line)); color: var(--ink-3); transition: background 200ms var(--ease-move), color 200ms var(--ease-move), border-color 200ms var(--ease-move); }
+#promptModal .pe-stage.done .pe-stage-n { background: var(--accent); border-color: var(--accent); color: #fff; }
+#promptModal .pe-stage.pop .pe-stage-n { animation: pe-pop 260ms var(--ease-move); }
+@keyframes pe-pop { 40% { transform: scale(1.22); } }
+#promptModal .pe-stage-v { font: 600 11px var(--ff-mono, monospace); color: var(--accent); }
+#promptModal .pe-stage-v:empty { display: none; }
+#promptModal .pe-stage-mark { position: absolute; left: 0; bottom: 0; width: 100px; height: 2px; background: var(--accent); border-radius: 2px; transform-origin: left center; transform: translateX(var(--mx, 0px)) scaleX(var(--ms, 0)); transition: transform 240ms var(--ease-move); }
+@media (max-width: 1000px) { #promptModal .pe-stage-t { display: none; } }
+
+/* Starters: shown while the bench is empty */
+#promptModal .pe-starters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#promptModal .pe-starters[hidden] { display: none; }
+#promptModal .pe-starters-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
+#promptModal .pe-starter { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px dashed var(--line-strong, var(--line)); background: transparent; color: var(--ink-2); font-size: var(--fs-sm); cursor: pointer; transition: border-color 150ms ease, color 150ms ease, transform 150ms var(--ease-move); }
+#promptModal .pe-starter .material-symbols-outlined { font-size: 15px; }
+#promptModal .pe-starter:hover { border-color: var(--accent); color: var(--accent); }
+#promptModal .pe-starter:active { transform: scale(0.96); }
+#promptModal .pe-starters-or { font-size: var(--fs-sm); color: var(--ink-4); }
+
+/* Blanks strip: add a blank in one click */
+#promptModal .pe-addblank { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px 2px 4px; border-radius: 999px; border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color 150ms ease, color 150ms ease, transform 150ms var(--ease-move); }
+#promptModal .pe-addblank .material-symbols-outlined { font-size: 15px; }
+#promptModal .pe-addblank:hover { border-color: var(--accent); color: var(--accent); }
+#promptModal .pe-addblank:active { transform: scale(0.96); }
+
+/* Rail tabs replace the closed More section: File, Score, Tokens, Chain, Notes */
+#promptModal .pe-rail-tabs { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 0 var(--sp-2); border-bottom: 1px solid var(--line); background: transparent; }
+#promptModal .pe-rail-tabs .editor-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 2px 7px; font-size: 11px; white-space: nowrap; }
+#promptModal .pe-rail-tabs .editor-tab .material-symbols-outlined { font-size: 17px; }
+#promptModal .pe-rail-scroll > .editor-pane.active { display: flex; flex-direction: column; gap: var(--sp-5); }
+#promptModal .pe-rail-scroll > .editor-pane:not(.pe-pane-file).active { display: block; }
+#promptModal .pe-rail-scroll > .editor-pane.active { animation: pe-pane-in 180ms var(--ease-move) backwards; }
+@keyframes pe-pane-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* The chosen material flies to the prompt */
+.pe-ghost { position: fixed; left: 0; top: 0; z-index: 400; pointer-events: none; padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-md, 0 6px 16px oklch(0% 0 0 / 0.25)); will-change: transform, opacity; }
+@media (prefers-reduced-motion: reduce) { #promptModal .pe-stage-mark, #promptModal .pe-stage-n { transition: none; } #promptModal .pe-stage.pop .pe-stage-n, #promptModal .pe-rail-scroll > .editor-pane.active, #promptModal .pe-chip.is-new { animation: none; } }
+#promptModal .pe-pane-file .pe-sec-title { display: none; }
+#promptModal .pe-pane-file { gap: var(--sp-4); }
+#promptModal .pe-pane-file .pe-sec { gap: var(--sp-3); }
+#promptModal .pe-pane-file .pe-sec + .pe-sec { padding-top: var(--sp-3); }
+#promptModal .pe-rail-scroll { padding: var(--sp-3) var(--sp-4); }
