@@ -1050,3 +1050,6 @@ No price shows anywhere in the app. The plan cards in the premium dialog are gon
 
 ## Seeing the latest build on Windows (2026-12-30)
 Static files are already served with no-store; the page itself (`/`) now is too, because `Main.py` runs WebView2 with a persistent profile (`private_mode=False`) so favourites and the saved theme (`promptlib.theme`, light or dark) survive restarts. Living colour stored nothing, so no saved setting can bring it back. `start.bat` runs `Main.py` from the source folder with the venv; it never launches an installed or built copy, so a copy installed with the Inno Setup installer is a separate app and will still show the old look. If port 5000 is held by an old running instance the new one takes another free port, so close old windows first. Update steps: `git fetch origin`, `git switch newest-update`, `git pull`, `.\start.bat`.
+
+## Improved workspace picker merged (2026-12-30)
+PR 109 (branch claude/project-thread-4w8laj) is in newest-update: the original-style picker (`workspace-picker.js/.css`) replaces the bench picker, which is archived in `_archive/workspace-bench-2026-12-30/`. Checked on the merged branch: original beige and teal, pins, folders, assignments and recents survive a fresh browser profile, Prompt Components opens the old screen, locked Pro opens Settings Licence with no price.
