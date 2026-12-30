@@ -8,12 +8,13 @@
     const TABS = [
         { id: 'categories', label: 'Categories', icon: 'category', kind: 'category', plural: 'categories' },
         { id: 'tags', label: 'Tags', icon: 'sell', kind: 'tag', plural: 'tags' },
-        { id: 'folders', label: 'Folders', icon: 'folder', kind: 'folder', plural: 'folders' }
+        { id: 'folders', label: 'Shelves', icon: 'shelves', kind: 'folder', plural: 'shelves' }
     ];
     const NONE = '__none';
     const PALETTE = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'violet', 'magenta', 'fuchsia', 'rose', 'lavender'];
     const SWATCHES = PALETTE.slice(0, 12);
-    const NONE_LABEL = { categories: 'Uncategorised', tags: 'No tags', folders: 'Unfiled' };
+    const NONE_LABEL = { categories: 'Uncategorised', tags: 'No tags', folders: 'Not on a shelf' };
+    const kn = k => (k === 'folder' ? 'shelf' : k);
     const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -243,7 +244,7 @@
     function emptyState(kind) {
         const tab = st.tab, f = st.filter[tab], q = norm(st.q);
         if (!q && tab === 'folders' && f !== 'all' && f !== NONE) {
-            return '<div class="wsp-empty" role="status">' + ms('folder_open', 'wsp-empty-icon') + '<h4>This folder is empty</h4><p>Drag a workspace card onto this folder, or use Organise on a card to move one here.</p></div>';
+            return '<div class="wsp-empty" role="status">' + ms('folder_open', 'wsp-empty-icon') + '<h4>This shelf is empty</h4><p>Drag a workspace card onto this shelf, or use Organise on a card to move one here.</p></div>';
         }
         if (!q && f !== 'all' && tab !== 'folders') {
             return '<div class="wsp-empty" role="status">' + ms(tab === 'tags' ? 'sell' : 'category', 'wsp-empty-icon') + '<h4>Nothing here yet</h4><p>No workspaces use this ' + kindOfTab(tab) + '. Use Organise on a card to add one.</p>' +
@@ -261,14 +262,34 @@
         const it = byId(listOf(kindOfTab(tab)), f);
         return it ? it.name : 'All workspaces';
     }
+    // Each shelf is its own row of cards, and a drop zone while it is empty.
+    function shelfSection(f, members, ctx) {
+        const key = 'shelf-' + f.id, collapsed = !!P().ui('wsp.sec.' + key);
+        return '<section class="wsp-sec wsp-shelf" id="wspSecWrap-' + esc(key) + '" data-sec-key="' + esc(key) + '" data-shelf-id="' + esc(f.id) + '" aria-label="Shelf ' + esc(f.name) + '">' +
+            secHead(f.name, members.length, key, collapsed, '<span class="wsp-sec-kind">' + ms('shelves') + 'Shelf</span>') +
+            '<div class="wsp-sec-body" id="wspSec-' + esc(key) + '"' + (collapsed ? ' hidden' : '') + '>' +
+            (members.length ? '<div class="wsp-grid wsp-grid-featured">' + members.map(w => cardHtml(w, 'featured', key, ctx)).join('') + '</div>' : '<p class="wsp-hint wsp-shelf-empty">' + ms('move_item') + 'Drag a workspace here to put it on this shelf.</p>') +
+            '</div></section>';
+    }
+    function shelvesHtml(shelves, onShelf, ctx) {
+        let h = '';
+        shelves.forEach(f => { h += shelfSection(f, P().catalog().filter(w => onShelf.get(w.id) === f.id), ctx); });
+        return h + '<div class="wsp-shelf-add"><button type="button" class="wsp-btn" data-act="new-kind" data-kind="folder" data-fk="shelf:new">' + ms('add') + (shelves.length ? 'New shelf' : 'Make a shelf for the workspaces you use together') + '</button></div>';
+    }
     function renderMain() {
         const top = mainEl.scrollTop, ctx = context(), before = flipRects();
         let list = filtered();
         const rows = !norm(st.q) && st.filter[st.tab] === 'all';
         const favIds = new Set(P().favourites().map(w => w.id));
-        const split = rows && favIds.size > 0;
-        // Starred cards live in Favourites only, so a star visibly moves a card up.
-        if (split) list = list.filter(w => !favIds.has(w.id));
+        // Starred cards live in Favourites only, so a star visibly moves a card up. Cards on a shelf sit on their shelf.
+        const shelves = rows ? P().folders().filter(f => !f.parentId || !byId(P().folders(), f.parentId)) : [];
+        const onShelf = new Map();
+        if (rows) {
+            const orgs = orgMap();
+            shelves.forEach(f => { const set = folderSet(f.id); P().catalog().forEach(w => { const fo = orgs.get(w.id).folder; if (fo && set.has(fo) && !favIds.has(w.id) && !onShelf.has(w.id)) onShelf.set(w.id, f.id); }); });
+        }
+        const split = rows && (favIds.size > 0 || onShelf.size > 0);
+        if (rows) list = list.filter(w => !favIds.has(w.id) && !onShelf.has(w.id));
         let h = '';
         if (rows) {
             const recent = P().recent(5).map(r => r.w);
@@ -276,7 +297,8 @@
             const favs = P().favourites();
             h += rowSection('fav', 'Favourites', favs, ctx, '<p class="wsp-hint">' + ms('star') + 'Star a workspace to keep it here.</p>');
         }
-        h += '<section class="wsp-sec" aria-label="' + esc(resultsTitle(split)) + '">' + secHead(resultsTitle(split), list.length, '', false, norm(st.q) ? '<span class="wsp-sec-note">of ' + P().catalog().length + ' · Enter opens the first</span>' : '') +
+        if (rows) h += shelvesHtml(shelves, onShelf, ctx);
+        h += '<section class="wsp-sec" id="wspSecWrap-more" data-sec-key="more" aria-label="' + esc(resultsTitle(split)) + '">' + secHead(resultsTitle(split), list.length, '', false, norm(st.q) ? '<span class="wsp-sec-note">of ' + P().catalog().length + ' · Enter opens the first</span>' : '') +
             (list.length ? '<div class="wsp-grid">' + list.map(w => cardHtml(w, 'standard', 'all', ctx)).join('') + '</div>' : emptyState()) + '</section>';
         mainEl.innerHTML = h;
         mainEl.scrollTop = top;
@@ -287,10 +309,10 @@
 
     /* ---------- rail ---------- */
     function railRow(o) {
-        const folderKid = o.kind === 'folder' ? '<button type="button" class="wsp-mini" data-act="new-kind" data-kind="folder" data-parent="' + esc(o.id) + '" data-fk="sub:' + esc(o.id) + '" aria-label="New folder inside ' + esc(o.name) + '" title="New folder inside">' + ms('create_new_folder') + '</button>' : '';
+        const folderKid = o.kind === 'folder' ? '<button type="button" class="wsp-mini" data-act="new-kind" data-kind="folder" data-parent="' + esc(o.id) + '" data-fk="sub:' + esc(o.id) + '" aria-label="New shelf inside ' + esc(o.name) + '" title="New shelf inside">' + ms('create_new_folder') + '</button>' : '';
         const acts = o.manage ? '<span class="wsp-rail-acts">' + folderKid +
-            '<button type="button" class="wsp-mini" data-act="rename" data-kind="' + o.kind + '" data-id="' + esc(o.id) + '" data-fk="ren:' + esc(o.id) + '" aria-label="Rename ' + o.kind + ' ' + esc(o.name) + '" title="Rename">' + ms('edit') + '</button>' +
-            '<button type="button" class="wsp-mini" data-act="delete" data-kind="' + o.kind + '" data-id="' + esc(o.id) + '" data-fk="del:' + esc(o.id) + '" aria-label="Delete ' + o.kind + ' ' + esc(o.name) + '" title="Delete">' + ms('delete') + '</button></span>' : '';
+            '<button type="button" class="wsp-mini" data-act="rename" data-kind="' + o.kind + '" data-id="' + esc(o.id) + '" data-fk="ren:' + esc(o.id) + '" aria-label="Rename ' + kn(o.kind) + ' ' + esc(o.name) + '" title="Rename">' + ms('edit') + '</button>' +
+            '<button type="button" class="wsp-mini" data-act="delete" data-kind="' + o.kind + '" data-id="' + esc(o.id) + '" data-fk="del:' + esc(o.id) + '" aria-label="Delete ' + kn(o.kind) + ' ' + esc(o.name) + '" title="Delete">' + ms('delete') + '</button></span>' : '';
         const lead = o.icon ? ms(o.icon, 'wsp-rail-icon') : o.none ? '<span class="wsp-dot wsp-dot-none" aria-hidden="true"></span>' : '<span class="wsp-dot" style="' + chipVars(o.colour) + '" aria-hidden="true"></span>';
         const drop = o.drop ? ' data-drop="true" data-folder-id="' + esc(o.id === NONE ? '' : o.id) + '"' : '';
         const exp = o.depthMode ? (o.hasKids ? '<button type="button" class="wsp-exp" data-act="fold" data-id="' + esc(o.id) + '" data-fk="fold:' + esc(o.id) + '" aria-expanded="' + !o.collapsed + '" aria-label="' + (o.collapsed ? 'Expand ' : 'Collapse ') + esc(o.name) + '">' + ms('expand_more') + '</button>' : '<span class="wsp-exp-gap"></span>') : '';
@@ -301,7 +323,7 @@
     function railSection(t) {
         const tab = t.id, kind = t.kind, f = st.tab === tab ? st.filter[tab] : 'all', c = counts(tab), items = listOf(kind);
         const stored = P().ui('wsp.rc.' + tab);
-        // Categories open by default; Tags and Folders stay folded until chosen or opened.
+        // Categories open by default; Tags and Shelves stay folded until chosen or opened.
         const open = f !== 'all' || (stored === undefined ? tab === 'categories' : !!stored);
         let rows = '';
         if (open) {
@@ -314,19 +336,25 @@
             }
             if (items.length && (c.none > 0 || f === NONE)) rows += railRow({ tab, id: NONE, name: NONE_LABEL[tab], count: c.none, none: tab !== 'folders', icon: tab === 'folders' ? 'folder_off' : '', drop: tab === 'folders', sel: f === NONE });
         }
-        const hint = open && !items.length ? '<p class="wsp-rail-hint">' + (tab === 'tags' ? 'Tags group workspaces by what they do.' : tab === 'categories' ? 'Categories sort workspaces by job.' : 'Folders keep related workspaces together. Drag a card onto one to file it.') + '</p>' : '';
+        const hint = open && !items.length ? '<p class="wsp-rail-hint">' + (tab === 'tags' ? 'Tags group workspaces by what they do.' : tab === 'categories' ? 'Categories sort workspaces by job.' : 'Shelves keep the workspaces you use together. Drag a card onto one to place it.') + '</p>' : '';
         return '<div class="wsp-rail-sec"><div class="wsp-rail-head"><button type="button" class="wsp-rail-toggle" data-act="rsec" data-ftab="' + tab + '" data-fk="rsec:' + tab + '" aria-expanded="' + open + '">' + ms('expand_more', 'wsp-sec-chev') +
             '<span class="wsp-label">' + esc(t.label) + ' <span class="wsp-count wsp-mono">' + items.length + '</span></span></button>' +
-            '<button type="button" class="wsp-mini wsp-rail-add" data-act="new-kind" data-kind="' + kind + '" data-fk="rail:new:' + kind + '" aria-label="New ' + kind + '" title="New ' + kind + '">' + ms('add') + '</button></div>' +
+            '<button type="button" class="wsp-mini wsp-rail-add" data-act="new-kind" data-kind="' + kind + '" data-fk="rail:new:' + kind + '" aria-label="New ' + kn(kind) + '" title="New ' + kn(kind) + '">' + ms('add') + '</button></div>' +
             (open ? '<div class="wsp-rail-list" role="group" aria-label="Filter by ' + esc(t.label.toLowerCase()) + '">' + rows + '</div>' + hint : '') + '</div>';
     }
+    const KEYS = { fav: 'F', recent: 'R' };
     function jumpRow(key, name, icon, count) {
-        return '<div class="wsp-rail-row"><button type="button" class="wsp-rail-main" data-act="jump" data-key="' + key + '" data-fk="jump:' + key + '">' + ms(icon, 'wsp-rail-icon') + '<span class="wsp-rail-name">' + name + '</span><span class="wsp-rail-count wsp-mono">' + count + '</span></button></div>';
+        return '<div class="wsp-rail-row"><button type="button" class="wsp-rail-main" data-act="jump" data-key="' + key + '" data-fk="jump:' + key + '">' + ms(icon, 'wsp-rail-icon') + '<span class="wsp-rail-name">' + name + '</span><kbd class="wsp-key">' + KEYS[key] + '</kbd><span class="wsp-rail-count wsp-mono">' + count + '</span></button></div>';
+    }
+    function shelfJumps() {
+        const orgs = orgMap(), fs = P().folders().filter(f => !f.parentId);
+        return fs.slice(0, 6).map((f, i) => { const set = folderSet(f.id); let n = 0; orgs.forEach(o => { if (o.folder && set.has(o.folder)) n++; });
+            return '<div class="wsp-rail-row"><button type="button" class="wsp-rail-main" data-act="jump" data-key="shelf-' + esc(f.id) + '" data-fk="jump:shelf:' + esc(f.id) + '">' + ms('shelves', 'wsp-rail-icon') + '<span class="wsp-rail-name">' + esc(f.name) + '</span>' + (i === 0 ? '<kbd class="wsp-key">S</kbd>' : '') + '<span class="wsp-rail-count wsp-mono">' + n + '</span></button></div>'; }).join('');
     }
     function renderRail() {
         const allSel = st.filter[st.tab] === 'all' && !norm(st.q), nf = P().favourites().length, nr = P().recent(5).length;
         railEl.innerHTML = '<div class="wsp-rail-list" role="group" aria-label="Show">' + railRow({ id: 'all', tab: st.tab, name: 'All workspaces', count: P().catalog().length, icon: 'apps', sel: allSel }) +
-            jumpRow('fav', 'Favourites', 'star', nf) + (nr ? jumpRow('recent', 'Recent', 'history', nr) : '') + '</div>' +
+            jumpRow('fav', 'Favourites', 'star', nf) + (nr ? jumpRow('recent', 'Recent', 'history', nr) : '') + shelfJumps() + '</div>' +
             TABS.map(railSection).join('');
     }
     function jumpTo(key) {
@@ -407,7 +435,7 @@
         const dest = folderId ? byId(P().folders(), folderId) : null;
         if (folderId && !dest) return;
         P().assign(id, { folder: dest ? dest.id : null });
-        say(dest ? 'Moved ' + w.name + ' to ' + dest.name : 'Removed ' + w.name + ' from its folder', 'success');
+        say(dest ? 'Moved ' + w.name + ' to ' + dest.name : 'Removed ' + w.name + ' from its shelf', 'success');
     }
     // The card's preview grows to fill the window, the workspace opens underneath, then the veil fades away.
     function growFrom(card, run) {
@@ -487,7 +515,7 @@
         const taken = SWATCHES[listOf(kind).length % SWATCHES.length];
         const colour = taken;
         const parent = create && kind === 'folder' && o.parentId ? byId(P().folders(), o.parentId) : null;
-        const title = create ? (parent ? 'New folder inside ' + esc(parent.name) : 'New ' + kind) : 'Rename ' + kind;
+        const title = create ? (parent ? 'New shelf inside ' + esc(parent.name) : 'New ' + kn(kind)) : 'Rename ' + kn(kind);
         const swatches = create && kind !== 'folder' ? '<div class="wsp-field"><span class="wsp-label" id="wspColL">Colour</span><div class="wsp-swatches" role="radiogroup" aria-labelledby="wspColL">' +
             SWATCHES.map(n => '<button type="button" class="wsp-swatch" role="radio" data-swatch="' + n + '" aria-checked="' + (n === colour) + '" tabindex="' + (n === colour ? 0 : -1) + '" aria-label="' + n + '" style="' + chipVars(n) + '"></button>').join('') + '</div></div>' : '';
         const body = '<form class="wsp-form" novalidate><div class="wsp-field"><label class="wsp-label" for="wspName">Name</label>' +
@@ -505,14 +533,14 @@
                     const made = P().create(kind, name, extra);
                     if (!made) return fail('That name is already in use here.');
                     closeLayer(false);
-                    say('Created ' + kind + ' ' + made.name, 'success');
+                    say('Created ' + kn(kind) + ' ' + made.name, 'success');
                     focusRailNew();
                 } else {
                     const dupe = listOf(kind).some(x => x.id !== cur.id && norm(x.name) === norm(name) && (x.parentId || null) === (cur.parentId || null));
                     if (dupe) return fail('That name is already in use here.');
                     if (!P().rename(kind, cur.id, name)) return fail('Enter a name.');
                     closeLayer(false);
-                    say('Renamed ' + kind + ' to ' + name, 'success');
+                    say('Renamed ' + kn(kind) + ' to ' + name, 'success');
                     focusRailNew();
                 }
             }
@@ -533,15 +561,15 @@
         const orgs = orgMap();
         let n = 0;
         orgs.forEach(o => { if (kind === 'category' ? o.category === id : kind === 'tag' ? o.tags.indexOf(id) >= 0 : o.folder === id) n++; });
-        const extra = kind === 'folder' && P().folders().some(f => f.parentId === id) ? ' Folders inside it move up to the top level.' : '';
-        const body = '<p class="wsp-dlg-text">Delete the ' + kind + ' <strong>' + esc(it.name) + '</strong>? It is removed from <span class="wsp-mono">' + n + '</span> ' + (n === 1 ? 'workspace' : 'workspaces') + '. The workspaces themselves are not changed.' + extra + '</p>';
-        const foot = '<button type="button" class="wsp-btn" data-act="layer-dismiss" data-fk="dlg:cancel">Cancel</button><button type="button" class="wsp-btn wsp-btn-danger" data-act="layer-submit" data-fk="dlg:ok">Delete ' + kind + '</button>';
-        openLayer(dlgFrame('wspDlg', 'Delete ' + kind + '?', body, foot, 'alertdialog'), {
+        const extra = kind === 'folder' && P().folders().some(f => f.parentId === id) ? ' Shelves inside it move up to the top level.' : '';
+        const body = '<p class="wsp-dlg-text">Delete the ' + kn(kind) + ' <strong>' + esc(it.name) + '</strong>? It is removed from <span class="wsp-mono">' + n + '</span> ' + (n === 1 ? 'workspace' : 'workspaces') + '. The workspaces themselves are not changed.' + extra + '</p>';
+        const foot = '<button type="button" class="wsp-btn" data-act="layer-dismiss" data-fk="dlg:cancel">Cancel</button><button type="button" class="wsp-btn wsp-btn-danger" data-act="layer-submit" data-fk="dlg:ok">Delete ' + kn(kind) + '</button>';
+        openLayer(dlgFrame('wspDlg', 'Delete ' + kn(kind) + '?', body, foot, 'alertdialog'), {
             focus: '[data-fk="dlg:cancel"]',
             onSubmit() {
                 closeLayer(false);
                 P().remove(kind, id);
-                say('Deleted ' + kind + ' ' + it.name, 'success');
+                say('Deleted ' + kn(kind) + ' ' + it.name, 'success');
                 focusRailNew();
             }
         });
@@ -551,9 +579,9 @@
     function organiseBody(w) {
         const o = P().orgOf(w.id), folders = folderTree(), cats = P().categories(), tags = P().tags();
         const opt = (act, id, label, on, extra) => '<button type="button" class="wsp-opt' + (on ? ' is-on' : '') + '" data-act="' + act + '" data-val="' + esc(id) + '" data-fk="opt:' + act + ':' + esc(id) + '" aria-pressed="' + on + '"' + (extra || '') + '>' + label + (on ? ms('check', 'wsp-opt-check') : '') + '</button>';
-        const fl = opt('o-folder', '', ms('folder_off') + 'No folder', !o.folder) + folders.map(n => opt('o-folder', n.f.id, ms('folder') + esc(n.f.name), o.folder === n.f.id, ' style="--depth:' + n.depth + '"')).join('');
-        return '<div class="wsp-field"><span class="wsp-label">Move to folder</span>' +
-            (folders.length ? '<div class="wsp-optlist" role="group" aria-label="Folder">' + fl + '</div>' : '<p class="wsp-dlg-text">No folders yet.</p><button type="button" class="wsp-btn" data-act="o-newfolder" data-fk="opt:newfolder">' + ms('add') + 'New folder</button>') + '</div>' +
+        const fl = opt('o-folder', '', ms('folder_off') + 'No shelf', !o.folder) + folders.map(n => opt('o-folder', n.f.id, ms('folder') + esc(n.f.name), o.folder === n.f.id, ' style="--depth:' + n.depth + '"')).join('');
+        return '<div class="wsp-field"><span class="wsp-label">Put on a shelf</span>' +
+            (folders.length ? '<div class="wsp-optlist" role="group" aria-label="Shelf">' + fl + '</div>' : '<p class="wsp-dlg-text">No shelves yet.</p><button type="button" class="wsp-btn" data-act="o-newfolder" data-fk="opt:newfolder">' + ms('add') + 'New shelf</button>') + '</div>' +
             '<div class="wsp-field"><span class="wsp-label">Category</span><div class="wsp-optrow" role="group" aria-label="Category">' +
                 cats.map(c => '<button type="button" class="wsp-pick' + (o.category === c.id ? ' is-on' : '') + '" style="' + chipVars(c.color) + '" data-act="o-cat" data-val="' + esc(c.id) + '" data-fk="opt:cat:' + esc(c.id) + '" aria-pressed="' + (o.category === c.id) + '"><span class="wsp-chip-dot" aria-hidden="true"></span>' + esc(c.name) + (o.category === c.id ? ms('check') : '') + '</button>').join('') +
             '</div></div>' +
@@ -579,7 +607,7 @@
         const tab = TABS.find(t => t.id === st.tab), order = [tab].concat(TABS.filter(t => t !== tab));
         const f = st.filter.folders, sub = st.tab === 'folders' && f !== 'all' && f !== NONE ? byId(P().folders(), f) : null;
         let h = order.map(t => '<button type="button" role="menuitem" class="wsp-menu-item" data-act="new-kind" data-kind="' + t.kind + '" data-fk="menu:' + t.kind + '">' + ms(t.icon) + 'New ' + t.kind + '</button>').join('');
-        if (sub) h += '<button type="button" role="menuitem" class="wsp-menu-item" data-act="new-kind" data-kind="folder" data-parent="' + esc(sub.id) + '" data-fk="menu:sub">' + ms('create_new_folder') + 'New folder inside ' + esc(sub.name) + '</button>';
+        if (sub) h += '<button type="button" role="menuitem" class="wsp-menu-item" data-act="new-kind" data-kind="folder" data-parent="' + esc(sub.id) + '" data-fk="menu:sub">' + ms('create_new_folder') + 'New shelf inside ' + esc(sub.name) + '</button>';
         menuEl.innerHTML = h;
         menuEl.hidden = false;
         const r = btn.getBoundingClientRect(), mw = menuEl.offsetWidth, vw = root.clientWidth, vh = root.clientHeight;
@@ -614,7 +642,7 @@
                 '<header class="wsp-top">' +
                     '<div class="wsp-heading"><h2 class="wsp-title" id="wspTitle">Workspaces</h2><p class="wsp-sub" id="wspSub"></p></div>' +
                     '<div class="wsp-search" role="search">' + ms('search') +
-                        '<input id="wspSearch" class="wsp-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search workspaces, tags and categories" aria-label="Search workspaces">' +
+                        '<input id="wspSearch" class="wsp-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search workspaces, tags and categories  ( / )" aria-label="Search workspaces">' +
                         '<button type="button" class="wsp-search-clear" data-act="search-clear" data-fk="search:clear" aria-label="Clear search" hidden>' + ms('close') + '</button></div>' +
                     '<div class="wsp-top-end"><button type="button" class="wsp-filters-btn" data-act="filters" data-fk="top:filters" aria-controls="wspRail" aria-expanded="false">' + ms('tune') + 'Filters</button><span class="wsp-kbd" title="Open the workspace picker from anywhere">' + (isMac ? '<kbd>Cmd</kbd>' : '<kbd>Ctrl</kbd>') + '<kbd>Shift</kbd><kbd>K</kbd></span>' +
                         '<button type="button" class="wsp-close" data-act="close" data-fk="top:close" aria-label="Close workspace picker">' + ms('close') + '</button></div>' +
@@ -707,8 +735,37 @@
         if (e.shiftKey && (a === first || !scope.contains(a))) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && (a === last || !scope.contains(a))) { e.preventDefault(); first.focus(); }
     }
+    // Single keys jump between sections when no field is being typed in.
+    function sectionKeys() { return Array.prototype.map.call(mainEl.querySelectorAll('.wsp-sec[data-sec-key]'), x => x.dataset.secKey); }
+    function focusSection(key) {
+        const sec = mainEl.querySelector('#wspSecWrap-' + key);
+        if (!sec) return false;
+        mainEl.scrollTo({ top: sec.offsetTop - mainEl.offsetTop - 8, behavior: calm() ? 'auto' : 'smooth' });
+        const c = sec.querySelector('.wsp-card');
+        if (c) c.focus({ preventScroll: true });
+        return true;
+    }
+    function shortcutKey(e) {
+        const key = (e.key || '').toLowerCase(), t = e.target;
+        if (e.ctrlKey || e.metaKey || e.altKey || st.layer || st.menuBtn) return false;
+        if (t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]')) return false;
+        if (key === '/') { e.preventDefault(); searchEl.focus(); searchEl.select(); return true; }
+        if (norm(st.q)) return false;
+        const map = { f: 'fav', r: 'recent', a: 'more' };
+        let target = map[key];
+        if (key === 's') target = (sectionKeys().filter(k => k.indexOf('shelf-') === 0)[0]) || null;
+        if (key === '[' || key === ']') {
+            const keys = sectionKeys(), cur = t && t.closest ? t.closest('.wsp-sec[data-sec-key]') : null, i = cur ? keys.indexOf(cur.dataset.secKey) : -1;
+            target = keys[key === ']' ? Math.min(keys.length - 1, i + 1) : Math.max(0, i - 1)];
+        }
+        if (!target) return false;
+        e.preventDefault();
+        focusSection(target);
+        return true;
+    }
     function onRootKey(e) {
         const t = e.target, key = e.key || '';
+        if (key.length === 1 && shortcutKey(e)) { e.stopPropagation(); return; }
         // Background shortcuts in the app never see keys typed inside the picker.
         if (!(e.ctrlKey || e.metaKey)) e.stopPropagation();
         if (key === 'Tab') { trapTab(e); return; }
@@ -818,6 +875,7 @@
         panelEl.classList.remove('is-dragging');
     }
     function dropRow(e) { return e.target.closest ? e.target.closest('.wsp-rail-row[data-drop]') : null; }
+    function shelfTarget(e) { return e.target.closest ? e.target.closest('.wsp-shelf[data-shelf-id]') : null; }
     function favTarget(e) { return e.target.closest ? e.target.closest('.wsp-tile[data-sec="fav"], #wspSecWrap-fav') : null; }
     function onDragOver(e) {
         const ft = st.dragId && !dropRow(e) ? favTarget(e) : null;
@@ -825,6 +883,13 @@
             e.preventDefault();
             root.querySelectorAll('#wspSecWrap-fav .is-drop').forEach(n => { if (n !== ft) n.classList.remove('is-drop'); });
             ft.classList.add('is-drop');
+            return;
+        }
+        const sh = st.dragId && !dropRow(e) ? shelfTarget(e) : null;
+        if (sh) {
+            e.preventDefault();
+            root.querySelectorAll('.wsp-shelf.is-drop').forEach(n => { if (n !== sh) n.classList.remove('is-drop'); });
+            sh.classList.add('is-drop');
             return;
         }
         const row = dropRow(e);
@@ -839,7 +904,8 @@
         if (row && !row.contains(e.relatedTarget)) row.classList.remove('is-drop');
     }
     function onDrop(e) {
-        const row = dropRow(e), ft = !row && st.dragId ? favTarget(e) : null;
+        const row = dropRow(e), ft = !row && st.dragId ? favTarget(e) : null, sh = !row && !ft && st.dragId ? shelfTarget(e) : null;
+        if (sh) { e.preventDefault(); const id = st.dragId; onDragEnd(); fileInFolder(id, sh.dataset.shelfId); return; }
         if (ft) {
             e.preventDefault();
             const id = st.dragId, favs = P().favourites().map(w => w.id), tile = ft.classList.contains('wsp-tile') ? ft : null;

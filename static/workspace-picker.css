@@ -705,3 +705,14 @@
 #wsPickerOverlay #wspSecWrap-fav.is-drop .wsp-hint { border-color: var(--accent); background: var(--accent-soft); }
 #wsPickerOverlay .wsp-tile-compact .wsp-prev { width: 104px; }
 #wsPickerOverlay .wsp-tile-compact .wsp-card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; }
+
+/* ---------- shelves in the main view, key hints ---------- */
+#wsPickerOverlay .wsp-sec-kind { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: center; padding: 0 var(--sp-2); height: 20px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); color: var(--ink-3); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+#wsPickerOverlay .wsp-sec-kind .material-symbols-outlined { font-size: 14px; }
+#wsPickerOverlay .wsp-shelf { padding: var(--sp-4); margin-left: calc(var(--sp-4) * -1); margin-right: calc(var(--sp-4) * -1); border: 1px dashed transparent; border-radius: var(--r-lg); transition: border-color var(--t-base) var(--ease-out-quart), background var(--t-base) var(--ease-out-quart); }
+#wsPickerOverlay .wsp-shelf.is-drop { border-color: var(--accent); background: var(--accent-soft); }
+#wsPickerOverlay .wsp-panel.is-dragging .wsp-shelf { border-color: var(--line-strong); }
+#wsPickerOverlay .wsp-shelf-empty { border-style: dashed; color: var(--ink-3); }
+#wsPickerOverlay .wsp-shelf-add { margin: calc(var(--sp-4) * -1) 0 var(--sp-7); }
+#wsPickerOverlay .wsp-key { margin-left: auto; margin-right: var(--sp-2); min-width: 18px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); color: var(--ink-3); font-family: var(--ff-mono); font-size: 10px; line-height: 16px; text-align: center; }
+#wsPickerOverlay .wsp-rail-row:hover .wsp-key, #wsPickerOverlay .wsp-rail-main:focus-visible .wsp-key { color: var(--ink); }
