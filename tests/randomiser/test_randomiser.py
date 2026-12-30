@@ -75,6 +75,8 @@ class Randomiser(unittest.TestCase):
         page.on('pageerror', lambda e: page.errors.append(str(e)))
         page.goto(self.base + '/')
         page.wait_for_function('window.PL_openDetail')
+        # clear the first launch licence screen so clicks reach the app
+        page.evaluate("document.body.classList.remove('gate-open');document.getElementById('app')?.removeAttribute('inert');document.getElementById('activationGate')?.remove()")
         page.wait_for_timeout(600)
         page.evaluate(f'window.PL_openDetail({self.pid})')
         page.wait_for_selector('#variableFields .var-field')
