@@ -13191,7 +13191,7 @@ Must avoid: [Anything sensitive or previously declined]`
         function _pcwFitView() {
             var zone = $('#pcwDropZone'),
                 world = $('#pcwWorld');
-            if (!zone || !world) return;
+            if (!zone || !world || !zone.clientWidth) return;
             var cards = Array.from(world.querySelectorAll('.pcw-canvas-block'));
             if (!cards.length) {
                 _canvasState = {
@@ -13246,6 +13246,15 @@ Must avoid: [Anything sensitive or previously declined]`
                     b.y = 60 + i * (b.collapsed ? 64 : 240);
                 }
             });
+
+            // Bench layout draws its own pieces from the same blocks
+            if (window.PL_pcwBench && window.PL_pcwBench.active()) {
+                window.PL_pcwBench.render();
+                _pcwSaveDraft();
+                _pcwUpdatePreview();
+                _pcwUpdateStats();
+                return;
+            }
 
             world.innerHTML = '';
             var order = {};
@@ -13361,7 +13370,11 @@ Must avoid: [Anything sensitive or previously declined]`
 
         /* ---- Add block to canvas ---- */
         function addBlock(label, text, cat, pos) {
-            var p = pos || _pcwNextPos();
+            var bench = !pos && window.PL_pcwBench && window.PL_pcwBench.active();
+            var p = pos || (bench ? {
+                x: 60,
+                y: 60
+            } : _pcwNextPos());
             _canvasBlocks.push({
                 label: label,
                 text: text,
@@ -13370,6 +13383,7 @@ Must avoid: [Anything sensitive or previously declined]`
                 x: p.x,
                 y: p.y
             });
+            if (bench) window.PL_pcwBench.landed(_canvasBlocks[_canvasBlocks.length - 1]);
             renderCanvas();
         }
 
@@ -13408,7 +13422,10 @@ Must avoid: [Anything sensitive or previously declined]`
             var textEl = $('#pcwPreviewText');
             var countEl = $('#pcwPreviewWordCount');
             var text = assemblePrompt();
-            if (textEl) textEl.textContent = text;
+            if (textEl) {
+                textEl.textContent = text;
+                if (window.PL_pcwBench && window.PL_pcwBench.decorate) window.PL_pcwBench.decorate(textEl);
+            }
             if (countEl) {
                 var words = text.trim().split(/\s+/).filter(Boolean).length;
                 countEl.textContent = (text ? words : 0) + ' words · ' + text.length + ' chars';
@@ -13492,6 +13509,28 @@ Must avoid: [Anything sensitive or previously declined]`
                 }
             });
         }
+
+        // Bridge for components-workbench.js (shelf, bench, output)
+        window.PL_pcw = {
+            blocks: function() { return BLOCKS; },
+            frameworks: function() { return FRAMEWORKS; },
+            cats: function() { return CATEGORIES; },
+            list: function() { return _canvasBlocks; },
+            setList: function(a) { _canvasBlocks = a; },
+            ordered: _pcwOrdered,
+            render: renderCanvas,
+            add: addBlock,
+            addFw: addFramework,
+            catColor: _pcwCatColor,
+            blanks: countBlanks,
+            esc: escH,
+            assemble: assemblePrompt,
+            save: _pcwSaveDraft,
+            stats: _pcwUpdateStats,
+            preview: _pcwUpdatePreview,
+            fit: _pcwFitView,
+            gallery: function() { _galOpen({ mode: 'home' }); }
+        };
 
         /* ════════ COMPONENT GALLERY (shop-style browse + cart) ════════ */
         var _galStack = [];
@@ -14065,6 +14104,7 @@ Must avoid: [Anything sensitive or previously declined]`
             var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             var ws = $('#componentsWorkspace');
             if (ws) ws.classList.add('pcw-ai-driving');
+            if (window.PL_pcwBench) window.PL_pcwBench.hold(true);
             var zone = $('#pcwDropZone');
             var startCount = _canvasBlocks.length;
             var first = true;
@@ -14171,6 +14211,7 @@ Must avoid: [Anything sensitive or previously declined]`
                 _aiCursorHide();
                 if (skip) skip.hidden = true;
                 if (ws) ws.classList.remove('pcw-ai-driving');
+                if (window.PL_pcwBench) window.PL_pcwBench.hold(false);
             }
             renderCanvas();
             var sheet = $('#pcwPreviewSheet');
@@ -14194,7 +14235,7 @@ Must avoid: [Anything sensitive or previously declined]`
             renderPalette('');
             renderCanvas();
 
-            if (_canvasBlocks.length && window.innerWidth >= 1200) {
+            if (window.innerWidth >= 1200) {
                 var sheet0 = $('#pcwPreviewSheet');
                 if (sheet0 && !sheet0.classList.contains('open')) {
                     sheet0.classList.add('open');

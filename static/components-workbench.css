@@ -1,0 +1,671 @@
+/* Prompt Components workbench: shelf, bench, output. Every rule sits under #componentsWorkspace.
+   Colours come from app.css tokens; the only literal colours are the per-category hues passed in as --blk-color. */
+
+#componentsWorkspace .pcw-body {
+  position: relative;
+  grid-template-columns: 304px minmax(0, 1fr);
+  background: var(--canvas-well);
+}
+#componentsWorkspace .pcw-body:has(.pcw-preview-sheet.open) { grid-template-columns: 304px minmax(0, 1fr) 372px; }
+
+/* ── Shelf ─────────────────────────────────────────────── */
+#componentsWorkspace .pcw-shelf {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+#componentsWorkspace .pcw-shelf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+}
+#componentsWorkspace .pcw-shelf-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+#componentsWorkspace .pcw-wb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  border-radius: 4px;
+}
+#componentsWorkspace .pcw-wb-link .material-symbols-outlined { font-size: 15px; }
+#componentsWorkspace .pcw-wb-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+#componentsWorkspace .pcw-shelf-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px;
+  height: 38px;
+  padding: 0 10px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--ink-3);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+#componentsWorkspace .pcw-shelf-search:focus-within { border-color: var(--accent); background: var(--surface); }
+#componentsWorkspace .pcw-shelf-search .material-symbols-outlined { font-size: 18px; }
+#componentsWorkspace .pcw-shelf-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+#componentsWorkspace .pcw-shelf-search kbd {
+  font: 600 11px/1 var(--font-mono, ui-monospace, monospace);
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-3);
+}
+#componentsWorkspace .pcw-shelf-search:focus-within kbd { display: none; }
+#componentsWorkspace .pcw-shelf-drawer-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 12px 6px;
+  height: 40px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 140ms ease;
+}
+#componentsWorkspace .pcw-shelf-drawer-btn:hover,
+#componentsWorkspace .pcw-shelf-drawer-btn[aria-expanded="true"] { border-color: var(--ink-3); }
+#componentsWorkspace .pcw-shelf-drawer-btn .material-symbols-outlined { font-size: 18px; color: var(--ink-3); }
+#componentsWorkspace .pcw-shelf-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cat-color, var(--accent));
+}
+#componentsWorkspace .pcw-shelf-cat-name { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#componentsWorkspace .pcw-shelf-cat-count { font: 500 12px/1 var(--font-mono, ui-monospace, monospace); color: var(--ink-3); }
+#componentsWorkspace .pcw-shelf-cats {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 8px 12px;
+}
+#componentsWorkspace .pcw-shelf-cats:not([hidden]) { display: flex; flex-direction: column; animation: pcw-drawer 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+#componentsWorkspace.pcw-cats-open .pcw-shelf-list { display: none; }
+#componentsWorkspace .pcw-shelf-cat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-align: left;
+}
+#componentsWorkspace .pcw-shelf-cat:hover { background: var(--surface-2); color: var(--ink); }
+#componentsWorkspace .pcw-shelf-cat.is-on { background: var(--surface-2); color: var(--ink); box-shadow: inset 3px 0 0 var(--cat-color, var(--accent)); }
+#componentsWorkspace .pcw-shelf-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 8px 20px;
+  overscroll-behavior: contain;
+}
+#componentsWorkspace .pcw-shelf-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 8px 9px 12px;
+  border-radius: 8px;
+  cursor: grab;
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--blk-color, var(--accent)) 55%, transparent);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+#componentsWorkspace .pcw-shelf-row:hover,
+#componentsWorkspace .pcw-shelf-row:focus-visible {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--blk-color, var(--accent));
+  outline: none;
+}
+#componentsWorkspace .pcw-shelf-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#componentsWorkspace .pcw-shelf-row:active { cursor: grabbing; }
+#componentsWorkspace .pcw-shelf-row.is-carried { opacity: 0.45; }
+#componentsWorkspace .pcw-shelf-row.is-taken { animation: pcw-taken 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+#componentsWorkspace .pcw-shelf-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#componentsWorkspace .pcw-shelf-row-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#componentsWorkspace .pcw-shelf-row-label { font-size: 13px; font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#componentsWorkspace .pcw-shelf-row-n {
+  flex: none;
+  font: 600 10.5px/1 var(--font-mono, ui-monospace, monospace);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+}
+#componentsWorkspace .pcw-shelf-row-snip { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#componentsWorkspace .pcw-shelf-add { flex: none; font-size: 18px; color: var(--ink-3); opacity: 0; transform: translateX(-4px); transition: opacity 120ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+#componentsWorkspace .pcw-shelf-row:hover .pcw-shelf-add,
+#componentsWorkspace .pcw-shelf-row:focus-visible .pcw-shelf-add { opacity: 1; transform: none; color: var(--accent); }
+#componentsWorkspace .pcw-shelf-peek {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+#componentsWorkspace .pcw-shelf-peek .material-symbols-outlined { font-size: 16px; }
+#componentsWorkspace .pcw-shelf-row:hover .pcw-shelf-peek,
+#componentsWorkspace .pcw-shelf-row:focus-within .pcw-shelf-peek { opacity: 1; }
+#componentsWorkspace .pcw-shelf-peek:hover { background: var(--surface-3, var(--surface-2)); color: var(--ink); }
+#componentsWorkspace .pcw-shelf-badge {
+  flex: none;
+  min-width: 44px;
+  text-align: center;
+  font: 700 10.5px/1 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+#componentsWorkspace .pcw-shelf-fw { box-shadow: inset 3px 0 0 var(--line); }
+#componentsWorkspace .pcw-shelf-more {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+#componentsWorkspace .pcw-shelf-more span { font: 500 11.5px/1 var(--font-mono, ui-monospace, monospace); color: var(--ink-3); }
+#componentsWorkspace .pcw-shelf-more:hover { border-color: var(--ink-3); color: var(--ink); }
+#componentsWorkspace .pcw-shelf-empty { padding: 28px 16px; text-align: center; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+
+/* ── Bench toolbar ─────────────────────────────────────── */
+#componentsWorkspace .pcw-wb-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 52px;
+  flex: none;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+#componentsWorkspace .pcw-wb-mode {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+#componentsWorkspace .pcw-wb-mode button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+#componentsWorkspace .pcw-wb-mode button .material-symbols-outlined { font-size: 16px; }
+#componentsWorkspace .pcw-wb-mode button:hover { color: var(--ink); }
+#componentsWorkspace .pcw-wb-mode button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 1px 2px color-mix(in srgb, var(--ink) 10%, transparent); }
+#componentsWorkspace .pcw-wb-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#componentsWorkspace .pcw-wb-note strong { color: var(--ink); font-weight: 650; }
+#componentsWorkspace .pcw-wb-note .pcw-wb-link { margin-left: 6px; }
+#componentsWorkspace .pcw-wb-note-dim { color: var(--ink-3); }
+#componentsWorkspace .pcw-wb-note.is-flash { animation: pcw-note 260ms cubic-bezier(0.16, 1, 0.3, 1); }
+#componentsWorkspace .pcw-wb-tools { display: flex; align-items: center; gap: 2px; }
+#componentsWorkspace .pcw-wb-tools .icon-btn:disabled { opacity: 0.35; cursor: default; }
+#componentsWorkspace .pcw-wb-shelf-toggle { display: none; }
+
+/* ── Layout switch ─────────────────────────────────────── */
+#componentsWorkspace[data-pcw-mode="stack"] .pcw-drop-zone { display: none; }
+#componentsWorkspace[data-pcw-mode="board"] .pcw-bench { display: none; }
+#componentsWorkspace[data-pcw-mode="stack"] .pcw-canvas-inner { padding: 0; gap: 0; }
+
+/* ── Bench ─────────────────────────────────────────────── */
+#componentsWorkspace .pcw-bench {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 22px 28px 140px 20px;
+}
+#componentsWorkspace .pcw-piece {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  position: relative;
+}
+#componentsWorkspace .pcw-piece::before {
+  content: "";
+  position: absolute;
+  left: 20.5px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--blk-color);
+}
+#componentsWorkspace .pcw-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: start center;
+  padding-top: 7px;
+}
+#componentsWorkspace .pcw-node span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--blk-color);
+  font: 700 11px/1 var(--font-mono, ui-monospace, monospace);
+  color: var(--ink);
+}
+#componentsWorkspace .pcw-plate {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blk-color);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 140ms ease, box-shadow 160ms ease;
+}
+#componentsWorkspace .pcw-piece:hover .pcw-plate { border-color: color-mix(in srgb, var(--blk-color) 35%, var(--line)); }
+#componentsWorkspace .pcw-piece.is-echo .pcw-plate { border-color: color-mix(in srgb, var(--blk-color) 70%, var(--line)); }
+#componentsWorkspace .pcw-plate:focus-within {
+  border-color: color-mix(in srgb, var(--blk-color) 75%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blk-color) 16%, transparent);
+}
+#componentsWorkspace .pcw-plate-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 6px 0 4px;
+  background: color-mix(in srgb, var(--blk-color) 7%, var(--surface));
+  border-bottom: 1px solid var(--line);
+}
+#componentsWorkspace .pcw-piece.is-folded .pcw-plate-head { border-bottom: 0; }
+#componentsWorkspace .pcw-grip {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  color: var(--ink-3);
+  cursor: grab;
+  border-radius: 6px;
+  opacity: 0.55;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+#componentsWorkspace .pcw-grip .material-symbols-outlined { font-size: 18px; pointer-events: none; }
+#componentsWorkspace .pcw-piece:hover .pcw-grip { opacity: 1; }
+#componentsWorkspace .pcw-grip:hover { background: var(--surface-2); color: var(--ink); }
+#componentsWorkspace .pcw-grip:active { cursor: grabbing; }
+#componentsWorkspace .pcw-plate-label {
+  flex: none;
+  max-width: 44%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#componentsWorkspace .pcw-plate-label:hover { background: color-mix(in srgb, var(--blk-color) 12%, transparent); }
+#componentsWorkspace .pcw-plate-blanks {
+  flex: none;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+  font: 600 11px/1.2 var(--font-mono, ui-monospace, monospace);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+#componentsWorkspace .pcw-plate-blanks:hover { background: var(--accent); color: var(--surface); }
+#componentsWorkspace .pcw-plate-snip {
+  flex: 1;
+  min-width: 0;
+  display: none;
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#componentsWorkspace .pcw-piece.is-folded .pcw-plate-snip { display: block; }
+#componentsWorkspace .pcw-plate-actions { margin-left: auto; display: flex; gap: 1px; opacity: 0; transition: opacity 140ms ease; }
+#componentsWorkspace .pcw-piece.is-folded .pcw-plate-actions { margin-left: 0; }
+#componentsWorkspace .pcw-piece:hover .pcw-plate-actions,
+#componentsWorkspace .pcw-piece:focus-within .pcw-plate-actions { opacity: 1; }
+#componentsWorkspace .pcw-act {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+#componentsWorkspace .pcw-act .material-symbols-outlined { font-size: 17px; }
+#componentsWorkspace .pcw-act:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+#componentsWorkspace .pcw-act:disabled { opacity: 0.3; cursor: default; }
+#componentsWorkspace .pcw-act-remove:hover:not(:disabled) { background: color-mix(in srgb, var(--c-red, #ef4444) 14%, transparent); color: var(--c-red, #ef4444); }
+#componentsWorkspace .pcw-plate-body { display: block; }
+#componentsWorkspace .pcw-piece.is-folded .pcw-plate-body { display: none; }
+#componentsWorkspace .pcw-plate-body textarea {
+  display: block;
+  width: 100%;
+  min-height: 58px;
+  padding: 12px 16px 14px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: var(--ink);
+}
+
+/* ── Seams between pieces ──────────────────────────────── */
+#componentsWorkspace .pcw-slot {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  height: 26px;
+  transition: height 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+#componentsWorkspace .pcw-bench.is-receiving .pcw-slot { height: 38px; }
+#componentsWorkspace .pcw-joint {
+  position: relative;
+  justify-self: center;
+  width: 3px;
+  height: 100%;
+  background: linear-gradient(var(--above) 50%, var(--below) 50%);
+}
+#componentsWorkspace .pcw-joint::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 10px;
+  margin: -5px 0 0 -8px;
+  border-radius: 3px;
+  background: var(--below);
+  border: 2px solid var(--canvas-well);
+  box-sizing: content-box;
+  transform-origin: center;
+}
+#componentsWorkspace .pcw-slot.is-first .pcw-joint::after,
+#componentsWorkspace .pcw-slot.is-last .pcw-joint::after { display: none; }
+#componentsWorkspace .pcw-slot.is-last:not(.is-first) .pcw-joint { height: 50%; align-self: start; }
+#componentsWorkspace .pcw-slot.is-first:not(.is-last) .pcw-joint { height: 50%; align-self: end; }
+#componentsWorkspace .pcw-slot.is-first.is-last .pcw-joint { display: none; }
+#componentsWorkspace .pcw-slot-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#componentsWorkspace .pcw-slot-pick,
+#componentsWorkspace .pcw-slot-fuse {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 120ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 120ms ease, color 120ms ease;
+}
+#componentsWorkspace .pcw-slot-pick .material-symbols-outlined,
+#componentsWorkspace .pcw-slot-fuse .material-symbols-outlined { font-size: 15px; }
+#componentsWorkspace .pcw-slot:hover .pcw-slot-pick,
+#componentsWorkspace .pcw-slot:hover .pcw-slot-fuse,
+#componentsWorkspace .pcw-slot:focus-within .pcw-slot-pick,
+#componentsWorkspace .pcw-slot:focus-within .pcw-slot-fuse { opacity: 1; transform: none; }
+#componentsWorkspace .pcw-slot-pick:hover,
+#componentsWorkspace .pcw-slot-fuse:hover { border-color: var(--accent); color: var(--accent); }
+#componentsWorkspace .pcw-slot.is-mark { height: 46px; }
+#componentsWorkspace .pcw-slot.is-mark .pcw-slot-body::before,
+#componentsWorkspace .pcw-slot.drop-here .pcw-slot-body::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  border-radius: 8px;
+  pointer-events: none;
+}
+#componentsWorkspace .pcw-slot.is-mark .pcw-slot-pick {
+  opacity: 1;
+  transform: none;
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
+  position: relative;
+  margin-left: 10px;
+}
+#componentsWorkspace .pcw-slot.drop-here { height: 56px; }
+#componentsWorkspace .pcw-slot.drop-here .pcw-slot-body::before { background: color-mix(in srgb, var(--accent) 9%, transparent); border-style: solid; }
+#componentsWorkspace .pcw-slot.drop-here .pcw-slot-pick { opacity: 1; transform: none; border-color: transparent; background: none; color: var(--accent); margin-left: 10px; position: relative; }
+#componentsWorkspace .pcw-slot.drop-here .pcw-slot-label { font-weight: 700; }
+#componentsWorkspace .pcw-slot.is-mark .pcw-slot-fuse { display: none; }
+
+/* ── Empty bench ───────────────────────────────────────── */
+#componentsWorkspace .pcw-bench-empty { max-width: 460px; margin: 9vh auto 0; padding-left: 8px; }
+#componentsWorkspace .pcw-bench-empty-mark { display: flex; flex-direction: column; gap: 5px; width: 44px; margin-bottom: 20px; }
+#componentsWorkspace .pcw-bench-empty-mark span { height: 9px; border-radius: 3px; background: var(--ink-3); opacity: 0.28; }
+#componentsWorkspace .pcw-bench-empty-mark span:nth-child(2) { width: 78%; margin-left: 11%; }
+#componentsWorkspace .pcw-bench-empty-mark span:nth-child(3) { width: 56%; margin-left: 22%; }
+#componentsWorkspace .pcw-bench-empty h3 { margin: 0 0 6px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+#componentsWorkspace .pcw-bench-empty p { margin: 0 0 22px; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); max-width: 44ch; }
+#componentsWorkspace .pcw-bench-recipes { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+#componentsWorkspace .pcw-bench-recipes button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 120ms ease, padding-left 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+#componentsWorkspace .pcw-bench-recipes button strong { font-size: 13.5px; font-weight: 650; }
+#componentsWorkspace .pcw-bench-recipes button small { font-size: 12px; color: var(--ink-3); }
+#componentsWorkspace .pcw-bench-recipes button:hover { background: var(--surface-2); padding-left: 16px; }
+
+/* ── Output, docked on wide screens ────────────────────── */
+@media (min-width: 1200px) {
+  #componentsWorkspace .pcw-preview-sheet {
+    position: static;
+    display: none;
+    width: auto;
+    transform: none;
+    box-shadow: none;
+    border-left: 1px solid var(--line);
+    min-height: 0;
+  }
+  #componentsWorkspace .pcw-preview-sheet.open { display: flex; animation: pcw-out-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+}
+#componentsWorkspace .pcw-preview-text { white-space: pre-wrap; line-height: 1.7; }
+#componentsWorkspace .pcw-preview-text:empty::before {
+  content: "Nothing on the bench yet. The finished prompt builds here as you join pieces.";
+  color: var(--ink-3);
+  font-family: inherit;
+}
+#componentsWorkspace .pcw-out-seg {
+  background: color-mix(in srgb, var(--blk-color) 8%, transparent);
+  border-radius: 3px;
+  padding: 1px 0;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 140ms ease;
+}
+#componentsWorkspace .pcw-out-seg.is-echo { background: color-mix(in srgb, var(--blk-color) 22%, transparent); }
+#componentsWorkspace .pcw-out-blank {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  cursor: pointer;
+}
+#componentsWorkspace .pcw-out-blank:hover { background: color-mix(in srgb, var(--accent) 36%, transparent); }
+#componentsWorkspace .pcw-preview-sheet-footer { flex-wrap: wrap; gap: 8px; }
+#componentsWorkspace .pcw-preview-sheet-footer .pcw-save-folder,
+#componentsWorkspace .pcw-preview-sheet-footer .pcw-save-tags { flex: 1 1 100%; min-width: 0; }
+
+/* ── Narrower windows ──────────────────────────────────── */
+@media (max-width: 1199px) {
+  #componentsWorkspace .pcw-body:has(.pcw-preview-sheet.open) { grid-template-columns: 304px minmax(0, 1fr); }
+}
+@media (max-width: 1019px) {
+  #componentsWorkspace .pcw-body,
+  #componentsWorkspace .pcw-body:has(.pcw-preview-sheet.open) { grid-template-columns: minmax(0, 1fr); }
+  #componentsWorkspace .pcw-shelf {
+    position: absolute;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(340px, 88%);
+    transform: translateX(-104%);
+    transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 0 0 100vmax transparent;
+  }
+  #componentsWorkspace.pcw-shelf-open .pcw-shelf { transform: none; box-shadow: 8px 0 28px color-mix(in srgb, var(--ink) 18%, transparent); }
+  #componentsWorkspace .pcw-wb-shelf-toggle { display: grid; }
+  #componentsWorkspace .pcw-plate-actions { opacity: 1; }
+}
+
+/* ── Motion ────────────────────────────────────────────── */
+@keyframes pcw-land {
+  0% { opacity: 0; transform: translateY(-24px) scaleY(1.05); }
+  55% { opacity: 1; transform: translateY(3px) scaleY(0.985); }
+  78% { transform: translateY(-1px) scaleY(1.004); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes pcw-node-pop { 0% { transform: scale(0.5); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes pcw-snap {
+  0% { transform: scale(1.5, 1.7); }
+  45% { transform: scale(0.8, 0.7); }
+  75% { transform: scale(1.08, 1.1); }
+  100% { transform: none; }
+}
+@keyframes pcw-taken { 0% { background: color-mix(in srgb, var(--accent) 22%, transparent); transform: scale(0.985); } 100% { background: transparent; transform: none; } }
+@keyframes pcw-note { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pcw-drawer { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes pcw-out-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes pcw-fused { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blk-color) 40%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+
+#componentsWorkspace .pcw-piece.is-landing .pcw-plate { animation: pcw-land 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: top center; }
+#componentsWorkspace .pcw-piece.is-landing .pcw-node span { animation: pcw-node-pop 420ms 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+#componentsWorkspace .pcw-slot.is-snap .pcw-joint::after { animation: pcw-snap 340ms 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+#componentsWorkspace .pcw-piece.is-fused .pcw-plate { animation: pcw-fused 600ms ease-out; }
+#componentsWorkspace .pcw-piece.is-leaving .pcw-plate { opacity: 0; transform: translateX(-14px) scale(0.985); transition: opacity 150ms ease-in, transform 160ms ease-in; }
+#componentsWorkspace .pcw-piece.is-lifted .pcw-plate { opacity: 0.4; }
+
+@media (prefers-reduced-motion: reduce) {
+  #componentsWorkspace .pcw-piece.is-landing .pcw-plate,
+  #componentsWorkspace .pcw-piece.is-landing .pcw-node span,
+  #componentsWorkspace .pcw-slot.is-snap .pcw-joint::after,
+  #componentsWorkspace .pcw-piece.is-fused .pcw-plate,
+  #componentsWorkspace .pcw-shelf-row.is-taken,
+  #componentsWorkspace .pcw-shelf-cats:not([hidden]),
+  #componentsWorkspace .pcw-preview-sheet.open { animation: none; }
+  #componentsWorkspace .pcw-slot,
+  #componentsWorkspace .pcw-piece.is-leaving .pcw-plate { transition: none; }
+}
+
+/* Footer keeps the title usable when the bench column is narrow */
+#componentsWorkspace .pcw-footer { flex-wrap: wrap; row-gap: 8px; }
+#componentsWorkspace .pcw-footer .pcw-footer-title { flex: 1 1 200px; min-width: 180px; }

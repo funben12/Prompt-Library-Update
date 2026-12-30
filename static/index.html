@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="/static/library-browser.css?v=20261117b">
 <link rel="stylesheet" href="/static/combine-prompts.css?v=20261230b">
 <link rel="stylesheet" href="/static/living-colour.css?v=20261230b">
+<link rel="stylesheet" href="/static/components-workbench.css?v=20261230c">
 </head>
 <body>
 
@@ -3244,12 +3245,12 @@
       <span class="material-symbols-outlined ws-header-icon">extension</span>
       <div>
         <h2 class="ws-title">Prompt Components</h2>
-        <p class="ws-subtitle">Browse the library, pick your components, and build your prompt on the canvas.</p>
+        <p class="ws-subtitle">Take pieces from the shelf, join them on the bench, read the result on the right.</p>
       </div>
     </div>
     <div class="ws-header-actions">
       <span class="pcw-header-stats" id="pcwHeaderStats" aria-live="polite">0 blocks · 0 words · ~0 tokens</span>
-      <button class="btn btn-ghost" id="pcwBrowseBtn" title="Browse the component library"><span class="material-symbols-outlined">storefront</span> Browse</button>
+      <button class="btn btn-ghost" id="pcwBrowseBtn" title="Browse the component library"><span class="material-symbols-outlined">storefront</span> Library</button>
       <button class="btn btn-accent premium-locked" data-premium="true" id="pcwAiBuildBtn" title="AI Build — describe your prompt, watch the AI assemble it (Pro)"><span class="material-symbols-outlined">auto_awesome</span> AI Build</button>
       <button class="btn btn-ghost" id="pcwClearBtn"><span class="material-symbols-outlined">restart_alt</span> Clear canvas</button>
       <button class="icon-btn" id="closeComponentsBtn" aria-label="Close Prompt Components"><span class="material-symbols-outlined">close</span></button>
@@ -3257,9 +3258,43 @@
   </div>
   <div class="ws-body pcw-body">
 
-    <!-- Right: canvas -->
+    <!-- Shelf: materials within reach -->
+    <aside class="pcw-shelf" id="pcwShelf" aria-label="Component shelf">
+      <div class="pcw-shelf-head">
+        <span class="pcw-shelf-title">Shelf</span>
+        <button type="button" class="pcw-wb-link" data-wb-open="gallery" title="Open the full component library and your kit"><span class="material-symbols-outlined">storefront</span> Full library</button>
+      </div>
+      <label class="pcw-shelf-search"><span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <input type="search" id="pcwShelfSearch" placeholder="Search every piece" autocomplete="off" aria-label="Search components" />
+        <kbd>/</kbd>
+      </label>
+      <button type="button" class="pcw-shelf-drawer-btn" id="pcwShelfCatBtn" aria-expanded="false" aria-controls="pcwShelfCats">
+        <span class="pcw-shelf-dot" id="pcwShelfCatDot"></span>
+        <span class="pcw-shelf-cat-name" id="pcwShelfCatName">Core</span>
+        <span class="pcw-shelf-cat-count" id="pcwShelfCatCount"></span>
+        <span class="material-symbols-outlined">unfold_more</span>
+      </button>
+      <div class="pcw-shelf-cats" id="pcwShelfCats" hidden></div>
+      <div class="pcw-shelf-list" id="pcwShelfList" role="list"></div>
+    </aside>
+
+    <!-- Bench: where pieces are joined -->
     <div class="pcw-canvas">
+      <div class="pcw-wb-bar">
+        <div class="pcw-wb-mode" role="tablist" aria-label="Bench layout">
+          <button type="button" role="tab" data-wb-mode="stack" aria-selected="true"><span class="material-symbols-outlined">view_agenda</span> Bench</button>
+          <button type="button" role="tab" data-wb-mode="board" aria-selected="false"><span class="material-symbols-outlined">dashboard_customize</span> Board</button>
+        </div>
+        <div class="pcw-wb-note" id="pcwWbNote" aria-live="polite"></div>
+        <div class="pcw-wb-tools">
+          <button type="button" class="icon-btn" id="pcwWbUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span class="material-symbols-outlined">undo</span></button>
+          <button type="button" class="icon-btn" id="pcwWbRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><span class="material-symbols-outlined">redo</span></button>
+          <button type="button" class="icon-btn" id="pcwWbFold" title="Fold every piece" aria-label="Fold every piece"><span class="material-symbols-outlined">unfold_less</span></button>
+          <button type="button" class="icon-btn pcw-wb-shelf-toggle" id="pcwWbShelfToggle" title="Show the shelf" aria-label="Show the shelf"><span class="material-symbols-outlined">shelves</span></button>
+        </div>
+      </div>
       <div class="pcw-canvas-inner">
+        <div class="pcw-bench" id="pcwBench" aria-label="Bench"></div>
         <div class="pcw-drop-zone pcw-infinite" id="pcwDropZone">
           <div class="pcw-world" id="pcwWorld"><!-- canvas blocks injected here --></div>
           <div class="pcw-view-tools">
@@ -3282,11 +3317,21 @@
           <!-- canvas blocks injected here -->
         </div>
       </div>
+      <div class="pcw-footer">
+        <input type="text" id="pcwTitleInput" class="form-input pcw-footer-title" placeholder="Prompt title (required to save)…" />
+        <span class="pcw-block-count" id="pcwBlockCount">0 blocks</span>
+        <span class="pcw-blanks-chip-footer" id="pcwBlanksChip" hidden>0 blanks</span>
+        <button id="pcwCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
+        <button class="btn btn-ghost" id="pcwPreviewBtn"><span class="material-symbols-outlined">visibility</span> Output</button>
+        <button class="btn btn-accent" id="pcwSaveBtnFooter"><span class="material-symbols-outlined">save</span> Save to Library</button>
+      </div>
+    </div>
+
       <!-- Assembled prompt preview sheet (slides up on Preview click) -->
       <div class="pcw-preview-sheet" id="pcwPreviewSheet" aria-hidden="true">
         <div class="pcw-preview-sheet-header">
           <span class="material-symbols-outlined" style="color:var(--accent);font-size:18px;">auto_awesome</span>
-          <span class="pcw-preview-sheet-title">Assembled Prompt</span>
+          <span class="pcw-preview-sheet-title">Output</span>
           <span class="pcw-preview-sheet-count" id="pcwPreviewWordCount"></span>
           <button class="icon-btn pcw-preview-close" id="pcwPreviewClose" title="Close preview" aria-label="Close preview">
             <span class="material-symbols-outlined">close</span>
@@ -3308,16 +3353,6 @@
           </button>
         </div>
       </div>
-
-      <div class="pcw-footer">
-        <input type="text" id="pcwTitleInput" class="form-input pcw-footer-title" placeholder="Prompt title (required to save)…" />
-        <span class="pcw-block-count" id="pcwBlockCount">0 blocks</span>
-        <span class="pcw-blanks-chip-footer" id="pcwBlanksChip" hidden>0 blanks</span>
-        <button id="pcwCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
-        <button class="btn btn-ghost" id="pcwPreviewBtn"><span class="material-symbols-outlined">visibility</span> Preview</button>
-        <button class="btn btn-accent" id="pcwSaveBtnFooter"><span class="material-symbols-outlined">save</span> Save to Library</button>
-      </div>
-    </div>
 
   </div>
 
@@ -5179,7 +5214,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=2a2a655b"></script>
+<script defer src="/static/app.js?v=63ec8a44"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
@@ -5194,7 +5229,7 @@
   if (typeof window.createFolderInline !== 'function') window.createFolderInline = function () {};
   if (typeof window.clearAllFilters    !== 'function') window.clearAllFilters    = function () {};
   (function(){ var s=document.createElement("script"); s.src="/static/gauntlet-suite.js?v=20261122a"; s.defer=true; document.head.appendChild(s); })();
-  ["library-workspace.js", "living-colour.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230b"; s.async=false; document.head.appendChild(s); });
+  ["library-workspace.js", "living-colour.js", "components-workbench.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230c"; s.async=false; document.head.appendChild(s); });
   ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230a"; s.async=false; document.head.appendChild(s); });
   ["settings.js", "workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230a"; s.async=false; document.head.appendChild(s); });
   ["meta-architect-engine.js", "meta-architect-data.js", "meta-architect.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261203a"; s.async=false; document.head.appendChild(s); });

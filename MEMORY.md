@@ -1022,3 +1022,17 @@ Eugene picked "Living colour" from three mock-ups. Beige and teal are gone: the 
 ## newest-update branch (2026-12-30)
 `newest-update` is the branch for new work. It holds claude/project-thread-hmeoxo (PRs 95 to 101 and follow-ups: Use panel, slim sidebar and Settings, lag fix, blanks in prompt order), PR 90 (showcases 19 of 19, randomiser gate step), PRs 91 and 92 (1.0.0 release docs), PR 94 (Telegram Mini App phase 1, includes a Pages workflow file) and the rounded WebGL die from PR 102's branch. Left out on purpose: PR 93 (release/1.0.0, deletes Prompt Pack Builder, Workflow Studio, Context Pack Builder and Prompt Book Builder, so it is a release decision) and the older PRs from before December. Checks on this branch: showcases all pass, randomiser 9 pass 1 skipped (phone copy of vartypes-3d.js is not synced), custom provider, nearby, Meta Architect, combine, exports and Telegram core tests pass.
 Living colour (PR 104) merged into newest-update 2026-12-30. Checks rerun on the result: no console errors in library, Use panel, Settings, editor and dice flows; Components panel under 1.1 s and typing about 14 ms at 6x slowdown.
+
+## Prompt Components workbench (2026-12-30, branch claude/project-thread-xtxvs1, on newest-update)
+
+The Prompt Components workspace (`#componentsWorkspace`) is now three zones: Shelf (left), Bench (middle), Output (right). Every earlier feature is kept: free Board layout with zoom and fit, Full library gallery with kit, AI Build, Context Bank, quick starts, folder and tags, copy, save, draft restore.
+
+- Files: `static/components-workbench.js` and `.css` (all rules under `#componentsWorkspace`, loaded by the inline loader and a stylesheet link, both with a hand set `?v=`, now `20261230c`). `update_hash.py` does not touch them.
+- Bridge: `window.PL_pcw` in `app.js` (blocks, frameworks, list, ordered, add, render...) and `window.PL_pcwBench` (active, render, landed, hold, decorate). `renderCanvas`, `addBlock`, `_pcwUpdatePreview` and `_aiBuild` call into it. `_pcwFitView` returns when the Board is hidden.
+- Bench is the default layout (`pl_pcw_mode`: stack or board). It shows the same blocks in reading order. Order stays the old spatial rule (y, then x), so Board and Bench never disagree. Reorder permutes the existing x,y slots; insert uses a midpoint; both fall back to a tidy column if the order would not hold.
+- Insert marker: the dashed "Next piece joins here" seam. Shelf clicks, drops and the kit land there and the marker advances.
+- Take apart and repair: move, split at cursor, fuse, duplicate, fold, remove, undo and redo (60 steps, Ctrl+Z when not typing), blank chip jumps to the next blank, blanks in Output are clickable.
+- AI Build forces the Board while it animates (`hold`), then returns to the Bench.
+- Shelf shows 48 rows per page, search over all pieces is debounced, rows use `content-visibility`. Many adds in one go draw once (microtask coalescing).
+- Output is docked at 1200px and wider, an overlay below. Shelf becomes a drawer below 1020px.
+- Checked in headless Chromium: add, mid insert, move, drag from shelf, grip drag with autoscroll, split, fuse, undo, board switch, gallery, output equals `assemblePrompt()`. At 6x CPU slowdown: open 180 ms, 30 adds 630 ms. Not run in the Windows app. AI Build not run (needs a key).
