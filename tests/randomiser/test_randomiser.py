@@ -161,8 +161,8 @@ class Randomiser(unittest.TestCase):
 
     def test_6_settings_has_the_motion_choice(self):
         page = self.open()
-        self.assertEqual(page.locator('#configPanel [data-rmode-set]').count(), 3)
-        page.evaluate("document.querySelector('#configPanel [data-rmode-set=short]').click()")
+        self.assertEqual(page.locator('#settingsWorkspace [data-rmode-set]').count(), 3)
+        page.evaluate("document.querySelector('#settingsWorkspace [data-rmode-set=short]').click()")
         self.assertEqual(page.evaluate("localStorage.getItem('pl.randomMotion')"), 'short')
 
     def test_7_built_in_controls_still_work_if_the_shared_file_is_missing(self):

@@ -637,43 +637,6 @@
     padding-bottom: var(--sp-3);
   }
 
-  .sidebar-licence-widget {
-    margin: 0 var(--sp-3) var(--sp-3);
-    padding: var(--sp-3);
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--ink-3);
-    border-radius: var(--radius);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-    font-size: 12px;
-  }
-  .sidebar-licence-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    cursor: pointer;
-  }
-  .sidebar-licence-header #licenceStatusText { flex: 1; }
-  .sidebar-licence-header .nav-icon-btn .chev { transition: transform var(--t-fast); }
-  .sidebar-licence-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin-top: var(--sp-2);
-  }
-  .sidebar-licence-body.collapsed { display: none; margin-top: 0; }
-  .sidebar-licence-widget #licenceStatusText { color: var(--ink-3); }
-  .sidebar-licence-widget .form-input { width: 100%; font-size: var(--fs-sm); }
-  .sidebar-licence-widget .btn { width: 100%; margin: 0; }
-  .sidebar-licence-widget #licenceActivateStatus {
-    font-size: 11px; color: var(--ink-3); text-align: center; min-height: 16px;
-  }
-  .sidebar-licence-widget .sidebar-licence-buy {
-    font-size: 11px; color: var(--ink-4); line-height: 1.5; margin: 0;
-  }
-  .sidebar-licence-widget .sidebar-licence-buy a { color: var(--accent); text-decoration: none; }
-
   .sidebar-footer {
     padding: var(--sp-3);
     border-top: 1px solid var(--line);
@@ -3174,52 +3137,10 @@
   .pg-note-input:focus { outline: none; border-color: var(--line); color: var(--ink); }
   .pg-note-input::placeholder { color: var(--ink-4); }
 
-  /* ── API Settings panel (pops up above sidebar footer) ──────────── */
-  #configPanel {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    width: var(--sidebar-w, 264px);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-top: 1px solid var(--line);
-    border-radius: var(--radius-lg, 10px) var(--radius-lg, 10px) 0 0;
-    box-shadow: 0 -4px 24px rgba(0,0,0,.14);
-    z-index: 200;
-    display: none;
-    flex-direction: column;
-    overflow: hidden;
-    max-height: 100vh;
-    max-height: 100dvh;
-    transform: translateY(100%);
-    transition: transform 0.2s ease;
-  }
-  #configPanel.open {
-    display: flex;
-    transform: translateY(0);
-  }
-  #configToggleBtn.active .material-symbols-outlined {
-    color: var(--accent);
-  }
-
   /* ── Config Panel internals ─────────────────────────────────────────────── */
-  .config-panel-header {
-    display: flex; align-items: center; gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-2);
-    flex-shrink: 0;
-  }
-  .config-panel-header h4 {
-    flex: 1; margin: 0;
-    font-size: var(--fs-sm); font-weight: 600; color: var(--ink);
-  }
   .config-panel-body {
-    padding: var(--sp-5) var(--sp-5) var(--sp-4);
+    padding: 0;
     display: flex; flex-direction: column; gap: var(--sp-4);
-    overflow-y: auto;
-    flex: 1;
-    min-height: 0;
   }
   .config-model-head {
     display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);

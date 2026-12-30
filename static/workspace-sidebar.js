@@ -1,6 +1,6 @@
-/* Workspace sidebar: the workspace button under the brand and the organised Workspaces section.
+/* Workspace sidebar: since the Settings redesign it mounts only the Library organiser (Folders and Tags).
+   The workspace list and switcher left the sidebar: the Workspaces row opens the full screen picker instead.
    Needs window.PLWS (static/workspace-registry.js). Mounts itself after DOMContentLoaded and is safe to run twice.
-   The button opens the full screen picker (window.PL_openWorkspacePicker), falling back to the launcher.
    Public API: window.PLWSSidebar = { mount, refresh }. */
 (function () {
     'use strict';
@@ -237,36 +237,16 @@
     function mount() {
         const sb = document.getElementById('sidebar');
         if (!sb || !window.PLWS) return false;
-        if (!document.getElementById('wssSwitcher')) {
-            const sw = h('button', { type: 'button', id: 'wssSwitcher', 'aria-haspopup': 'dialog' }, [
-                h('span', { class: 'wss-sw-tile', 'aria-hidden': 'true' }, [icon('menu_book', 'wss-sw-ic')]),
-                h('span', { class: 'wss-sw-text' }, [h('span', { class: 'wss-sw-label', text: 'Workspace' }), h('span', { class: 'wss-sw-name', text: 'Library' })]),
-                icon('chevron_right', 'wss-sw-chev')
-            ]);
-            sw.addEventListener('click', openPicker);
-            const brand = sb.querySelector('.brand');
-            if (brand) brand.after(sw); else sb.prepend(sw);
-        }
-        if (!document.getElementById('wssRoot')) {
-            const scroll = document.getElementById('sidebarScroll');
-            if (!scroll) return false;
-            const root = h('section', { id: 'wssRoot' });
-            root.addEventListener('click', onRootClick);
-            root.addEventListener('keydown', onRootKey);
-            scroll.prepend(root);
-        }
         if (!mounted) {
             mounted = true;
             document.addEventListener('plws:change', () => { if (!skipRender) render(); });
         }
-        watch();
-        render();
         try { mountLibrary(); } catch (e) { console.warn('Library organiser not mounted', e); }
         return true;
     }
 
     // Library organiser: the existing prompt Folders, Categories and Tags sections move into one cluster with a shared switch.
-    const LIB_MODES = [['folders', 'Folders'], ['categories', 'Categories'], ['tags', 'Tags']];
+    const LIB_MODES = [['folders', 'Folders'], ['tags', 'Tags']];
     function libMode() { const m = window.PLWS && window.PLWS.ui('sidebarLibGroup'); return LIB_MODES.some(x => x[0] === m) ? m : 'folders'; }
     function applyLibMode(root, m) {
         LIB_MODES.forEach(([k]) => {
@@ -300,8 +280,8 @@
         LIB_MODES.forEach(([k, label]) => seg.appendChild(h('button', { type: 'button', class: 'wss-seg-btn', role: 'radio', 'aria-checked': 'false', 'data-lib': k, text: label })));
         const full = h('button', { type: 'button', class: 'wss-full', 'aria-label': 'Open the Library Browser', title: 'Browse prompts by folder, category and tag' }, [icon('open_in_full', 'wss-full-ic')]);
         full.addEventListener('click', () => { if (typeof window.openLibraryBrowserWorkspace === 'function') window.openLibraryBrowserWorkspace(); });
-        root.appendChild(h('div', { class: 'wss-title-row' }, [h('h2', { class: 'wss-title', text: 'Library organiser' }), full]));
-        root.appendChild(seg);
+        // The switch is the heading: no separate title, with the browser button beside it.
+        root.appendChild(h('div', { class: 'wss-seg-row' }, [seg, full]));
         secs.forEach(x => root.appendChild(x));
         seg.addEventListener('click', e => {
             const b = e.target.closest('.wss-seg-btn');
@@ -320,7 +300,11 @@
             const btn = seg.querySelector('[data-lib="' + k + '"]');
             if (btn) btn.focus();
         });
-        const anchorEl = document.getElementById('wssRoot');
+        // Categories live in the library's own collection rail, so the sidebar leaves them out.
+        const catLab = scroll.querySelector('.nav-section-label[data-toggle="categories"]');
+        const catSec = catLab && catLab.closest('.nav-section');
+        if (catSec) { catSec.hidden = true; catSec.style.display = 'none'; }
+        const anchorEl = document.getElementById('vaultSwitcherSection');
         if (anchorEl) anchorEl.after(root); else scroll.prepend(root);
         applyLibMode(root, libMode());
         return true;

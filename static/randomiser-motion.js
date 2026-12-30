@@ -201,7 +201,7 @@
 
   // ---- Settings: Randomiser motion ----
   function addSetting() {
-    const body = document.querySelector('#configPanel .config-panel-body');
+    const body = document.querySelector('#stMotionSlot');
     if (!body || body.querySelector('.pl-rm-setting')) return;
     const box = document.createElement('div');
     box.className = 'pl-rm-setting';
