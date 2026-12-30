@@ -1032,3 +1032,16 @@ Living colour (PR 104) merged into newest-update 2026-12-30. Checks rerun on the
 
 ## Workspace favourites persistence (2026-12-30)
 Cause of lost workspace organisation: `Main.py` called `webview.start()` with pywebview's default `private_mode=True`, which throws away all localStorage on every launch. Only favourites were mirrored to the database (`ui_prefs.ws_favs`, 400 ms debounce), so folders, categories, tags, assignments, recents and collapsed state vanished. Now `webview.start(private_mode=False, storage_path=<data dir>/webview)` and the registry mirrors its whole store to `ws_org`. Verified with fresh browser contexts against a real server (not on Windows WebView2). Old `ws_favs` is read once if no full copy exists. The launcher's static "My Favorites" group is still hardcoded markup, the picker rewrite owns replacing it. Other localStorage-only features (`pl_ws_recent`, `pl_ws_collapsed`, Builder Pro flows) are fixed by the private mode change but have no database copy.
+## Prompt Components workbench (2026-12-30, branch claude/project-thread-xtxvs1, on newest-update)
+
+The Prompt Components workspace (`#componentsWorkspace`) is now three zones: Shelf (left), Bench (middle), Output (right). Every earlier feature is kept: free Board layout with zoom and fit, Full library gallery with kit, AI Build, Context Bank, quick starts, folder and tags, copy, save, draft restore.
+
+- Files: `static/components-workbench.js` and `.css` (all rules under `#componentsWorkspace`, loaded by the inline loader and a stylesheet link, both with a hand set `?v=`, now `20261230c`). `update_hash.py` does not touch them.
+- Bridge: `window.PL_pcw` in `app.js` (blocks, frameworks, list, ordered, add, render...) and `window.PL_pcwBench` (active, render, landed, hold, decorate). `renderCanvas`, `addBlock`, `_pcwUpdatePreview` and `_aiBuild` call into it. `_pcwFitView` returns when the Board is hidden.
+- Bench is the default layout (`pl_pcw_mode`: stack or board). It shows the same blocks in reading order. Order stays the old spatial rule (y, then x), so Board and Bench never disagree. Reorder permutes the existing x,y slots; insert uses a midpoint; both fall back to a tidy column if the order would not hold.
+- Insert marker: the dashed "Next piece joins here" seam. Shelf clicks, drops and the kit land there and the marker advances.
+- Take apart and repair: move, split at cursor, fuse, duplicate, fold, remove, undo and redo (60 steps, Ctrl+Z when not typing), blank chip jumps to the next blank, blanks in Output are clickable.
+- AI Build forces the Board while it animates (`hold`), then returns to the Bench.
+- Shelf shows 48 rows per page, search over all pieces is debounced, rows use `content-visibility`. Many adds in one go draw once (microtask coalescing).
+- Output is docked at 1200px and wider, an overlay below. Shelf becomes a drawer below 1020px.
+- Checked in headless Chromium: add, mid insert, move, drag from shelf, grip drag with autoscroll, split, fuse, undo, board switch, gallery, output equals `assemblePrompt()`. At 6x CPU slowdown: open 180 ms, 30 adds 630 ms. Not run in the Windows app. AI Build not run (needs a key).
