@@ -200,5 +200,6 @@ if __name__ == '__main__':
         min_size=(900, 600),
         js_api=Api(),
     )
-    webview.start() # enables the devtools console with error logging
+    # Keep localStorage between launches. The default private mode wipes it every time the window closes.
+    webview.start(private_mode=False, storage_path=os.path.join(get_data_dir(), 'webview'))
 

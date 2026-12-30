@@ -3915,6 +3915,33 @@ def set_ui_prefs():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/settings/ws-org', methods=['GET'])
+def get_ws_org():
+    """Workspace favourites, folders, categories and tags, kept here because WebView localStorage can reset between launches."""
+    try:
+        with get_db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'ws_org'").fetchone()
+        data = json.loads(row['value']) if row else {}
+    except Exception:
+        data = {}
+    return jsonify(data if isinstance(data, dict) else {})
+
+@app.route('/api/settings/ws-org', methods=['POST'])
+def set_ws_org():
+    """Replace the saved workspace organisation with the posted object."""
+    data = _json_body()
+    if data.get('v') != 1:
+        return jsonify({'error': 'unrecognised data'}), 400
+    text = json.dumps(data, ensure_ascii=False)
+    if len(text) > 200000:
+        return jsonify({'error': 'too large'}), 400
+    try:
+        with get_db() as con:
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", ('ws_org', text))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/skill-foundry', methods=['GET'])
 def get_skill_foundry():
     """Skill Foundry skills as one JSON string, kept here because WebView localStorage can reset between launches."""
