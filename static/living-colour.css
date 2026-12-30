@@ -99,3 +99,9 @@
   :focus-visible { outline: 2px solid Highlight !important; outline-offset: 1px; }
   #sidebar .nav-section[aria-label="Main"] .nav-item.active { border: 1px solid Highlight; }
 }
+
+/* Dark mode: a white die on the dark table, or the cube and its winning face are hard to read */
+:root[data-theme="dark"] .vd3-cell {
+  --surface: oklch(94% 0.005 265); --surface-2: oklch(90% 0.005 265); --surface-3: oklch(82% 0.008 265);
+  --ink: oklch(20% 0.012 265); --accent: oklch(44% 0.15 var(--lc, 277));
+}
