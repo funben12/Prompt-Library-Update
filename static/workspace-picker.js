@@ -202,7 +202,7 @@
         const opened = ctx.opened.get(w.id);
         const label = w.name + ', ' + (cat ? cat.name : 'Uncategorised');
         const shown = tags.slice(0, 3);
-        const draggable = P().folders().length || section === 'fav' ? ' draggable="true"' : '';
+        const draggable = ' draggable="true"';
         return '<div class="wsp-tile wsp-tile-' + variant + '" data-id="' + esc(w.id) + '" data-key="' + (section === 'recent' ? 'r:' : '') + esc(w.id) + '" data-sec="' + section + '"' + (cur ? ' data-current="true"' : '') + draggable + '>' +
             '<button type="button" class="wsp-card" data-act="open" data-id="' + esc(w.id) + '" data-fk="card:' + section + ':' + esc(w.id) + '" aria-label="' + esc(label) + '"' + (cur ? ' aria-current="true"' : '') + '>' +
                 '<span class="wsp-prev" aria-hidden="true">' + previewHtml(w.id, variant) + (shown.length ? '<span class="wsp-prev-tags">' + shown.map(t => chip(t.name, t.color)).join('') + (tags.length > 3 ? '<span class="wsp-chip wsp-chip-more wsp-mono">+' + (tags.length - 3) + '</span>' : '') + '</span>' : '') + '<span class="wsp-open-hint">Open ' + ms('arrow_outward') + '</span></span>' +
@@ -804,7 +804,7 @@
     }
     function onDragStart(e) {
         const tile = e.target.closest ? e.target.closest('.wsp-tile') : null;
-        if (!tile || !P().folders().length) return;
+        if (!tile) return;
         st.dragId = tile.dataset.id;
         try { e.dataTransfer.setData('text/plain', st.dragId); e.dataTransfer.effectAllowed = 'move'; } catch (err) { /* some engines block data access */ }
         tile.classList.add('is-dragging');

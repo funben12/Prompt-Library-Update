@@ -1054,3 +1054,6 @@ Static files are already served with no-store; the page itself (`/`) now is too,
 
 ## Improved workspace picker merged (2026-12-30)
 PR 109 (branch claude/project-thread-4w8laj) is in newest-update: the original-style picker (`workspace-picker.js/.css`) replaces the bench picker, which is archived in `_archive/workspace-bench-2026-12-30/`. Checked on the merged branch: original beige and teal, pins, folders, assignments and recents survive a fresh browser profile, Prompt Components opens the old screen, locked Pro opens Settings Licence with no price.
+
+## Workspace picker round two merged (2026-12-30)
+`newest-update` now holds the full picker redesign from `claude/project-thread-4w8laj`: search always covers all 43 workspaces, quick views for All, Favourites and Recent, a slim Recent strip, and drag to star, reorder or file into folders. Fix on top: tiles are draggable with no folders too (dragging to star used to need a folder). Checked in headless Chromium: search, views, drag to star, drag into folder, pins, folders and recents survive a fresh profile, beige and teal intact. Not tested in the Windows app.
