@@ -102,11 +102,14 @@
   M.geom3d = geom;
 
   // ---- orientation: spin so a chosen face looks at the camera, text upright ----
-  const TARGET = unit([0, -0.42, 1]);
+  const TARGET = unit([0, 0.38, 1]);
+  const YAW = -0.5;
   function facing(fr) {
     const nt = TARGET, dt = unit(sub([0, 1, 0], mul(nt, nt[1]))), ut = cross(dt, nt);
     const col = j => [ut[0] * fr.u[j] + dt[0] * fr.d[j] + nt[0] * fr.n[j], ut[1] * fr.u[j] + dt[1] * fr.d[j] + nt[1] * fr.n[j], ut[2] * fr.u[j] + dt[2] * fr.d[j] + nt[2] * fr.n[j]];
-    const c0 = col(0), c1 = col(1), c2 = col(2);
+    // turn the pose about the face's own vertical edge so the landed die shows a side as well as its top: a straight-on face reads as a flat square
+    const cy = Math.cos(YAW), sy = Math.sin(YAW), turn = v => { const k = cross(dt, v), a = dot(dt, v) * (1 - cy); return [v[0] * cy + k[0] * sy + dt[0] * a, v[1] * cy + k[1] * sy + dt[1] * a, v[2] * cy + k[2] * sy + dt[2] * a]; };
+    const c0 = turn(col(0)), c1 = turn(col(1)), c2 = turn(col(2));
     return `matrix3d(${[c0[0], c0[1], c0[2], 0, c1[0], c1[1], c1[2], 0, c2[0], c2[1], c2[2], 0, 0, 0, 0, 1].map(f4).join(',')})`;
   }
   const IDLE = 'rotateX(-24deg) rotateY(-34deg)';
