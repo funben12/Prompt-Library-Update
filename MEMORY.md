@@ -249,7 +249,7 @@ Current interaction work includes:
 
 The strategic direction is a professional visual editor for prompt systems, with interaction depth approaching tools such as Figma, tldraw, or React Flow, while remaining purpose-built for prompt construction and graph compilation.
 
-Do not replace this with a generic node editor, and do not damage the existing SQLite graph persistence while extending it.
+(Rule for this workspace is in CLAUDE.md, Prompt Components canvas.)
 
 ### Nearby share (v0.2 of the Android companion, 2026-10-06)
 
@@ -279,14 +279,6 @@ Do not replace this with a generic node editor, and do not damage the existing S
 - Desktop: `share_server.start_discovery()` (started by `serve_forever`; failure is logged and never stops the app), `discover()`, `quick_scan()`. `GET /api/share/devices?quick=1` returns answering devices plus recent peers in about a second; the Send to nearby modal calls it first, then the full /24 scan, and merges. `SHARE_HOST` lets the test harness bind one loopback address per fake device. Stdlib only, no new dependency.
 - Phone 0.9.0 (AI-App-Factory branch `claude/nearby-background`, built on the 0.8.0 branch): the receiver moved from `MainActivity` into `ShareHub.java`, shared by the screen and a new `ShareService` foreground service (`connectedDevice`). Manage, Nearby has "Receive with the app closed" (off by default). With it on, offers that arrive with the app closed become a notification; tapping opens the app on the Incoming sheet. Nothing is saved without Accept, same as before.
 - Tests: `tests/nearby/test_desktop.py` 12 of 12 (new `test_01b_quick_discovery_both_ways`); phone stub answers discovery too. Not tested on real devices or Windows firewall (UDP 47800 may need the same private network allow as TCP 47800).
-
-### Memory maintenance rule
-
-Substantial repository changes must update the relevant model-specific memory file automatically.
-
-GPT changes update GPT-MEMORY.md. Claude changes update MEMORY.md and any applicable Claude-specific notes. When a change establishes shared project truth, MEMORY.md must also be updated.
-
-Memory should describe the current resulting state and supersede stale instructions rather than accumulating contradictory history.
 
 ## Prompt Forge
 
@@ -380,7 +372,7 @@ Eugene chose the current main of both repos as the version to clean up from, aft
 - Do not use the APK Eugene sent on 2026-10-09 (sha256 `4390e8e8...fa0d`, 894,623 bytes) as the reference. It is an older pre-cleanup build: it still has XY Pad, Color, Icon Picker, Persona Text, Clipboard and Library Prompt and lacks Dice Roll, Weighted Mix and every new type. The committed `PromptLibrary-Mobile-debug.apk` (sha256 `4efa097c...3335e`) is older still. The reference phone build is the latest "Build Prompt Library Mobile APK" release from AI-App-Factory main. Ask Eugene for a fresh APK from that release if a byte comparison is needed.
 - Removed for good on both apps: XY Pad, Color, Icon Picker, Persona Text, Clipboard, Library Prompt, JSON. Old saved variables of those types open as a plain text field.
 - Kept: Dice Roll, Weighted Mix. Do not remove them.
-- Before cleaning anything, list what would go and ask. The desktop and phone type lists must stay identical.
+- The desktop and phone type lists must stay identical. (The rule to list and ask before cleaning is in CLAUDE.md, Working with Eugene.)
 
 ### Variable types cleanup and presets (2026-10-09)
 
@@ -572,16 +564,9 @@ Only `static/vartypes-3d.js` dice section changed (card deck, drums, roll logic 
 - Backups: `_rollbacks/*.15-11-2026-pre-dice6` and `*.15-11-2026-pre-ctxbank`.
 - Still unmerged: claude/sharp-ptolemy-1lwhno, feature/prompt-switchboard, three older variable-type branches.
 
-### Working rule: always state the branch (2026-11-15)
+### Branch working rules (moved)
 
-- Claude must say which git branch it is on in every reply that touches the repo, taken from `git branch --show-current` at the time, never from memory. Eugene works across many branches and needs to know which version he is looking at.
-- Current working branch for this combine work: `ccr-e4605b92-9rygdj` (draft PR 70 into `main`). `main` has not been changed.
-
-### Working rule: name branches by purpose (2026-11-15)
-
-- New branches get a name that says what they hold, for example `agents-builder-pro` or `context-bank-categories`, not a random id. Eugene should be able to read the branch list and know what each one contains.
-- Format: lowercase, words joined by hyphens, feature first. One purpose per branch.
-- Cloud sessions are told to develop on a fixed branch (currently `ccr-e4605b92-9rygdj`) and that name cannot be changed by Claude. When the session branch is fixed, say so and suggest the purpose name for the PR title instead.
+Moved to CLAUDE.md, Working with Eugene: state the branch, name branches by purpose, one branch `newest-update`.
 
 ### Desktop combine verification (2026-11-15)
 
@@ -1034,3 +1019,19 @@ Living colour (PR 104) merged into newest-update 2026-12-30. Checks rerun on the
 Cause of lost workspace organisation: `Main.py` called `webview.start()` with pywebview's default `private_mode=True`, which throws away all localStorage on every launch. Only favourites were mirrored to the database (`ui_prefs.ws_favs`, 400 ms debounce), so folders, categories, tags, assignments, recents and collapsed state vanished. Now `webview.start(private_mode=False, storage_path=<data dir>/webview)` and the registry mirrors its whole store to `ws_org`. Verified with fresh browser contexts against a real server (not on Windows WebView2). Old `ws_favs` is read once if no full copy exists. The launcher's static "My Favorites" group is still hardcoded markup, the picker rewrite owns replacing it. Other localStorage-only features (`pl_ws_recent`, `pl_ws_collapsed`, Builder Pro flows) are fixed by the private mode change but have no database copy.
 ## newest-update holds everything (2026-12-30)
 Also merged: PR 106 (workspace picker, includes PR 105 favourites fix) on top of living colour. PR 107 (Prompt Components workbench) was merged and then reverted the same day at Eugene's request ("revert back to the old one"); the old Prompt Components screen is back unchanged. Branch claude/project-thread-xtxvs1 still holds the workbench if it is wanted again. Checked: picker, favourites in a fresh profile, editor, Use panel, dice, Settings, theme and lag timings (Components panel 0.76 s, typing 12 ms at 6x slowdown).
+
+## Memory audit (30-12-2026)
+
+Eugene approved all 11 fixes. Rules moved or deduplicated into CLAUDE.md, facts moved here. Backups: `_rollbacks/30-12-2026-CLAUDE-pre-memory-audit.md` and `30-12-2026-MEMORY-pre-memory-audit.md`.
+
+- **Design state:** Eugene chose the original design system on 30-12-2026 (beige and teal on every screen, both sidebars). Living colour is removed. The change is made in the editor panel thread on `newest-update`. Quiet Ink and Living colour are not the look. Rule: do not change the design system unless he asks.
+- **Price:** Eugene said the price must no longer show in the app (30-12-2026). Handled in the editor panel thread. Rule is in CLAUDE.md.
+- **Direction (5-10-2026, was in CLAUDE.md):** the account layer was fully reverted; the SQLite database and Prompt Components graph core were preserved; smoke tests focus on database integrity and graph persistence.
+- **Components canvas (was in CLAUDE.md):** resizable nodes, marquee multi-select with alignment, live connection previews, reconnectable edge endpoints, a connection inspector that keeps text focus, continuous dragging across rerenders, restored node sizing, branch and convergence compilation.
+- **Live workspace IDs (checked 6-10-2026, verify against the launcher):** fill, audit, diff, cost, pulse, xray, splice, generate, example, adapter, simplify, tone, translate, gauntlet, batch.
+- **Stability fixes (Oct 2026):** app.py syntax repaired after database-init corruption, `app - v1.py` removed, workspace dialogs close, launcher refreshes after removal, an existing premium key restored through the licence system.
+- **Phone baseline:** app-003 was v0.7.1 at the 9-10-2026 baseline.
+- **Cache-bust values:** Builder Pro, Builder Pro custom blocks and Meta Architect stylesheets carry `?v=20261230b` in `static/index.html` on `newest-update`. The old values written in CLAUDE.md (`20261116k`, `20261203a`) were stale.
+- **Script count:** `grep -c "<script" static/index.html` is 11 (checked 30-12-2026 on `newest-update`). History: 10 on 15-11-2026, back to 11 on 16-11-2026 when combine-prompts.js was restored.
+- **Repo facts:** `Prompt Library Interface Files/` is not in this git repository and may exist only on Eugene's machine. It holds 29 screen folders. If missing, work from `static/`.
+- **Not done:** the stacked "Current State" sections (2026-06-24, 07-25, 09-19, 10-06) are not archived yet.
