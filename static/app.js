@@ -124,35 +124,16 @@
     /* ============================================================================
        VARIABLE DETECTION + REPLACEMENT
        ============================================================================ */
+    // Blank names in the order they first appear in the text
     function detectVariables(content) {
         if (!content) return [];
-        const found = new Set();
-        const patterns = [
-            /\[\[(.+?)\]\]/g,
-            /\{\{(.+?)\}\}/g,
-            /\(\((.+?)\)\)/g,
-        ];
-        for (const re of patterns) {
-            let m;
-            re.lastIndex = 0;
-            while ((m = re.exec(content)) !== null) {
-                const v = m[1].trim();
-                if (v && v.length < 100) found.add(v);
-            }
-        }
-        return Array.from(found).sort((a, b) => a.localeCompare(b));
-    }
-
-    // Blank names in the order they first appear in the text (detectVariables sorts A to Z)
-    function variablesInOrder(content) {
-        const known = new Set(detectVariables(content));
-        const out = [];
-        String(content || '').replace(/\[\[(.+?)\]\]|\{\{(.+?)\}\}|\(\((.+?)\)\)/g, function(m, x, y, z) {
-            const k = (x || y || z).trim();
-            if (known.has(k) && out.indexOf(k) < 0) out.push(k);
+        const found = [];
+        String(content).replace(/\[\[(.+?)\]\]|\{\{(.+?)\}\}|\(\((.+?)\)\)/g, function(m, x, y, z) {
+            const v = (x || y || z).trim();
+            if (v && v.length < 100 && found.indexOf(v) < 0) found.push(v);
             return m;
         });
-        return out;
+        return found;
     }
 
     function escapeRegex(s) {
@@ -1601,7 +1582,7 @@
 
     function renderDetailPanel(p) {
         _currentDetailPrompt = p;
-        const vars = variablesInOrder(p.content);
+        const vars = p.variables || detectVariables(p.content);
         const cats = (p.categories || []).filter(Boolean);
         const tags = (p.tags || []).filter(Boolean);
         const folder = state.folders.find(f => f.id === p.folder_id);
