@@ -697,7 +697,7 @@
   overflow: hidden;
 }
 #promptWorkflowStudioWorkspace .pws-dialog[open] { display: flex; flex-direction: column; animation: pws-pop var(--t-base) var(--ease-out-quart); }
-#promptWorkflowStudioWorkspace .pws-dialog::backdrop { background: color-mix(in oklch, var(--ink) 45%, transparent); }
+#promptWorkflowStudioWorkspace .pws-dialog::backdrop { background: color-mix(in oklch, var(--scrim) 45%, transparent); }
 #promptWorkflowStudioWorkspace .pws-dialog-wide { width: min(940px, calc(100vw - 32px)); }
 #promptWorkflowStudioWorkspace .pws-dlg-head,
 #promptWorkflowStudioWorkspace .pws-dlg-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-4); flex: none; }
@@ -833,7 +833,7 @@
   #promptWorkflowStudioWorkspace #pws-inspector[hidden] { display: flex !important; }
   #promptWorkflowStudioWorkspace .pws-sheet-close { display: inline-grid; }
   #promptWorkflowStudioWorkspace[data-sheet=open] .pws-backdrop,
-  #promptWorkflowStudioWorkspace[data-rail=open] .pws-backdrop { display: block; position: fixed; inset: 0; z-index: 20; background: color-mix(in oklch, var(--ink) 45%, transparent); }
+  #promptWorkflowStudioWorkspace[data-rail=open] .pws-backdrop { display: block; position: fixed; inset: 0; z-index: 20; background: color-mix(in oklch, var(--scrim) 45%, transparent); }
   #promptWorkflowStudioWorkspace .pws-float-tl { top: var(--sp-2); left: var(--sp-2); right: var(--sp-2); overflow-x: auto; }
   #promptWorkflowStudioWorkspace .pws-float-bl { display: none; }
   #promptWorkflowStudioWorkspace .pws-float-br { right: var(--sp-2); bottom: var(--sp-2); }

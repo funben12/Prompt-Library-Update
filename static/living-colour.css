@@ -1,0 +1,101 @@
+/* ============================================================================
+   LIVING COLOUR: both sidebars take the colour of the prompt that is open.
+   living-colour.js sets one number, --lc (a hue), on #sidebar and #detailPanel only.
+   Lightness is fixed here, so text stays readable whatever the hue is.
+   ============================================================================ */
+#sidebar, #detailPanel {
+  --lc: 277;
+  --lc-deep: oklch(44% 0.15 var(--lc));   /* solid fields, white text */
+  --lc-deep-2: oklch(38% 0.14 var(--lc));  /* pressed and hovered solid fields */
+  --lc-text: oklch(44% 0.15 var(--lc));   /* coloured text on light */
+  --lc-mid: oklch(90% 0.045 var(--lc));
+  --lc-soft: oklch(96% 0.022 var(--lc));
+  --accent: var(--lc-text);
+  --accent-soft: var(--lc-mid);
+  --accent-line: oklch(78% 0.07 var(--lc));
+  --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--lc-text);
+}
+:root[data-theme="dark"] :is(#sidebar, #detailPanel) {
+  --lc-deep: oklch(38% 0.11 var(--lc));
+  --lc-deep-2: oklch(43% 0.12 var(--lc));
+  --lc-text: oklch(80% 0.1 var(--lc));
+  --lc-mid: oklch(31% 0.045 var(--lc));
+  --lc-soft: oklch(19.5% 0.018 var(--lc));
+  --accent-line: oklch(42% 0.07 var(--lc));
+}
+
+/* ---------- left sidebar ---------- */
+#sidebar { background: var(--lc-soft); border-right-color: transparent; transition: transform var(--t-base) var(--ease-out-quart), opacity var(--t-fast) linear, background-color 300ms var(--ease-out-quart); }
+#sidebar .brand-name { font-size: 16px; font-weight: 650; letter-spacing: -0.02em; }
+#sidebar .nav-section-label { font-size: 12px; font-weight: 550; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+#sidebar :is(.nav-item, .folder-item, .filter-list-item, .sidebar-footer-btn) { border-radius: var(--r-md); min-height: 34px; font-size: 13.5px; }
+#sidebar :is(.nav-item, .folder-item, .filter-list-item, .sidebar-footer-btn, .nav-icon-btn):hover { background: var(--lc-mid); }
+#sidebar :is(.nav-item, .folder-item, .filter-list-item):hover :is(.nav-count, .folder-count, .filter-count) { color: var(--ink-2); }
+#sidebar .folder-actions { background: var(--lc-mid); }
+#sidebar .sidebar-footer { border-top-color: transparent; }
+#sidebar :is(.nav-count, .folder-count, .filter-count) { color: var(--ink-3); }
+
+/* One marker glides between Library, Favourites and Workspaces */
+#sidebar .nav-section[aria-label="Main"] { position: relative; }
+#sidebar .lc-glide { position: absolute; left: var(--sp-3); right: var(--sp-3); top: 0; height: 34px; border-radius: var(--r-md); background: var(--lc-deep); pointer-events: none; transition: background-color 300ms var(--ease-out-quart); }
+#sidebar .nav-section[aria-label="Main"] .nav-item { z-index: 1; }
+#sidebar .nav-section[aria-label="Main"] .nav-item.active { background: transparent; color: #fff; box-shadow: none; }
+#sidebar .nav-section[aria-label="Main"] .nav-item.active :is(.nav-count, .material-symbols-outlined) { color: #fff; }
+#sidebar .nav-item.active::before { display: none; }
+#sidebar .lc-glide[hidden] { display: none; }
+
+/* ---------- right panel ---------- */
+#detailPanel { background: var(--bg); box-shadow: none; border-left-color: var(--line); }
+#detailPanel :is(.detail-header, .detail-tabs, .use-hero) { position: relative; isolation: isolate; background: var(--lc-deep); color: #fff; border-bottom: 0; }
+#detailPanel .detail-header { z-index: 3; isolation: auto; padding-bottom: 0; }
+#detailPanel .detail-header > * { position: relative; }
+#detailPanel .detail-header .icon-btn { background: transparent; border-color: transparent; color: #fff; }
+#detailPanel .detail-header .icon-btn:is(:hover, [aria-expanded="true"]) { background: oklch(100% 0 0 / 0.16); }
+#detailPanel .detail-header .icon-btn:focus-visible, #detailPanel .detail-tab:focus-visible { outline: 2px solid #fff; outline-offset: -3px; box-shadow: none; }
+#detailPanel .detail-tabs { padding-top: 2px; mask-image: none; -webkit-mask-image: none; }
+#detailPanel .detail-tab { color: oklch(100% 0 0 / 0.84); }
+#detailPanel .detail-tab:hover, #detailPanel .detail-tab.active { color: #fff; }
+#detailPanel .detail-tab.active { border-color: #fff; }
+
+#detailPanel .use-hero { margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) var(--sp-4); padding: var(--sp-4) var(--sp-4) var(--sp-5); }
+#detailPanel .use-hero #detailTitle { color: #fff; font-size: 27px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.12; }
+#detailPanel .use-hero #detailDesc { color: oklch(100% 0 0 / 0.88); margin: 6px 0 0; }
+#detailPanel .use-hero .card-tag { background: oklch(100% 0 0 / 0.14); border-color: transparent; color: #fff; box-shadow: none; }
+#detailPanel .use-hero .detail-role-chip { background: oklch(100% 0 0 / 0.14); border-color: transparent; color: #fff; }
+#detailPanel .use-hero .detail-role-chip * { color: #fff; }
+
+/* The old colour, leaving. It shrinks away from the card side. */
+#detailPanel .lc-wipe { position: absolute; inset: 0; z-index: -1; pointer-events: none; transform-origin: right; }
+
+#detailPanel .use-step-label, #detailPanel .use-dock .var-preview-label { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+#detailPanel .var-field { border-bottom: 0; }
+#detailPanel .var-field-type { display: none; }
+#detailPanel .var-field-name { font-family: var(--ff-sans); font-size: 13.5px; font-weight: 600; color: var(--ink); }
+#detailPanel :is(.var-input, .var-select) { min-height: 38px; border-radius: var(--r-md); }
+#detailPanel .var-fill-progress-fill { background: var(--lc-text); }
+#detailPanel .var-field.is-filled .var-field-name::before { background: var(--lc-deep); border-color: var(--lc-deep); color: #fff; }
+#detailPanel .var-toggle-btn.active { background: var(--lc-deep); border-color: var(--lc-deep); color: #fff; }
+#detailPanel .var-toggle-btn.active :is(.var-card-title, .var-card-desc, .var-card-mark) { color: #fff; }
+#detailPanel .var-chip { background: var(--lc-mid); border-color: transparent; color: var(--lc-text); }
+#detailPanel .vars-badge { background: transparent; border-color: transparent; color: var(--ink-3); }
+
+#detailPanel .use-dock { background: var(--lc-soft); border-top: 0; }
+#detailPanel .use-dock .var-preview-box { padding: 0; background: transparent; border: 0; border-radius: 0; }
+#detailPanel .use-dock #copyToClipboardBtn { background: var(--lc-deep); border-color: transparent; color: #fff; border-radius: var(--r-md); font-size: 14px; min-height: 44px; }
+#detailPanel .use-dock #copyToClipboardBtn:hover { background: var(--lc-deep-2); }
+
+/* The blank being edited is lit in the result */
+#detailPanel .use-dock :is(.var-chip, .var-preview-slot).lc-on { outline: 2px solid var(--lc-text); outline-offset: 1px; border-radius: 4px; }
+#detailPanel .use-dock .var-preview-slot { color: var(--lc-text); }
+
+/* ---------- shared pieces that belong to the look ---------- */
+#newPromptBtn { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+#newPromptBtn:hover { background: var(--ink-2); border-color: var(--ink-2); }
+#promptsContainer.desk-view .prompt-card.active { border-color: oklch(52% 0.115 var(--ch, 277)); box-shadow: 0 0 0 1px oklch(52% 0.115 var(--ch, 277)), var(--shadow-md); }
+:root[data-theme="dark"] #promptsContainer.desk-view .prompt-card.active { border-color: oklch(68% 0.11 var(--ch, 277)); box-shadow: 0 0 0 1px oklch(68% 0.11 var(--ch, 277)); }
+
+@media (prefers-reduced-motion: reduce) { #sidebar, #sidebar .lc-glide { transition: none; } }
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight !important; outline-offset: 1px; }
+  #sidebar .nav-section[aria-label="Main"] .nav-item.active { border: 1px solid Highlight; }
+}

@@ -157,7 +157,7 @@
 #skillFoundryWorkspace .sf-empty p { margin: 0 0 var(--sp-3); color: var(--ink-2); max-width: 52ch; line-height: 1.7; }
 
 /* ---------- dialogs ---------- */
-#skillFoundryWorkspace .sf-backdrop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--sp-5); background: color-mix(in oklch, var(--ink) 55%, transparent); }
+#skillFoundryWorkspace .sf-backdrop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--sp-5); background: color-mix(in oklch, var(--scrim) 55%, transparent); }
 #skillFoundryWorkspace .sf-modal { width: min(500px, 100%); max-height: 100%; overflow: auto; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-lg); }
 #skillFoundryWorkspace .sf-modal-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 #skillFoundryWorkspace .sf-modal h3 { margin: var(--sp-1) 0 0; font-family: var(--ff-display, serif); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }

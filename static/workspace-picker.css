@@ -529,7 +529,7 @@
 #wsPickerOverlay .wsp-menu-item .material-symbols-outlined { color: var(--ink-2); }
 #wsPickerOverlay .wsp-menu-item:hover { background: var(--surface-2); }
 #wsPickerOverlay .wsp-layer { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: var(--sp-5); }
-#wsPickerOverlay .wsp-dlg-scrim { position: absolute; inset: 0; background: color-mix(in oklch, var(--ink) 45%, transparent); }
+#wsPickerOverlay .wsp-dlg-scrim { position: absolute; inset: 0; background: color-mix(in oklch, var(--scrim) 45%, transparent); }
 #wsPickerOverlay .wsp-dialog {
   position: relative;
   display: flex;
@@ -644,7 +644,7 @@
     position: absolute;
     inset: 0;
     z-index: 2;
-    background: color-mix(in oklch, var(--ink) 35%, transparent);
+    background: color-mix(in oklch, var(--scrim) 35%, transparent);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--t-base) var(--ease-out-quart);

@@ -822,7 +822,7 @@
   color: var(--ink);
   box-shadow: var(--shadow-lg);
 }
-#builderProWorkspace .pbp-dialog::backdrop { background: color-mix(in oklch, var(--ink) 45%, transparent); }
+#builderProWorkspace .pbp-dialog::backdrop { background: color-mix(in oklch, var(--scrim) 45%, transparent); }
 #builderProWorkspace .pbp-dialog[open] { animation: pbp-pop var(--t-base) var(--ease-out-quart); }
 #builderProWorkspace .pbp-dialog-wide { width: min(880px, calc(100vw - 32px)); }
 #builderProWorkspace .pbp-dlg-head,
@@ -1031,7 +1031,7 @@
   position: absolute;
   border: 2px solid var(--accent);
   border-radius: var(--r-lg);
-  box-shadow: 0 0 0 200vmax color-mix(in oklch, var(--ink) 38%, transparent);
+  box-shadow: 0 0 0 200vmax color-mix(in oklch, var(--scrim) 38%, transparent);
   pointer-events: none;
   transition: left var(--t-base) var(--ease-out-quart), top var(--t-base) var(--ease-out-quart),
               width var(--t-base) var(--ease-out-quart), height var(--t-base) var(--ease-out-quart);
