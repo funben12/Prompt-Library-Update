@@ -4963,6 +4963,7 @@ Here are my prompts:
     /* ============================================================================
        ANALYTICS
        ============================================================================ */
+    window.PL_openAnalytics = () => openAnalytics();
     async function openAnalytics() {
         if (!state.isPremium) {
             showPremiumModal();
@@ -5431,7 +5432,7 @@ Here are my prompts:
             '#batchWorkspace', '#boardWorkspace', '#taxonomyWorkspace', '#versionWorkspace', '#backupWorkspace',
             '#exampleWorkspace', '#adapterWorkspace', '#evalWorkspace', '#compareWorkspace', '#historyWorkspace', '#lockWorkspace', '#integrityWorkspace', '#credentialsWorkspace', '#simplifyWorkspace', '#toneWorkspace', '#translateWorkspace', '#gauntletWorkspace',
             '#promptIdeWorkspace', '#promptForkingWorkspace', '#builderProWorkspace',
-            '#promptPackBuilderWorkspace', '#promptWorkflowStudioWorkspace', '#contextPackBuilderWorkspace', '#metaArchitectWorkspace', '#libraryBrowserWorkspace', '#skillFoundryWorkspace',
+            '#promptPackBuilderWorkspace', '#promptWorkflowStudioWorkspace', '#contextPackBuilderWorkspace', '#metaArchitectWorkspace', '#libraryBrowserWorkspace', '#skillFoundryWorkspace', '#settingsWorkspace',
         ].forEach(sel => {
             const el = $(sel);
             if (el && el.classList.contains('open')) el.classList.remove('open');
@@ -6005,21 +6006,6 @@ Here are my prompts:
         $('#addUserMsgBtn')?.addEventListener('click', () => addChatTurnWithRole('user'));
         $('#addAssistantMsgBtn')?.addEventListener('click', () => addChatTurnWithRole('assistant'));
 
-        $('#licenceBtn')?.addEventListener('click', () => {
-            // Already licensed: open the real licence widget (key/status/unsave),
-            // not the "buy/enter a key" upsell modal — that's confusing for a
-            // user who's already Pro.
-            if (state.isPremium) {
-                const widgetBody = $('#licenceWidgetBody');
-                const widgetHeader = $('#licenceWidgetHeader');
-                if (widgetBody && widgetBody.classList.contains('collapsed')) {
-                    widgetHeader?.click();
-                }
-                $('#licenceStatus')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-            }
-            showPremiumModal();
-        });
         $('#closePremiumModal')?.addEventListener('click', closePremiumModal);
         $('#premiumModal')?.addEventListener('click', (e) => {
             if (e.target === e.currentTarget) closePremiumModal();
@@ -7078,9 +7064,8 @@ Here are my prompts:
     }
 
     function initConfigPanel() {
-        const toggleBtn = $('#configToggleBtn');
         const panel = $('#configPanel');
-        if (!toggleBtn || !panel) return;
+        if (!panel) return;
 
         // Sync API keys with the DB file. The DB copy is durable; localStorage is
         // the working copy callAI reads. Existing localStorage-only keys migrate up.
@@ -7148,18 +7133,9 @@ Here are my prompts:
             }
         })();
 
-        // Toggle open/close
-        toggleBtn.addEventListener('click', () => {
-            const open = panel.classList.toggle('open');
-            toggleBtn.classList.toggle('active', open);
-            if (open) loadConfigSettings();
-        });
-
-        // Close button inside panel
-        const closeBtn = $('#configCloseBtn');
-        if (closeBtn) closeBtn.addEventListener('click', () => {
-            panel.classList.remove('open');
-            toggleBtn.classList.remove('active');
+        // Settings shows this section: load the saved values into it
+        document.addEventListener('pl:settings-section', e => {
+            if (e.detail === 'ai') loadConfigSettings();
         });
 
         // Provider tab switching (delegated so dynamically-added tabs work too)
@@ -7343,13 +7319,6 @@ Here are my prompts:
                 }
             });
         }
-
-        // Close when clicking outside
-        document.addEventListener('click', e => {
-            if (!panel.contains(e.target) && e.target !== toggleBtn) {
-                panel.classList.remove('open');
-            }
-        });
     }
 
     // Built-in model shortlists. "Refresh list" swaps in whatever the provider offers today, so retired models drop out.
@@ -18288,33 +18257,6 @@ Must avoid: [Anything sensitive or previously declined]`
             });
         }
 
-        const widgetHeader = $('#licenceWidgetHeader');
-        const widgetToggle = $('#licenceWidgetToggle');
-        const widgetBody = $('#licenceWidgetBody');
-        if (widgetHeader && widgetBody) {
-            const applyCollapsed = (collapsed) => {
-                widgetBody.classList.toggle('collapsed', collapsed);
-                widgetHeader.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                if (widgetToggle) {
-                    const chev = widgetToggle.querySelector('.chev');
-                    if (chev) chev.style.transform = collapsed ? 'rotate(-90deg)' : '';
-                }
-            };
-            let collapsed = false;
-            try {
-                collapsed = localStorage.getItem('pl_licenceWidgetCollapsed') === '1';
-            } catch (e) {}
-            applyCollapsed(collapsed);
-            widgetHeader.addEventListener('click', (e) => {
-                if (e.target.closest('#settingsLicenceKeyInput')) return;
-                collapsed = !widgetBody.classList.contains('collapsed');
-                applyCollapsed(collapsed);
-                try {
-                    localStorage.setItem('pl_licenceWidgetCollapsed', collapsed ? '1' : '0');
-                } catch (e) {}
-            });
-        }
-
         refreshLicencePanel();
     }
 
@@ -25176,15 +25118,15 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Organise with <em>folders</em>',
-            desc: 'Create folders to group prompts by project, client or workflow. Drag and drop, or assign in the editor. Use the folder filter in the sidebar to narrow the list.',
+            desc: 'Create folders to group prompts by project, client or workflow. Drag and drop, or assign in the editor. Use the Folders and Tags switch in the sidebar to narrow the list.',
             icon: 'folder_open',
-            target: '.nav-section-label[data-toggle="folders"]'
+            target: '#wssPrompts'
         },
         {
             title: 'Tags and <em>categories</em>',
             desc: 'Add tags for flexible search across folders. Assign a category (Writing, Research, Product and so on) for quick chip filtering at the top of the library.',
             icon: 'label',
-            target: '.nav-section-label[data-toggle="categories"]'
+            target: '.lw-rail'
         },
         {
             title: 'The <em>detail panel</em>',
@@ -25236,15 +25178,15 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Import and <em>Export</em>',
-            desc: 'Share your library as a .plp pack, export individual prompts as Markdown or CSV, or import a colleague\'s pack. Everything travels as a single file.',
+            desc: 'Open Settings, then Library data. Share your library as a .plp pack, export individual prompts as Markdown or CSV, or import a colleague\'s pack. Everything travels as a single file.',
             icon: 'import_export',
-            target: '#exportBtn'
+            target: '#settingsBtn'
         },
         {
             title: 'Your <em>licence</em>',
-            desc: 'Your licence key is checked once and saved on this computer. Open this button any time to see its status. Everything is unlocked, with no limits.',
+            desc: 'Your licence key is checked once and saved on this computer. Open Settings, then Licence, any time to see its status. Everything is unlocked, with no limits.',
             icon: 'workspace_premium',
-            target: '#licenceBtn'
+            target: '#settingsBtn'
         },
         {
             title: 'A <em>shortcut</em> worth knowing',
@@ -25255,7 +25197,7 @@ Must avoid: [Anything sensitive or previously declined]`
         {
             eyebrow: 'You\'re set',
             title: 'The library is <em>yours</em>',
-            desc: 'That\'s the full tour. Build your library one prompt at a time. Replay it any time with the App tour button in the sidebar footer.',
+            desc: 'That\'s the full tour. Build your library one prompt at a time. Replay it any time from Settings, under Help.',
             icon: 'check_circle',
             target: null
         }
@@ -25801,7 +25743,7 @@ Must avoid: [Anything sensitive or previously declined]`
         mq.addEventListener('change', e => { document.body.classList.toggle('sidebar-hidden', e.matches); });
         document.addEventListener('click', e => {
             if (!mq.matches || document.body.classList.contains('sidebar-hidden')) return;
-            if (e.target.id === 'app' || e.target.closest('#sidebar .nav-item, #sidebar .folder-item, #sidebar #phoneShareBtn, #sidebar #configToggleBtn')) hide();
+            if (e.target.id === 'app' || e.target.closest('#sidebar .nav-item, #sidebar .folder-item, #sidebar #settingsBtn')) hide();
         });
     })();
 
