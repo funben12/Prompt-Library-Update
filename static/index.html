@@ -11,11 +11,12 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=81f7d1b9-plx">
+<link rel="stylesheet" href="/static/app.css?v=3a447a9d-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261229b">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261122j">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261116m">
-<link rel="stylesheet" href="/static/workspace-sidebar.css?v=20261117b">
+<link rel="stylesheet" href="/static/workspace-sidebar.css?v=20261230a">
+<link rel="stylesheet" href="/static/settings.css?v=20261230a">
 <link rel="stylesheet" href="/static/workspace-previews.css?v=20261116m">
 <link rel="stylesheet" href="/static/prompt-pack-builder.css?v=20261116m">
 <link rel="stylesheet" href="/static/skill-foundry.css?v=20261124a">
@@ -43,7 +44,7 @@
       </div>
     </div>
 
-    <nav class="nav-section">
+    <nav class="nav-section" aria-label="Main">
       <button class="nav-item active" data-view="library" title="Library">
         <span class="material-symbols-outlined">menu_book</span>
         <span>Library</span>
@@ -54,19 +55,9 @@
         <span>Favourites</span>
         <span class="nav-count" id="favCount">0</span>
       </button>
-      <button class="nav-item premium-locked" data-view="analytics" data-premium="true" id="analyticsNavBtn">
-        <span class="material-symbols-outlined">monitoring</span>
-        <span>Analytics</span>
-        <span class="nav-lock material-symbols-outlined">lock</span>
-      </button>
-      <button class="nav-item" data-view="workspaces" id="workspacesNavBtn" title="Workspaces — browse all tools">
+      <button class="nav-item" data-view="workspaces" id="workspacesNavBtn" title="Workspaces: browse all tools">
         <span class="material-symbols-outlined">grid_view</span>
         <span>Workspaces</span>
-      </button>
-      <button class="nav-item premium-locked" data-view="board" data-premium="true" id="boardNavBtn" title="Prompt Board — pin prompts into curated boards">
-        <span class="material-symbols-outlined">dashboard_customize</span>
-        <span>Prompt Board</span>
-        <span class="nav-lock material-symbols-outlined">lock</span>
       </button>
     </nav>
 
@@ -74,7 +65,7 @@
 
       <div class="nav-section" id="vaultSwitcherSection">
         <div class="nav-section-label" data-toggle="vaultswitcher" aria-expanded="true">
-          <span>Library source</span>
+          <span>Library sources</span>
           <span style="display:inline-flex; align-items:center; gap:4px;">
             <button class="nav-icon-btn" id="addVaultBtn" title="Add local library" aria-label="Add local library">
               <span class="material-symbols-outlined">add</span>
@@ -132,66 +123,11 @@
 
     </div>
 
-    <div class="sidebar-licence-widget" id="licenceStatus">
-      <div class="sidebar-licence-header" id="licenceWidgetHeader" aria-expanded="true">
-        <span id="licenceStatusText">Not licensed — enter your key to unlock Pro features</span>
-        <button type="button" class="nav-icon-btn" id="licenceWidgetToggle" aria-label="Collapse licence panel">
-          <span class="material-symbols-outlined chev">expand_more</span>
-        </button>
-      </div>
-      <div class="sidebar-licence-body" id="licenceWidgetBody">
-        <input type="text" id="settingsLicenceKeyInput" class="form-input" placeholder="Licence key (PROMPTLIB-PRO-XXXX-XXXX-XXXX)" autocomplete="off" />
-        <button type="button" class="btn btn-accent" id="licenceActivateBtn">
-          <span class="material-symbols-outlined">vpn_key</span> Activate Licence
-        </button>
-        <button type="button" class="btn btn-accent" id="licenceSaveDbBtn" hidden>
-          <span class="material-symbols-outlined">save</span> Save Licence Key to DB
-        </button>
-        <button type="button" class="btn btn-ghost" id="licenceUnsaveDbBtn" hidden>
-          <span class="material-symbols-outlined">remove_circle</span> Un-save Key From DB
-        </button>
-        <div id="licenceActivateStatus"></div>
-        <p class="sidebar-licence-buy">
-          Don't have a key? <a href="https://payhip.com/b/WKSLO" target="_blank">Buy Prompt Library Pro</a>
-        </p>
-      </div>
-    </div>
-
     <div class="sidebar-footer">
-      <div class="sidebar-footer-row">
-        <button class="sidebar-footer-btn" id="importBtn">
-          <span class="material-symbols-outlined">upload</span>
-          <span>Import</span>
-        </button>
-        <button class="sidebar-footer-btn" id="exportBtn">
-          <span class="material-symbols-outlined">download</span>
-          <span>Export</span>
-        </button>
-      </div>
-      <button class="sidebar-footer-btn theme-switch-btn" id="themeToggleBtn" role="switch" aria-checked="false" title="Switch between light and dark mode">
-        <span class="rswitch" aria-hidden="true">
-          <span class="rswitch-cap">
-            <svg class="rswitch-mark rswitch-mark-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
-            <svg class="rswitch-mark rswitch-mark-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
-          </span>
-        </span>
-        <span id="themeLabel">Dark mode</span>
-      </button>
-      <button class="sidebar-footer-btn" id="phoneShareBtn" title="Open this library on your phone or tablet">
-        <span class="material-symbols-outlined">smartphone</span>
-        <span>Continue on phone</span>
-      </button>
-      <button class="sidebar-footer-btn" id="licenceBtn">
-        <span class="material-symbols-outlined">workspace_premium</span>
-        <span id="licenceBtnLabel">Unlock Pro</span>
-      </button>
-      <button class="sidebar-footer-btn" id="configToggleBtn" title="API settings" aria-label="Open API settings">
+      <button class="sidebar-footer-btn" id="settingsBtn" title="Settings (Ctrl+,)" aria-label="Open settings" aria-controls="settingsWorkspace">
         <span class="material-symbols-outlined">settings</span>
-        <span>API settings</span>
-      </button>
-      <button class="sidebar-footer-btn" id="tourBtn" title="App tour — replay the guided tour" aria-label="Replay app tour" onclick="window.PL_startOnboarding && window.PL_startOnboarding()">
-        <span class="material-symbols-outlined">auto_awesome</span>
-        <span>App tour</span>
+        <span>Settings</span>
+        <kbd class="st-kbd" aria-hidden="true">Ctrl ,</kbd>
       </button>
     </div>
   </aside>
@@ -324,30 +260,31 @@
     <!-- ============================================================
          DETAIL PANEL
          ============================================================ -->
-    <aside id="detailPanel" aria-hidden="true">
+    <aside id="detailPanel" aria-hidden="true" data-tab="prompt">
       <div class="detail-header">
         <div class="detail-actions">
           <button class="icon-btn" id="panelFavBtn" title="Toggle favourite">
             <span class="material-symbols-outlined">favorite</span>
           </button>
-          <button class="icon-btn" id="panelForkBtn" title="Fork this prompt">
-            <span class="material-symbols-outlined">call_split</span>
-          </button>
-          <button class="icon-btn premium-locked" id="panelPinBtn" data-premium="true" title="Save to a board">
-            <span class="material-symbols-outlined">push_pin</span>
-          </button>
-          <button class="icon-btn premium-locked" id="panelDuplicateBtn" data-premium="true" title="Duplicate">
-            <span class="material-symbols-outlined">content_copy</span>
-          </button>
-          <button class="icon-btn" id="panelCombineBtn" title="Combine with a similar prompt" aria-label="Combine with a similar prompt">
-            <span class="material-symbols-outlined">call_merge</span>
-          </button>
           <button class="icon-btn" id="panelEditBtn" title="Edit">
             <span class="material-symbols-outlined">edit</span>
           </button>
-          <button class="icon-btn danger" id="panelDeleteBtn" title="Delete">
-            <span class="material-symbols-outlined">delete</span>
-          </button>
+          <div class="detail-more-wrap">
+            <button class="icon-btn" id="panelMoreBtn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+              <span class="material-symbols-outlined">more_horiz</span>
+            </button>
+            <div class="detail-more" id="panelMoreMenu" role="menu" hidden>
+              <button type="button" role="menuitem" id="panelForkBtn" title="Fork this prompt"><span class="material-symbols-outlined">call_split</span>Fork</button>
+              <button type="button" role="menuitem" class="premium-locked" id="panelPinBtn" data-premium="true" title="Save to a board"><span class="material-symbols-outlined">push_pin</span>Save to board</button>
+              <button type="button" role="menuitem" class="premium-locked" id="panelDuplicateBtn" data-premium="true" title="Duplicate"><span class="material-symbols-outlined">content_copy</span>Duplicate</button>
+              <button type="button" role="menuitem" id="panelCombineBtn" title="Combine with a similar prompt" aria-label="Combine with a similar prompt"><span class="material-symbols-outlined">call_merge</span>Combine</button>
+              <div class="detail-more-sep" role="separator"></div>
+              <button type="button" role="menuitem" id="footerExportBtn" title="Export this prompt as JSON"><span class="material-symbols-outlined">ios_share</span>Export JSON</button>
+              <button type="button" role="menuitem" class="premium-locked" id="footerMdBtn" data-premium="true" title="Export as Markdown"><span class="material-symbols-outlined">description</span>Export Markdown</button>
+              <div class="detail-more-sep" role="separator"></div>
+              <button type="button" role="menuitem" class="danger" id="panelDeleteBtn" title="Delete"><span class="material-symbols-outlined">delete</span>Delete</button>
+            </div>
+          </div>
         </div>
         <button class="icon-btn" id="closeDetailPanel" title="Close" aria-label="Close panel">
           <span class="material-symbols-outlined">close</span>
@@ -355,8 +292,8 @@
       </div>
 
       <nav class="detail-tabs">
-        <button class="detail-tab active" data-tab="prompt">Prompt</button>
-        <button class="detail-tab premium-locked" data-tab="notes" data-premium="true">Notes &amp; rating <span class="lock material-symbols-outlined">lock</span></button>
+        <button class="detail-tab active" data-tab="prompt">Use</button>
+        <button class="detail-tab premium-locked" data-tab="notes" data-premium="true">Notes <span class="lock material-symbols-outlined">lock</span></button>
         <button class="detail-tab premium-locked" data-tab="chain" data-premium="true">Chain <span class="lock material-symbols-outlined">lock</span></button>
         <button class="detail-tab premium-locked" data-tab="history" data-premium="true">History <span class="lock material-symbols-outlined">lock</span></button>
       </nav>
@@ -369,61 +306,32 @@
           <div id="detailRoleChip" class="detail-role-chip" hidden></div>
           <p id="detailDesc"></p>
 
-          <div class="detail-section-label">
-            Prompt
-            <span class="vars-badge" id="detailVarBadge" hidden>
-              <span class="material-symbols-outlined">token</span>
-              <span id="detailVarCount">0 variables</span>
-            </span>
-          </div>
-          <div id="detailPromptText"></div>
-
           <div id="usePromptSection" hidden>
-            <div class="detail-section-label">
-              Fill variables
-              <span id="varFillProgress" style="font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;"></span>
+            <div class="use-step-head">
+              <span class="use-step-label">Fill the blanks</span>
+              <span id="varFillProgress" class="use-step-count"></span>
             </div>
             <div class="var-fill-progress-bar"><div class="var-fill-progress-fill" id="varFillProgressFill" style="width:0%"></div></div>
             <div id="variableFields"></div>
-            <div class="var-preview-wrap" id="varPreviewWrap" hidden>
-              <div class="var-preview-label">Live preview</div>
-              <div class="var-preview-box" id="varPreviewBox"></div>
-            </div>
-            <button class="btn btn-primary var-copy-btn" id="varCopyFilledBtn">
-              <span class="material-symbols-outlined">content_copy</span>
-              Copy filled prompt
-            </button>
           </div>
 
-          <div class="meta-grid">
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">calendar_month</span>
-              <div>
-                <div class="meta-label">Created</div>
-                <div class="meta-value" id="metaCreated">-</div>
-              </div>
-            </div>
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">bolt</span>
-              <div>
-                <div class="meta-label">Total uses</div>
-                <div class="meta-value" id="metaUseCount">0</div>
-              </div>
-            </div>
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">folder</span>
-              <div>
-                <div class="meta-label">Folder</div>
-                <div class="meta-value" id="metaFolder">-</div>
-              </div>
-            </div>
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">schedule</span>
-              <div>
-                <div class="meta-label">Last used</div>
-                <div class="meta-value" id="metaLastUsed">Never</div>
-              </div>
-            </div>
+          <details class="use-template" id="detailTemplate">
+            <summary>
+              <span class="use-step-label" id="detailTemplateLabel">Prompt</span>
+              <span class="vars-badge" id="detailVarBadge" hidden>
+                <span class="material-symbols-outlined">token</span>
+                <span id="detailVarCount">0 variables</span>
+              </span>
+              <span class="material-symbols-outlined use-template-chev">expand_more</span>
+            </summary>
+            <div id="detailPromptText"></div>
+          </details>
+
+          <div class="use-facts">
+            <span class="meta-cell"><span class="material-symbols-outlined">bolt</span><span class="meta-value" id="metaUseCount">0</span><span class="meta-label">uses</span></span>
+            <span class="meta-cell"><span class="material-symbols-outlined">schedule</span><span class="meta-label">Last used</span><span class="meta-value" id="metaLastUsed">Never</span></span>
+            <span class="meta-cell"><span class="material-symbols-outlined">folder</span><span class="meta-value" id="metaFolder">-</span></span>
+            <span class="meta-cell"><span class="material-symbols-outlined">calendar_month</span><span class="meta-label">Created</span><span class="meta-value" id="metaCreated">-</span></span>
           </div>
         </div>
 
@@ -467,16 +375,18 @@
 
       </div>
 
-      <div class="detail-footer">
-        <button class="icon-btn" id="footerExportBtn" title="Export this prompt as JSON">
-          <span class="material-symbols-outlined">ios_share</span>
-        </button>
-        <button class="icon-btn premium-locked" id="footerMdBtn" data-premium="true" title="Export as Markdown">
-          <span class="material-symbols-outlined">description</span>
-        </button>
+      <div class="detail-footer use-dock">
+        <div class="var-preview-wrap" id="varPreviewWrap" hidden>
+          <button type="button" class="var-preview-label" id="varPreviewToggle" aria-expanded="false" aria-controls="varPreviewBox">
+            <span>Result</span>
+            <span class="material-symbols-outlined">expand_less</span>
+          </button>
+          <div class="var-preview-box" id="varPreviewBox"></div>
+        </div>
         <button class="btn btn-accent" id="copyToClipboardBtn">
-          <span class="material-symbols-outlined">content_copy</span>
-          Copy to clipboard
+          <span class="material-symbols-outlined" id="copyBtnIcon">content_copy</span>
+          <span id="copyBtnLabel">Copy prompt</span>
+          <kbd class="use-kbd" aria-hidden="true">Ctrl Enter</kbd>
         </button>
       </div>
     </aside>
@@ -1055,14 +965,27 @@
     </div><!-- /roles-body -->
   </div><!-- /rolesWorkspace -->
 
-  <!-- CONFIG PANEL -->
-  <div id="configPanel">
-    <div class="config-panel-header">
-      <span class="material-symbols-outlined" style="font-size:18px;color:var(--accent)">settings</span>
-      <h4>Settings</h4>
-      <button class="icon-btn" id="configCloseBtn" aria-label="Close settings"><span class="material-symbols-outlined">close</span></button>
-    </div>
-    <div class="config-panel-body">
+  <!-- SETTINGS -->
+  <section id="settingsWorkspace" aria-labelledby="stTitle">
+    <aside class="st-side">
+      <h2 class="st-title" id="stTitle">Settings</h2>
+      <nav class="st-nav" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
+        <button type="button" class="st-tab" role="tab" id="stTab-ai" data-st="ai" aria-controls="stPane-ai"><span class="material-symbols-outlined">smart_toy</span><span>AI provider</span></button>
+        <button type="button" class="st-tab" role="tab" id="stTab-look" data-st="look" aria-controls="stPane-look"><span class="material-symbols-outlined">palette</span><span>Appearance</span></button>
+        <button type="button" class="st-tab" role="tab" id="stTab-licence" data-st="licence" aria-controls="stPane-licence"><span class="material-symbols-outlined">workspace_premium</span><span>Licence</span></button>
+        <button type="button" class="st-tab" role="tab" id="stTab-data" data-st="data" aria-controls="stPane-data"><span class="material-symbols-outlined">database</span><span>Library data</span></button>
+        <button type="button" class="st-tab" role="tab" id="stTab-phone" data-st="phone" aria-controls="stPane-phone"><span class="material-symbols-outlined">smartphone</span><span>Phone</span></button>
+        <button type="button" class="st-tab" role="tab" id="stTab-help" data-st="help" aria-controls="stPane-help"><span class="material-symbols-outlined">help</span><span>Help</span></button>
+        <span class="st-mark" aria-hidden="true"></span>
+      </nav>
+    </aside>
+    <div class="st-main">
+      <button type="button" class="icon-btn st-close" id="settingsCloseBtn" aria-label="Close settings (Esc)" title="Close (Esc)"><span class="material-symbols-outlined">close</span></button>
+
+      <div class="st-pane" role="tabpanel" id="stPane-ai" aria-labelledby="stTab-ai" hidden>
+        <header class="st-pane-head"><h3>AI provider</h3><p>The service, key and model the AI tools use. Keys stay in your local database.</p></header>
+        <div id="configPanel">
+          <div class="config-panel-body">
       <div>
         <div class="config-section-label">AI Provider</div>
         <div class="config-provider-tabs" id="configProviderTabs">
@@ -1133,8 +1056,92 @@
       </button>
       <div id="configStatus" style="font-size:11px;color:var(--ink-3);text-align:center;min-height:16px;"></div>
     </div>
-  </div>
+        </div>
+      </div>
 
+      <div class="st-pane" role="tabpanel" id="stPane-look" aria-labelledby="stTab-look" hidden>
+        <header class="st-pane-head"><h3>Appearance</h3><p>Colour mode and how much the dice, cards and random picks move.</p></header>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Colour mode</strong><span>Light or dark. Dark is easier on the eyes at night.</span></div>
+            <div class="st-row-act"><button class="sidebar-footer-btn theme-switch-btn st-theme" id="themeToggleBtn" role="switch" aria-checked="false" title="Switch between light and dark mode">
+              <span class="rswitch" aria-hidden="true">
+                <span class="rswitch-cap">
+                  <svg class="rswitch-mark rswitch-mark-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+                  <svg class="rswitch-mark rswitch-mark-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+                </span>
+              </span>
+              <span id="themeLabel">Dark mode</span>
+            </button></div>
+          </div>
+        <div class="st-slot" id="stMotionSlot"></div>
+      </div>
+
+      <div class="st-pane" role="tabpanel" id="stPane-licence" aria-labelledby="stTab-licence" hidden>
+        <header class="st-pane-head"><h3>Licence</h3><p>Your key is checked once and saved on this computer.</p></header>
+        <div class="st-licence" id="licenceStatus">
+          <div class="st-licence-state"><span class="material-symbols-outlined" aria-hidden="true">workspace_premium</span><span id="licenceStatusText">Not licensed. Enter your key to unlock Pro features</span></div>
+          <div class="st-licence-body" id="licenceWidgetBody">
+            <input type="text" id="settingsLicenceKeyInput" class="form-input" placeholder="Licence key (PROMPTLIB-PRO-XXXX-XXXX-XXXX)" autocomplete="off" aria-label="Licence key" />
+            <div class="st-licence-acts">
+              <button type="button" class="btn btn-accent" id="licenceActivateBtn">
+                <span class="material-symbols-outlined">vpn_key</span> Activate Licence
+              </button>
+              <button type="button" class="btn btn-accent" id="licenceSaveDbBtn" hidden>
+                <span class="material-symbols-outlined">save</span> Save Licence Key to DB
+              </button>
+              <button type="button" class="btn btn-ghost" id="licenceUnsaveDbBtn" hidden>
+                <span class="material-symbols-outlined">remove_circle</span> Un-save Key From DB
+              </button>
+            </div>
+            <div id="licenceActivateStatus" role="status" aria-live="polite"></div>
+            <p class="sidebar-licence-buy">
+              Don't have a key? <a href="https://payhip.com/b/WKSLO" target="_blank">Buy Prompt Library Pro</a>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="st-pane" role="tabpanel" id="stPane-data" aria-labelledby="stTab-data" hidden>
+        <header class="st-pane-head"><h3>Library data</h3><p>Move prompts in and out, back them up, and see how you use them.</p></header>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Import</strong><span>Bring in a .plp pack, Markdown or CSV.</span></div>
+            <div class="st-row-act"><button class="btn btn-ghost" id="importBtn"><span class="material-symbols-outlined">upload</span> Import</button></div>
+          </div>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Export</strong><span>Share the library as a .plp pack, or export prompts as Markdown or CSV.</span></div>
+            <div class="st-row-act"><button class="btn btn-ghost" id="exportBtn"><span class="material-symbols-outlined">download</span> Export</button></div>
+          </div>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Backup and restore</strong><span>Make a safety copy of the whole library, or restore one.</span></div>
+            <div class="st-row-act"><button class="btn btn-ghost" id="stBackupBtn"><span class="material-symbols-outlined">backup</span> Open</button></div>
+          </div>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Usage analytics</strong><span>Which prompts you copy and run most.</span></div>
+            <div class="st-row-act"><button class="btn btn-ghost" id="stAnalyticsBtn"><span class="material-symbols-outlined">monitoring</span> Open</button></div>
+          </div>
+      </div>
+
+      <div class="st-pane" role="tabpanel" id="stPane-phone" aria-labelledby="stTab-phone" hidden>
+        <header class="st-pane-head"><h3>Phone</h3><p>Open this library on your phone or tablet over your own network. Nothing goes through the internet.</p></header>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Continue on phone</strong><span>Shows a link and a QR code for your phone.</span></div>
+            <div class="st-row-act"><button class="btn btn-ghost" id="phoneShareBtn"><span class="material-symbols-outlined">smartphone</span> Continue on phone</button></div>
+          </div>
+      </div>
+
+      <div class="st-pane" role="tabpanel" id="stPane-help" aria-labelledby="stTab-help" hidden>
+        <header class="st-pane-head"><h3>Help</h3><p>Learn your way around.</p></header>
+          <div class="st-row">
+            <div class="st-row-text"><strong>App tour</strong><span>Replay the guided tour of the library and its tools.</span></div>
+            <div class="st-row-act"><button class="btn btn-ghost" id="tourBtn" title="Replay the guided tour" aria-label="Replay app tour" onclick="window.PL_startOnboarding && window.PL_startOnboarding()"><span class="material-symbols-outlined">auto_awesome</span> Replay tour</button></div>
+          </div>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Keyboard shortcuts</strong><span>Ctrl+, opens Settings. Esc closes it.</span></div>
+            <div class="st-row-act"><span class="st-kbds"><kbd>Ctrl</kbd><kbd>,</kbd></span></div>
+          </div>
+      </div>
+    </div>
+  </section>
 
 </main>
 
@@ -5169,8 +5176,8 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=e0e393fc"></script>
-<script defer src="/static/randomiser-motion.js?v=b58f9ac7"></script>
+<script defer src="/static/app.js?v=0fa5293b"></script>
+<script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
 <script defer src="/static/dice-rolls.js?v=ff8e940b"></script>
@@ -5186,7 +5193,7 @@
   (function(){ var s=document.createElement("script"); s.src="/static/gauntlet-suite.js?v=20261122a"; s.defer=true; document.head.appendChild(s); })();
   ["library-workspace.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261229d"; s.async=false; document.head.appendChild(s); });
   ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261229b"; s.async=false; document.head.appendChild(s); });
-  ["workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261124a"; s.async=false; document.head.appendChild(s); });
+  ["settings.js", "workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230a"; s.async=false; document.head.appendChild(s); });
   ["meta-architect-engine.js", "meta-architect-data.js", "meta-architect.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261203a"; s.async=false; document.head.appendChild(s); });
 </script>
 

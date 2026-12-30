@@ -124,23 +124,16 @@
     /* ============================================================================
        VARIABLE DETECTION + REPLACEMENT
        ============================================================================ */
+    // Blank names in the order they first appear in the text
     function detectVariables(content) {
         if (!content) return [];
-        const found = new Set();
-        const patterns = [
-            /\[\[(.+?)\]\]/g,
-            /\{\{(.+?)\}\}/g,
-            /\(\((.+?)\)\)/g,
-        ];
-        for (const re of patterns) {
-            let m;
-            re.lastIndex = 0;
-            while ((m = re.exec(content)) !== null) {
-                const v = m[1].trim();
-                if (v && v.length < 100) found.add(v);
-            }
-        }
-        return Array.from(found).sort((a, b) => a.localeCompare(b));
+        const found = [];
+        String(content).replace(/\[\[(.+?)\]\]|\{\{(.+?)\}\}|\(\((.+?)\)\)/g, function(m, x, y, z) {
+            const v = (x || y || z).trim();
+            if (v && v.length < 100 && found.indexOf(v) < 0) found.push(v);
+            return m;
+        });
+        return found;
     }
 
     function escapeRegex(s) {
@@ -1621,8 +1614,16 @@
             varBadge.hidden = true;
         }
 
-        // Body with chip highlights
+        // Body with chip highlights. With blanks the template folds away; the fill form leads.
         $('#detailPromptText').innerHTML = renderChips(p.content || '');
+        const tpl = $('#detailTemplate');
+        if (tpl) {
+            tpl.open = vars.length === 0;
+            $('#detailTemplateLabel').textContent = vars.length ? 'Template' : 'Prompt';
+        }
+        _closePanelMore();
+        const pwx = $('#varPreviewWrap');
+        if (pwx) { pwx.classList.remove('expanded'); $('#varPreviewToggle')?.setAttribute('aria-expanded', 'false'); }
 
         // Variable fill section
         const useSec = $('#usePromptSection');
@@ -1632,7 +1633,9 @@
         } else {
             useSec.hidden = true;
             $('#variableFields').innerHTML = '';
+            const pw = $('#varPreviewWrap'); if (pw) pw.hidden = true;
         }
+        if (!vars.length) _setCopyLabel('plain', 0);
 
         // Meta
         $('#metaCreated').textContent = p.created_at ? formatDate(p.created_at) : '-';
@@ -2001,6 +2004,7 @@
         const fields = $$('#variableFields .var-input, #variableFields .var-select, #variableFields .var-checkbox');
         if (!fields.length) {
             if (previewWrap) previewWrap.hidden = true;
+            _setCopyLabel('plain', 0);
             return;
         }
 
@@ -2023,6 +2027,8 @@
         if (progressLabel) progressLabel.textContent = filledCount === total ?
             (total === 1 ? '1 filled ✓' : `All ${total} filled ✓`) :
             `${filledCount} / ${total}`;
+
+        _setCopyLabel(filledCount === total ? 'ready' : 'open', total - filledCount);
 
         // Live preview
         if (!p || !previewWrap || !previewBox) return;
@@ -2270,6 +2276,57 @@
     function switchDetailTab(name) {
         $$('.detail-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
         $$('.detail-tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
+        const dp = $('#detailPanel'); if (dp) dp.dataset.tab = name;
+        _closePanelMore();
+    }
+
+    // Copy button text follows the fill state; Ctrl+Enter and the More menu live here too
+    function _setCopyLabel(mode, open) {
+        const btn = $('#copyToClipboardBtn'), lab = $('#copyBtnLabel');
+        if (!btn || !lab) return;
+        lab.textContent = mode === 'plain' ? 'Copy prompt' : mode === 'ready' ? 'Copy filled prompt' : `Copy with ${open} blank${open !== 1 ? 's' : ''} open`;
+        const was = btn.classList.contains('is-ready');
+        btn.classList.toggle('is-ready', mode === 'ready');
+        if (mode === 'ready' && !was) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
+    }
+    function _flashCopied() {
+        const btn = $('#copyToClipboardBtn'); if (!btn) return;
+        const lab = $('#copyBtnLabel'), ic = $('#copyBtnIcon');
+        const prev = lab.textContent, prevIc = ic.textContent;
+        btn.classList.add('is-copied'); lab.textContent = 'Copied'; ic.textContent = 'check';
+        clearTimeout(btn._cpT);
+        btn._cpT = setTimeout(() => { btn.classList.remove('is-copied'); lab.textContent = prev; ic.textContent = prevIc; _updateVarLivePreview(); }, 1400);
+    }
+    function _closePanelMore() {
+        const m = $('#panelMoreMenu'), b = $('#panelMoreBtn');
+        if (m && !m.hidden) { m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+    }
+    function _initPanelMore() {
+        const b = $('#panelMoreBtn'), m = $('#panelMoreMenu');
+        if (!b || !m) return;
+        b.addEventListener('click', e => {
+            e.stopPropagation();
+            m.hidden = !m.hidden;
+            b.setAttribute('aria-expanded', m.hidden ? 'false' : 'true');
+            if (!m.hidden) { const f = m.querySelector('button'); if (f) f.focus(); }
+        });
+        m.addEventListener('click', () => setTimeout(_closePanelMore, 0));
+        m.addEventListener('keydown', e => {
+            const items = Array.from(m.querySelectorAll('button')), i = items.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+            else if (e.key === 'Escape') { e.stopPropagation(); _closePanelMore(); b.focus(); }
+        });
+        document.addEventListener('click', e => { if (!m.hidden && !m.contains(e.target)) _closePanelMore(); });
+        const tg = $('#varPreviewToggle');
+        if (tg) tg.addEventListener('click', () => {
+            const w = $('#varPreviewWrap'); const on = w.classList.toggle('expanded');
+            tg.setAttribute('aria-expanded', on ? 'true' : 'false');
+        });
+        const dp = $('#detailPanel');
+        if (dp) dp.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && dp.classList.contains('open')) { e.preventDefault(); handleCopyWithVariables(); }
+        });
     }
 
     function renderDetailChain(chainIds) {
@@ -2876,6 +2933,7 @@
                 toast(role ? 'Copied with role' : hasTurns ? 'Copied with conversation' : (vars.length > 0 ? 'Copied with variables filled' : 'Copied to clipboard'), 'success');
                 const useEl = $('#metaUseCount');
                 if (useEl) useEl.textContent = (parseInt(useEl.textContent.replace(/,/g, '')) + 1).toLocaleString();
+                _flashCopied();
             }
         } catch (err) {
             toast('Could not copy', 'error');
@@ -4898,6 +4956,7 @@ Here are my prompts:
     /* ============================================================================
        ANALYTICS
        ============================================================================ */
+    window.PL_openAnalytics = () => openAnalytics();
     async function openAnalytics() {
         if (!state.isPremium) {
             showPremiumModal();
@@ -5366,7 +5425,7 @@ Here are my prompts:
             '#batchWorkspace', '#boardWorkspace', '#taxonomyWorkspace', '#versionWorkspace', '#backupWorkspace',
             '#exampleWorkspace', '#adapterWorkspace', '#evalWorkspace', '#compareWorkspace', '#historyWorkspace', '#lockWorkspace', '#integrityWorkspace', '#credentialsWorkspace', '#simplifyWorkspace', '#toneWorkspace', '#translateWorkspace', '#gauntletWorkspace',
             '#promptIdeWorkspace', '#promptForkingWorkspace', '#builderProWorkspace',
-            '#promptPackBuilderWorkspace', '#promptWorkflowStudioWorkspace', '#contextPackBuilderWorkspace', '#metaArchitectWorkspace', '#libraryBrowserWorkspace', '#skillFoundryWorkspace',
+            '#promptPackBuilderWorkspace', '#promptWorkflowStudioWorkspace', '#contextPackBuilderWorkspace', '#metaArchitectWorkspace', '#libraryBrowserWorkspace', '#skillFoundryWorkspace', '#settingsWorkspace',
         ].forEach(sel => {
             const el = $(sel);
             if (el && el.classList.contains('open')) el.classList.remove('open');
@@ -5715,7 +5774,15 @@ Here are my prompts:
         $('#panelDeleteBtn')?.addEventListener('click', () => state.detailId && deletePromptById(state.detailId));
         $('#panelDuplicateBtn')?.addEventListener('click', () => state.detailId && duplicatePrompt(state.detailId));
         $('#copyToClipboardBtn')?.addEventListener('click', handleCopyWithVariables);
-        $('#varCopyFilledBtn')?.addEventListener('click', handleCopyWithVariables);
+        _initPanelMore();
+        // Bring a dice, deck or drum field fully into view above the Result bar when it is used
+        $('#variableFields')?.addEventListener('click', function(e) {
+            if (!e.target.closest('[data-vdgo], [data-vcdraw], [data-vrgo], .var-field-label')) return;
+            const f = e.target.closest('.var-field');
+            if (!f || !f.querySelector('.pl-r3d')) return;
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            setTimeout(function() { f.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' }); }, 60);
+        });
         $('#footerExportBtn')?.addEventListener('click', handleSinglePromptExport);
         $('#footerMdBtn')?.addEventListener('click', () => {
             if (!state.isPremium) {
@@ -5940,21 +6007,6 @@ Here are my prompts:
         $('#addUserMsgBtn')?.addEventListener('click', () => addChatTurnWithRole('user'));
         $('#addAssistantMsgBtn')?.addEventListener('click', () => addChatTurnWithRole('assistant'));
 
-        $('#licenceBtn')?.addEventListener('click', () => {
-            // Already licensed: open the real licence widget (key/status/unsave),
-            // not the "buy/enter a key" upsell modal — that's confusing for a
-            // user who's already Pro.
-            if (state.isPremium) {
-                const widgetBody = $('#licenceWidgetBody');
-                const widgetHeader = $('#licenceWidgetHeader');
-                if (widgetBody && widgetBody.classList.contains('collapsed')) {
-                    widgetHeader?.click();
-                }
-                $('#licenceStatus')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-            }
-            showPremiumModal();
-        });
         $('#closePremiumModal')?.addEventListener('click', closePremiumModal);
         $('#premiumModal')?.addEventListener('click', (e) => {
             if (e.target === e.currentTarget) closePremiumModal();
@@ -7013,9 +7065,8 @@ Here are my prompts:
     }
 
     function initConfigPanel() {
-        const toggleBtn = $('#configToggleBtn');
         const panel = $('#configPanel');
-        if (!toggleBtn || !panel) return;
+        if (!panel) return;
 
         // Sync API keys with the DB file. The DB copy is durable; localStorage is
         // the working copy callAI reads. Existing localStorage-only keys migrate up.
@@ -7083,18 +7134,9 @@ Here are my prompts:
             }
         })();
 
-        // Toggle open/close
-        toggleBtn.addEventListener('click', () => {
-            const open = panel.classList.toggle('open');
-            toggleBtn.classList.toggle('active', open);
-            if (open) loadConfigSettings();
-        });
-
-        // Close button inside panel
-        const closeBtn = $('#configCloseBtn');
-        if (closeBtn) closeBtn.addEventListener('click', () => {
-            panel.classList.remove('open');
-            toggleBtn.classList.remove('active');
+        // Settings shows this section: load the saved values into it
+        document.addEventListener('pl:settings-section', e => {
+            if (e.detail === 'ai') loadConfigSettings();
         });
 
         // Provider tab switching (delegated so dynamically-added tabs work too)
@@ -7278,13 +7320,6 @@ Here are my prompts:
                 }
             });
         }
-
-        // Close when clicking outside
-        document.addEventListener('click', e => {
-            if (!panel.contains(e.target) && e.target !== toggleBtn) {
-                panel.classList.remove('open');
-            }
-        });
     }
 
     // Built-in model shortlists. "Refresh list" swaps in whatever the provider offers today, so retired models drop out.
@@ -18223,33 +18258,6 @@ Must avoid: [Anything sensitive or previously declined]`
             });
         }
 
-        const widgetHeader = $('#licenceWidgetHeader');
-        const widgetToggle = $('#licenceWidgetToggle');
-        const widgetBody = $('#licenceWidgetBody');
-        if (widgetHeader && widgetBody) {
-            const applyCollapsed = (collapsed) => {
-                widgetBody.classList.toggle('collapsed', collapsed);
-                widgetHeader.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                if (widgetToggle) {
-                    const chev = widgetToggle.querySelector('.chev');
-                    if (chev) chev.style.transform = collapsed ? 'rotate(-90deg)' : '';
-                }
-            };
-            let collapsed = false;
-            try {
-                collapsed = localStorage.getItem('pl_licenceWidgetCollapsed') === '1';
-            } catch (e) {}
-            applyCollapsed(collapsed);
-            widgetHeader.addEventListener('click', (e) => {
-                if (e.target.closest('#settingsLicenceKeyInput')) return;
-                collapsed = !widgetBody.classList.contains('collapsed');
-                applyCollapsed(collapsed);
-                try {
-                    localStorage.setItem('pl_licenceWidgetCollapsed', collapsed ? '1' : '0');
-                } catch (e) {}
-            });
-        }
-
         refreshLicencePanel();
     }
 
@@ -25111,15 +25119,15 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Organise with <em>folders</em>',
-            desc: 'Create folders to group prompts by project, client or workflow. Drag and drop, or assign in the editor. Use the folder filter in the sidebar to narrow the list.',
+            desc: 'Create folders to group prompts by project, client or workflow. Drag and drop, or assign in the editor. Use the Folders and Tags switch in the sidebar to narrow the list.',
             icon: 'folder_open',
-            target: '.nav-section-label[data-toggle="folders"]'
+            target: '#wssPrompts'
         },
         {
             title: 'Tags and <em>categories</em>',
             desc: 'Add tags for flexible search across folders. Assign a category (Writing, Research, Product and so on) for quick chip filtering at the top of the library.',
             icon: 'label',
-            target: '.nav-section-label[data-toggle="categories"]'
+            target: '.lw-rail'
         },
         {
             title: 'The <em>detail panel</em>',
@@ -25171,15 +25179,15 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Import and <em>Export</em>',
-            desc: 'Share your library as a .plp pack, export individual prompts as Markdown or CSV, or import a colleague\'s pack. Everything travels as a single file.',
+            desc: 'Open Settings, then Library data. Share your library as a .plp pack, export individual prompts as Markdown or CSV, or import a colleague\'s pack. Everything travels as a single file.',
             icon: 'import_export',
-            target: '#exportBtn'
+            target: '#settingsBtn'
         },
         {
             title: 'Your <em>licence</em>',
-            desc: 'Your licence key is checked once and saved on this computer. Open this button any time to see its status. Everything is unlocked, with no limits.',
+            desc: 'Your licence key is checked once and saved on this computer. Open Settings, then Licence, any time to see its status. Everything is unlocked, with no limits.',
             icon: 'workspace_premium',
-            target: '#licenceBtn'
+            target: '#settingsBtn'
         },
         {
             title: 'A <em>shortcut</em> worth knowing',
@@ -25190,7 +25198,7 @@ Must avoid: [Anything sensitive or previously declined]`
         {
             eyebrow: 'You\'re set',
             title: 'The library is <em>yours</em>',
-            desc: 'That\'s the full tour. Build your library one prompt at a time. Replay it any time with the App tour button in the sidebar footer.',
+            desc: 'That\'s the full tour. Build your library one prompt at a time. Replay it any time from Settings, under Help.',
             icon: 'check_circle',
             target: null
         }
@@ -25736,7 +25744,7 @@ Must avoid: [Anything sensitive or previously declined]`
         mq.addEventListener('change', e => { document.body.classList.toggle('sidebar-hidden', e.matches); });
         document.addEventListener('click', e => {
             if (!mq.matches || document.body.classList.contains('sidebar-hidden')) return;
-            if (e.target.id === 'app' || e.target.closest('#sidebar .nav-item, #sidebar .folder-item, #sidebar #phoneShareBtn, #sidebar #configToggleBtn')) hide();
+            if (e.target.id === 'app' || e.target.closest('#sidebar .nav-item, #sidebar .folder-item, #sidebar #settingsBtn')) hide();
         });
     })();
 

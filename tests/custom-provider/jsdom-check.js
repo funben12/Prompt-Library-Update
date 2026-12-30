@@ -53,7 +53,7 @@ async function boot(storage) {
     const waitFor = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(100); } return false; };
     const testResult = async () => { await waitFor(() => !$('#configTestBtn').disabled && !/Sending/.test($('#configTestResult').textContent)); return $('#configTestResult').textContent; };
 
-    click('#configToggleBtn');
+    click('#settingsBtn');
     w.prompt = () => 'APInex';
     click('#configAddProviderBtn');
     await waitFor(() => $('.config-provider-tab.active[data-provider="apinex"]'));
@@ -107,7 +107,7 @@ async function boot(storage) {
     const $2 = s => d.querySelector(s);
     for (let i = 0; i < 50 && !w.localStorage.getItem('pl_api_format_apinex'); i++) await sleep(200);
     check('provider becomes active again after storage reset', w.localStorage.getItem('pl_ai_provider') === 'apinex' && w.localStorage.getItem('pl_base_url_apinex') && w.localStorage.getItem('pl_api_format_apinex') === 'openai');
-    $2('#configToggleBtn').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    $2('#settingsBtn').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
     await sleep(300);
     check('settings restored in the panel', $2('#configBaseUrlInput').value.includes('5882/v1') && $2('#configApiKeyInput').value === 'good-key', $2('#configBaseUrlInput').value);
     $2('.config-provider-tab[data-provider="openai"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
