@@ -716,3 +716,6 @@
 #wsPickerOverlay .wsp-shelf-add { margin: calc(var(--sp-4) * -1) 0 var(--sp-7); }
 #wsPickerOverlay .wsp-key { margin-left: auto; margin-right: var(--sp-2); min-width: 18px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); color: var(--ink-3); font-family: var(--ff-mono); font-size: 10px; line-height: 16px; text-align: center; }
 #wsPickerOverlay .wsp-rail-row:hover .wsp-key, #wsPickerOverlay .wsp-rail-main:focus-visible .wsp-key { color: var(--ink); }
+#wsPickerOverlay .wsp-shelf .wsp-sec-head { position: relative; }
+#wsPickerOverlay .wsp-shelf-acts { display: inline-flex; gap: 2px; align-self: center; margin-left: auto; opacity: 0; transition: opacity var(--t-base) var(--ease-out-quart); }
+#wsPickerOverlay .wsp-shelf:hover .wsp-shelf-acts, #wsPickerOverlay .wsp-shelf:focus-within .wsp-shelf-acts { opacity: 1; }
