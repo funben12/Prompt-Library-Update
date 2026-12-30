@@ -1045,3 +1045,6 @@ The Prompt Components workspace (`#componentsWorkspace`) is now three zones: She
 - Shelf shows 48 rows per page, search over all pieces is debounced, rows use `content-visibility`. Many adds in one go draw once (microtask coalescing).
 - Output is docked at 1200px and wider, an overlay below. Shelf becomes a drawer below 1020px.
 - Checked in headless Chromium: add, mid insert, move, drag from shelf, grip drag with autoscroll, split, fuse, undo, board switch, gallery, output equals `assemblePrompt()`. At 6x CPU slowdown: open 180 ms, 30 adds 630 ms. Not run in the Windows app. AI Build not run (needs a key).
+
+## newest-update holds everything (2026-12-30)
+Also merged: PR 106 (workspace picker, includes PR 105 favourites fix) and PR 107 (Prompt Components workbench), on top of living colour. Checked together: picker opens, workbench opens from it, a pin survives a fresh browser profile against the same database (the real restart needs Main.py with private_mode off, not run on Windows), editor, Use panel, dice, Settings, theme and lag timings (Components panel 0.76 s, typing 12 ms at 6x slowdown).
