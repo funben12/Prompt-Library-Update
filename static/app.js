@@ -4779,6 +4779,10 @@ Here are my prompts:
        LICENCE / PREMIUM
        ============================================================================ */
     function showPremiumModal() {
+        // Pro is locked: send people to the Licence section of Settings, where the key goes in. No price is shown.
+        if (typeof window.openSettingsWorkspace === 'function') {
+            try { window.openSettingsWorkspace('licence'); return; } catch (e) { /* fall back to the key dialog */ }
+        }
         $('#licenceError').classList.remove('show');
         // Always start empty — never pre-fill a key, so 'press Enter' can't unlock.
         $('#licenceKeyInput').value = '';

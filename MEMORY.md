@@ -1037,3 +1037,6 @@ Also merged: PR 106 (workspace picker, includes PR 105 favourites fix) on top of
 
 ## Colours back to the original (2026-12-30)
 Living colour (PR 104) reverted on newest-update at Eugene's request ("fit with the original design system"): beige and teal tokens, fonts and theme as before. `static/living-colour.css` and `.js` were deleted by the revert commit. Undo with `git revert` of that revert commit. The workspace picker keeps its layout but its panel, tiles and selection use the app accent; only the small job dots keep a hue. Cache values for builder-pro, combine and the picker stylesheet bumped to 20261230e.
+
+## Price removed (2026-12-30)
+No price shows anywhere in the app. The plan cards in the premium dialog are gone, and a locked Pro feature now opens Settings, Licence (key field and the Buy link) through `showPremiumModal` in app.js, falling back to the small key dialog only if Settings is missing. Pro locking is unchanged. The first launch licence screen is untouched.
