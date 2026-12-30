@@ -11,7 +11,7 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=81f7d1b9-plx">
+<link rel="stylesheet" href="/static/app.css?v=6e5c4c80-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261229b">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261122j">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261116m">
@@ -324,30 +324,31 @@
     <!-- ============================================================
          DETAIL PANEL
          ============================================================ -->
-    <aside id="detailPanel" aria-hidden="true">
+    <aside id="detailPanel" aria-hidden="true" data-tab="prompt">
       <div class="detail-header">
         <div class="detail-actions">
           <button class="icon-btn" id="panelFavBtn" title="Toggle favourite">
             <span class="material-symbols-outlined">favorite</span>
           </button>
-          <button class="icon-btn" id="panelForkBtn" title="Fork this prompt">
-            <span class="material-symbols-outlined">call_split</span>
-          </button>
-          <button class="icon-btn premium-locked" id="panelPinBtn" data-premium="true" title="Save to a board">
-            <span class="material-symbols-outlined">push_pin</span>
-          </button>
-          <button class="icon-btn premium-locked" id="panelDuplicateBtn" data-premium="true" title="Duplicate">
-            <span class="material-symbols-outlined">content_copy</span>
-          </button>
-          <button class="icon-btn" id="panelCombineBtn" title="Combine with a similar prompt" aria-label="Combine with a similar prompt">
-            <span class="material-symbols-outlined">call_merge</span>
-          </button>
           <button class="icon-btn" id="panelEditBtn" title="Edit">
             <span class="material-symbols-outlined">edit</span>
           </button>
-          <button class="icon-btn danger" id="panelDeleteBtn" title="Delete">
-            <span class="material-symbols-outlined">delete</span>
-          </button>
+          <div class="detail-more-wrap">
+            <button class="icon-btn" id="panelMoreBtn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+              <span class="material-symbols-outlined">more_horiz</span>
+            </button>
+            <div class="detail-more" id="panelMoreMenu" role="menu" hidden>
+              <button type="button" role="menuitem" id="panelForkBtn" title="Fork this prompt"><span class="material-symbols-outlined">call_split</span>Fork</button>
+              <button type="button" role="menuitem" class="premium-locked" id="panelPinBtn" data-premium="true" title="Save to a board"><span class="material-symbols-outlined">push_pin</span>Save to board</button>
+              <button type="button" role="menuitem" class="premium-locked" id="panelDuplicateBtn" data-premium="true" title="Duplicate"><span class="material-symbols-outlined">content_copy</span>Duplicate</button>
+              <button type="button" role="menuitem" id="panelCombineBtn" title="Combine with a similar prompt" aria-label="Combine with a similar prompt"><span class="material-symbols-outlined">call_merge</span>Combine</button>
+              <div class="detail-more-sep" role="separator"></div>
+              <button type="button" role="menuitem" id="footerExportBtn" title="Export this prompt as JSON"><span class="material-symbols-outlined">ios_share</span>Export JSON</button>
+              <button type="button" role="menuitem" class="premium-locked" id="footerMdBtn" data-premium="true" title="Export as Markdown"><span class="material-symbols-outlined">description</span>Export Markdown</button>
+              <div class="detail-more-sep" role="separator"></div>
+              <button type="button" role="menuitem" class="danger" id="panelDeleteBtn" title="Delete"><span class="material-symbols-outlined">delete</span>Delete</button>
+            </div>
+          </div>
         </div>
         <button class="icon-btn" id="closeDetailPanel" title="Close" aria-label="Close panel">
           <span class="material-symbols-outlined">close</span>
@@ -355,8 +356,8 @@
       </div>
 
       <nav class="detail-tabs">
-        <button class="detail-tab active" data-tab="prompt">Prompt</button>
-        <button class="detail-tab premium-locked" data-tab="notes" data-premium="true">Notes &amp; rating <span class="lock material-symbols-outlined">lock</span></button>
+        <button class="detail-tab active" data-tab="prompt">Use</button>
+        <button class="detail-tab premium-locked" data-tab="notes" data-premium="true">Notes <span class="lock material-symbols-outlined">lock</span></button>
         <button class="detail-tab premium-locked" data-tab="chain" data-premium="true">Chain <span class="lock material-symbols-outlined">lock</span></button>
         <button class="detail-tab premium-locked" data-tab="history" data-premium="true">History <span class="lock material-symbols-outlined">lock</span></button>
       </nav>
@@ -369,61 +370,32 @@
           <div id="detailRoleChip" class="detail-role-chip" hidden></div>
           <p id="detailDesc"></p>
 
-          <div class="detail-section-label">
-            Prompt
-            <span class="vars-badge" id="detailVarBadge" hidden>
-              <span class="material-symbols-outlined">token</span>
-              <span id="detailVarCount">0 variables</span>
-            </span>
-          </div>
-          <div id="detailPromptText"></div>
-
           <div id="usePromptSection" hidden>
-            <div class="detail-section-label">
-              Fill variables
-              <span id="varFillProgress" style="font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;"></span>
+            <div class="use-step-head">
+              <span class="use-step-label">Fill the blanks</span>
+              <span id="varFillProgress" class="use-step-count"></span>
             </div>
             <div class="var-fill-progress-bar"><div class="var-fill-progress-fill" id="varFillProgressFill" style="width:0%"></div></div>
             <div id="variableFields"></div>
-            <div class="var-preview-wrap" id="varPreviewWrap" hidden>
-              <div class="var-preview-label">Live preview</div>
-              <div class="var-preview-box" id="varPreviewBox"></div>
-            </div>
-            <button class="btn btn-primary var-copy-btn" id="varCopyFilledBtn">
-              <span class="material-symbols-outlined">content_copy</span>
-              Copy filled prompt
-            </button>
           </div>
 
-          <div class="meta-grid">
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">calendar_month</span>
-              <div>
-                <div class="meta-label">Created</div>
-                <div class="meta-value" id="metaCreated">-</div>
-              </div>
-            </div>
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">bolt</span>
-              <div>
-                <div class="meta-label">Total uses</div>
-                <div class="meta-value" id="metaUseCount">0</div>
-              </div>
-            </div>
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">folder</span>
-              <div>
-                <div class="meta-label">Folder</div>
-                <div class="meta-value" id="metaFolder">-</div>
-              </div>
-            </div>
-            <div class="meta-cell">
-              <span class="material-symbols-outlined">schedule</span>
-              <div>
-                <div class="meta-label">Last used</div>
-                <div class="meta-value" id="metaLastUsed">Never</div>
-              </div>
-            </div>
+          <details class="use-template" id="detailTemplate">
+            <summary>
+              <span class="use-step-label" id="detailTemplateLabel">Prompt</span>
+              <span class="vars-badge" id="detailVarBadge" hidden>
+                <span class="material-symbols-outlined">token</span>
+                <span id="detailVarCount">0 variables</span>
+              </span>
+              <span class="material-symbols-outlined use-template-chev">expand_more</span>
+            </summary>
+            <div id="detailPromptText"></div>
+          </details>
+
+          <div class="use-facts">
+            <span class="meta-cell"><span class="material-symbols-outlined">bolt</span><span class="meta-value" id="metaUseCount">0</span><span class="meta-label">uses</span></span>
+            <span class="meta-cell"><span class="material-symbols-outlined">schedule</span><span class="meta-label">Last used</span><span class="meta-value" id="metaLastUsed">Never</span></span>
+            <span class="meta-cell"><span class="material-symbols-outlined">folder</span><span class="meta-value" id="metaFolder">-</span></span>
+            <span class="meta-cell"><span class="material-symbols-outlined">calendar_month</span><span class="meta-label">Created</span><span class="meta-value" id="metaCreated">-</span></span>
           </div>
         </div>
 
@@ -467,16 +439,18 @@
 
       </div>
 
-      <div class="detail-footer">
-        <button class="icon-btn" id="footerExportBtn" title="Export this prompt as JSON">
-          <span class="material-symbols-outlined">ios_share</span>
-        </button>
-        <button class="icon-btn premium-locked" id="footerMdBtn" data-premium="true" title="Export as Markdown">
-          <span class="material-symbols-outlined">description</span>
-        </button>
+      <div class="detail-footer use-dock">
+        <div class="var-preview-wrap" id="varPreviewWrap" hidden>
+          <button type="button" class="var-preview-label" id="varPreviewToggle" aria-expanded="false" aria-controls="varPreviewBox">
+            <span>Result</span>
+            <span class="material-symbols-outlined">expand_less</span>
+          </button>
+          <div class="var-preview-box" id="varPreviewBox"></div>
+        </div>
         <button class="btn btn-accent" id="copyToClipboardBtn">
-          <span class="material-symbols-outlined">content_copy</span>
-          Copy to clipboard
+          <span class="material-symbols-outlined" id="copyBtnIcon">content_copy</span>
+          <span id="copyBtnLabel">Copy prompt</span>
+          <kbd class="use-kbd" aria-hidden="true">Ctrl Enter</kbd>
         </button>
       </div>
     </aside>
@@ -5169,7 +5143,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=e0e393fc"></script>
+<script defer src="/static/app.js?v=079f89aa"></script>
 <script defer src="/static/randomiser-motion.js?v=b58f9ac7"></script>
 <script defer src="/static/vartypes-3d.js?v=4b4786f5"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>

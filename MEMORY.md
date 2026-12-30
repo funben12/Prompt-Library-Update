@@ -963,3 +963,12 @@ Resulting state:
 ## Editor lag fix (2026-12-30)
 Cause: opening the Components panel built about 15,000 tiles (one listener each, `indexOf` per tile) and laid them all out. Same cost on main, so not the redesign; the panel just made it easy to hit. Fix in `static/app.js` `_compPanelRender` and `static/app.css`: 48 tiles per category with a "Show all N" button (search still covers every block), one delegated click listener, a Map for indexes, and `content-visibility: auto` on `.cp-cat-section` and `.pcw-block-tile` inside `#promptModal`. Components panel first paint at 6x CPU slowdown: 28.4 s to 0.66 s (main 24.1 s). Typing and editor open were already cheap (about 12 ms per keystroke, about 0.75 s open).
 Test gap closed (2026-12-30): `tests/randomiser` hung because the first launch licence screen left `#app` inert, so clicks waited out their 30 s timeouts. The test now clears the gate after load; 10 run, 9 pass, 1 skipped (phone copy check needs `PHONE_ASSETS`). Same hang on main, nothing from the editor work. Custom provider (9) and nearby desktop (12) pass. Nearby harness hardcodes port 5101, so stop other servers on it first. `jsdom-check.js` not run (jsdom not installed).
+
+## Right panel redesign, 2026-12-30 (Use panel, branch claude/project-thread-liddtp, on top of PR 96)
+
+`#detailPanel` is now a "Use" panel. Every previous control is kept, same ids.
+- Header: Favourite, Edit, and a More menu (`#panelMoreMenu`: Fork, Save to board, Duplicate, Combine, Export JSON, Export Markdown, Delete). Tabs: Use, Notes, Chain, History (lock icons hidden).
+- Use tab order: title and description (2 line clamp), Fill the blanks (numbered flat rows, progress count and bar), Template (`#detailTemplate`, folded when the prompt has blanks, open when it has none), one line of facts.
+- Result dock (`.use-dock`, outside the scroll area, hidden on other tabs): collapsed Result strip (`#varPreviewWrap`, toggle `#varPreviewToggle`) and the single Copy button `#copyToClipboardBtn`. Label follows fill state ("Copy with N blanks open", "Copy filled prompt", "Copy prompt"), Ctrl+Enter copies, button shows "Copied" for 1.4 s. `#varCopyFilledBtn` is gone.
+- Code: helpers `_setCopyLabel`, `_flashCopied`, `_closePanelMore`, `_initPanelMore` sit next to `switchDetailTab` in app.js. CSS is the "USE PANEL" block at the end of app.css. Dice and deck controls are untouched inside `.var-field-body`.
+- Not measured on Windows. Cloud checks: 12 variables, none, 39 sections, 1000 px and 1440 px wide, no console errors.

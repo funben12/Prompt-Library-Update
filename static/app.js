@@ -1621,8 +1621,16 @@
             varBadge.hidden = true;
         }
 
-        // Body with chip highlights
+        // Body with chip highlights. With blanks the template folds away; the fill form leads.
         $('#detailPromptText').innerHTML = renderChips(p.content || '');
+        const tpl = $('#detailTemplate');
+        if (tpl) {
+            tpl.open = vars.length === 0;
+            $('#detailTemplateLabel').textContent = vars.length ? 'Template' : 'Prompt';
+        }
+        _closePanelMore();
+        const pwx = $('#varPreviewWrap');
+        if (pwx) { pwx.classList.remove('expanded'); $('#varPreviewToggle')?.setAttribute('aria-expanded', 'false'); }
 
         // Variable fill section
         const useSec = $('#usePromptSection');
@@ -1632,7 +1640,9 @@
         } else {
             useSec.hidden = true;
             $('#variableFields').innerHTML = '';
+            const pw = $('#varPreviewWrap'); if (pw) pw.hidden = true;
         }
+        if (!vars.length) _setCopyLabel('plain', 0);
 
         // Meta
         $('#metaCreated').textContent = p.created_at ? formatDate(p.created_at) : '-';
@@ -2001,6 +2011,7 @@
         const fields = $$('#variableFields .var-input, #variableFields .var-select, #variableFields .var-checkbox');
         if (!fields.length) {
             if (previewWrap) previewWrap.hidden = true;
+            _setCopyLabel('plain', 0);
             return;
         }
 
@@ -2023,6 +2034,8 @@
         if (progressLabel) progressLabel.textContent = filledCount === total ?
             (total === 1 ? '1 filled ✓' : `All ${total} filled ✓`) :
             `${filledCount} / ${total}`;
+
+        _setCopyLabel(filledCount === total ? 'ready' : 'open', total - filledCount);
 
         // Live preview
         if (!p || !previewWrap || !previewBox) return;
@@ -2270,6 +2283,57 @@
     function switchDetailTab(name) {
         $$('.detail-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
         $$('.detail-tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
+        const dp = $('#detailPanel'); if (dp) dp.dataset.tab = name;
+        _closePanelMore();
+    }
+
+    // Copy button text follows the fill state; Ctrl+Enter and the More menu live here too
+    function _setCopyLabel(mode, open) {
+        const btn = $('#copyToClipboardBtn'), lab = $('#copyBtnLabel');
+        if (!btn || !lab) return;
+        lab.textContent = mode === 'plain' ? 'Copy prompt' : mode === 'ready' ? 'Copy filled prompt' : `Copy with ${open} blank${open !== 1 ? 's' : ''} open`;
+        const was = btn.classList.contains('is-ready');
+        btn.classList.toggle('is-ready', mode === 'ready');
+        if (mode === 'ready' && !was) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
+    }
+    function _flashCopied() {
+        const btn = $('#copyToClipboardBtn'); if (!btn) return;
+        const lab = $('#copyBtnLabel'), ic = $('#copyBtnIcon');
+        const prev = lab.textContent, prevIc = ic.textContent;
+        btn.classList.add('is-copied'); lab.textContent = 'Copied'; ic.textContent = 'check';
+        clearTimeout(btn._cpT);
+        btn._cpT = setTimeout(() => { btn.classList.remove('is-copied'); lab.textContent = prev; ic.textContent = prevIc; _updateVarLivePreview(); }, 1400);
+    }
+    function _closePanelMore() {
+        const m = $('#panelMoreMenu'), b = $('#panelMoreBtn');
+        if (m && !m.hidden) { m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+    }
+    function _initPanelMore() {
+        const b = $('#panelMoreBtn'), m = $('#panelMoreMenu');
+        if (!b || !m) return;
+        b.addEventListener('click', e => {
+            e.stopPropagation();
+            m.hidden = !m.hidden;
+            b.setAttribute('aria-expanded', m.hidden ? 'false' : 'true');
+            if (!m.hidden) { const f = m.querySelector('button'); if (f) f.focus(); }
+        });
+        m.addEventListener('click', () => setTimeout(_closePanelMore, 0));
+        m.addEventListener('keydown', e => {
+            const items = Array.from(m.querySelectorAll('button')), i = items.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+            else if (e.key === 'Escape') { e.stopPropagation(); _closePanelMore(); b.focus(); }
+        });
+        document.addEventListener('click', e => { if (!m.hidden && !m.contains(e.target)) _closePanelMore(); });
+        const tg = $('#varPreviewToggle');
+        if (tg) tg.addEventListener('click', () => {
+            const w = $('#varPreviewWrap'); const on = w.classList.toggle('expanded');
+            tg.setAttribute('aria-expanded', on ? 'true' : 'false');
+        });
+        const dp = $('#detailPanel');
+        if (dp) dp.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && dp.classList.contains('open')) { e.preventDefault(); handleCopyWithVariables(); }
+        });
     }
 
     function renderDetailChain(chainIds) {
@@ -2876,6 +2940,7 @@
                 toast(role ? 'Copied with role' : hasTurns ? 'Copied with conversation' : (vars.length > 0 ? 'Copied with variables filled' : 'Copied to clipboard'), 'success');
                 const useEl = $('#metaUseCount');
                 if (useEl) useEl.textContent = (parseInt(useEl.textContent.replace(/,/g, '')) + 1).toLocaleString();
+                _flashCopied();
             }
         } catch (err) {
             toast('Could not copy', 'error');
@@ -5715,7 +5780,7 @@ Here are my prompts:
         $('#panelDeleteBtn')?.addEventListener('click', () => state.detailId && deletePromptById(state.detailId));
         $('#panelDuplicateBtn')?.addEventListener('click', () => state.detailId && duplicatePrompt(state.detailId));
         $('#copyToClipboardBtn')?.addEventListener('click', handleCopyWithVariables);
-        $('#varCopyFilledBtn')?.addEventListener('click', handleCopyWithVariables);
+        _initPanelMore();
         $('#footerExportBtn')?.addEventListener('click', handleSinglePromptExport);
         $('#footerMdBtn')?.addEventListener('click', () => {
             if (!state.isPremium) {
