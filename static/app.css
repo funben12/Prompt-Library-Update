@@ -637,43 +637,6 @@
     padding-bottom: var(--sp-3);
   }
 
-  .sidebar-licence-widget {
-    margin: 0 var(--sp-3) var(--sp-3);
-    padding: var(--sp-3);
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--ink-3);
-    border-radius: var(--radius);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-    font-size: 12px;
-  }
-  .sidebar-licence-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    cursor: pointer;
-  }
-  .sidebar-licence-header #licenceStatusText { flex: 1; }
-  .sidebar-licence-header .nav-icon-btn .chev { transition: transform var(--t-fast); }
-  .sidebar-licence-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin-top: var(--sp-2);
-  }
-  .sidebar-licence-body.collapsed { display: none; margin-top: 0; }
-  .sidebar-licence-widget #licenceStatusText { color: var(--ink-3); }
-  .sidebar-licence-widget .form-input { width: 100%; font-size: var(--fs-sm); }
-  .sidebar-licence-widget .btn { width: 100%; margin: 0; }
-  .sidebar-licence-widget #licenceActivateStatus {
-    font-size: 11px; color: var(--ink-3); text-align: center; min-height: 16px;
-  }
-  .sidebar-licence-widget .sidebar-licence-buy {
-    font-size: 11px; color: var(--ink-4); line-height: 1.5; margin: 0;
-  }
-  .sidebar-licence-widget .sidebar-licence-buy a { color: var(--accent); text-decoration: none; }
-
   .sidebar-footer {
     padding: var(--sp-3);
     border-top: 1px solid var(--line);
@@ -3174,52 +3137,10 @@
   .pg-note-input:focus { outline: none; border-color: var(--line); color: var(--ink); }
   .pg-note-input::placeholder { color: var(--ink-4); }
 
-  /* ── API Settings panel (pops up above sidebar footer) ──────────── */
-  #configPanel {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    width: var(--sidebar-w, 264px);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-top: 1px solid var(--line);
-    border-radius: var(--radius-lg, 10px) var(--radius-lg, 10px) 0 0;
-    box-shadow: 0 -4px 24px rgba(0,0,0,.14);
-    z-index: 200;
-    display: none;
-    flex-direction: column;
-    overflow: hidden;
-    max-height: 100vh;
-    max-height: 100dvh;
-    transform: translateY(100%);
-    transition: transform 0.2s ease;
-  }
-  #configPanel.open {
-    display: flex;
-    transform: translateY(0);
-  }
-  #configToggleBtn.active .material-symbols-outlined {
-    color: var(--accent);
-  }
-
   /* ── Config Panel internals ─────────────────────────────────────────────── */
-  .config-panel-header {
-    display: flex; align-items: center; gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-2);
-    flex-shrink: 0;
-  }
-  .config-panel-header h4 {
-    flex: 1; margin: 0;
-    font-size: var(--fs-sm); font-weight: 600; color: var(--ink);
-  }
   .config-panel-body {
-    padding: var(--sp-5) var(--sp-5) var(--sp-4);
+    padding: 0;
     display: flex; flex-direction: column; gap: var(--sp-4);
-    overflow-y: auto;
-    flex: 1;
-    min-height: 0;
   }
   .config-model-head {
     display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
@@ -11408,3 +11329,527 @@ body.plx-workspace-open{overflow:hidden}
 .ctxpick-foot { display: flex; justify-content: flex-end; font-size: 12px; color: var(--ink-3); }
 .ctxpick-foot select { margin-left: 6px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
 @media (prefers-reduced-motion: reduce) { .ctxpick-item, .ctxpick-item:hover, .ctxpick-item:active { transform: none; } }
+
+/* ============================================================================
+   MOTION AND UX PASS: library list, prompt editor, undo toast
+   Calm by default: no travel on hover, press shown by colour, one thing leads at a time.
+   ============================================================================ */
+:root {
+  --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-leave: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+/* Library: cards rise in 40ms apart (first six) when the view changes */
+@keyframes card-rise { from { opacity: 0; transform: translateY(8px); } }
+.prompt-card.stagger-in { animation: card-rise 220ms var(--ease-move) backwards; }
+
+/* Library: a wide row answers a press with colour, not scale */
+#promptsContainer.list-view .prompt-card:active { background: var(--surface-3); }
+
+/* Library: row actions stay still on hover, press shrinks a touch, hit area is 40px, Delete stands apart */
+.card-actions .icon-btn {
+  position: relative;
+  width: 32px; height: 32px;
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast), transform 150ms var(--ease-move);
+}
+.card-actions .icon-btn:hover { transform: none; box-shadow: none; }
+.card-actions .icon-btn:active { transform: scale(0.94); box-shadow: none; }
+.card-actions .icon-btn::after { content: ""; position: absolute; top: 50%; left: 50%; width: 36px; height: 40px; translate: -50% -50%; }
+.card-actions { gap: 4px; }
+.card-actions .icon-btn.danger { margin-left: 10px; }
+.card-actions .icon-btn.danger::before {
+  content: ""; position: absolute; left: -8px; top: 6px; bottom: 6px; width: 1px; background: var(--line);
+}
+#promptsContainer.list-view .card-actions { transform: translateX(6px); transition: opacity var(--t-fast), transform 150ms var(--ease-move); }
+#promptsContainer.list-view .prompt-card:hover .card-actions,
+#promptsContainer.list-view .prompt-card:focus-within .card-actions { transform: none; }
+
+/* Editor: opens from slightly below and leaves faster than it arrived */
+.modal-main-wrap { transition: transform 220ms var(--ease-move), opacity 160ms ease-out, width var(--t-slow) var(--ease-out-expo); }
+.modal-overlay.leaving .modal-main-wrap { animation-duration: 150ms; animation-timing-function: var(--ease-leave); }
+
+/* Editor: optional marker, inline errors */
+.form-label .opt { margin-left: 6px; font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-4); }
+.form-input.is-invalid, .form-textarea.is-invalid, #promptContent.is-invalid {
+  border-color: var(--danger);
+  animation: field-shake 360ms var(--ease-move);
+}
+#promptForm .is-invalid, #promptForm .is-invalid:focus { border-color: var(--danger); }
+#promptForm .is-invalid:focus { box-shadow: 0 0 0 3px var(--danger-soft); outline: none; }
+.field-msg { margin-top: 6px; font-size: var(--fs-sm); color: var(--danger); animation: field-msg-in 160ms var(--ease-move); }
+@keyframes field-shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-10px); } 30% { transform: translateX(10px); } 45% { transform: translateX(-6px); } 60% { transform: translateX(6px); } 80% { transform: translateX(-3px); } }
+@keyframes field-msg-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Undo toast */
+.toast-undo-btn {
+  margin-left: auto; padding: 4px 10px; border-radius: var(--r-sm);
+  font: inherit; font-weight: 600; color: var(--accent); background: transparent; border: 1px solid var(--line-strong);
+  cursor: pointer; transition: background var(--t-fast), transform 150ms var(--ease-move);
+}
+.toast-undo-btn:hover { background: var(--accent-soft); }
+.toast-undo-btn:active { transform: scale(0.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt-card.stagger-in, .form-input.is-invalid, .form-textarea.is-invalid, #promptContent.is-invalid, .field-msg { animation: none; }
+  #promptsContainer.list-view .card-actions { transform: none; }
+  .card-actions .icon-btn:active, .toast-undo-btn:active { transform: none; }
+}
+
+/* ============================================================================
+   DESIGN PASS (Charles design laws): library rows and prompt editor, current look kept
+   ============================================================================ */
+/* Library: the select box sits in the left gutter so title, description and meta share one edge (proximity, alignment) */
+.prompt-card .card-title-row { position: relative; }
+#promptsContainer.list-view .prompt-card .card-select { position: absolute; left: -21px; top: 50%; translate: 0 -50%; margin: 0; }
+/* Library: the meta line is text only, the icon beside "variables" decoded nothing */
+.card-meta-item > .material-symbols-outlined { display: none; }
+/* Library: Copy is the top task, so it is the one labelled action in the row */
+.card-actions .icon-btn.card-copy {
+  width: auto; padding: 0 12px 0 10px; gap: 6px;
+  display: inline-flex; align-items: center;
+  color: var(--accent); border-color: var(--accent-line, var(--accent)); background: var(--accent-soft);
+  font-size: var(--fs-sm); font-weight: 600;
+  margin-right: 8px;
+}
+.card-actions .icon-btn.card-copy:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.card-actions .icon-btn.card-copy::after { width: 100%; }
+.card-actions .icon-btn.card-copy .card-copy-label { line-height: 1; }
+
+/* Editor: the heading says it, so the caption goes; tools and Close stop looking alike */
+#promptModal .modal-header > div:first-child > p { display: none; }
+#promptModal .modal-panel-toggles { margin-right: var(--sp-2); padding-right: var(--sp-3); border-right: 1px solid var(--line); }
+
+/* ============================================================================
+   PROMPT EDITOR WORKBENCH: write on the left, details on the right, tools open over the details
+   One fixed size so nothing jumps when a tool opens. Motion tokens: --ease-move in, --ease-leave out.
+   ============================================================================ */
+#promptModal .modal-main-wrap { position: relative; width: min(1180px, 96vw); height: min(780px, 92vh); max-height: none; }
+#promptModal .modal-main-wrap.panel-open, #promptModal .modal-main-wrap.pvp-open { width: min(1180px, 96vw); }
+#promptModal .pe-box { flex: 1 1 auto; max-height: none; width: auto; min-width: 0; }
+#promptModal .pe-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Head: the title is the document, the description sits under it */
+#promptModal .pe-head { padding: var(--sp-4) var(--sp-5) var(--sp-3); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+#promptModal .pe-eyebrow { display: flex; align-items: center; justify-content: space-between; }
+#promptModal .pe-eyebrow h2 { font-family: var(--ff-body, inherit); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-variation-settings: normal; }
+#promptModal .pe-title, #promptModal .pe-desc { width: 100%; border: 0; background: transparent; box-shadow: none; padding: 4px 0; color: var(--ink); outline: none; border-radius: 0; resize: none; }
+#promptModal .pe-title { font-family: var(--ff-display); font-size: var(--fs-2xl, 28px); font-weight: 400; letter-spacing: -0.02em; line-height: 1.2; }
+#promptModal .pe-desc { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; field-sizing: content; min-height: 1.5em; max-height: 4.5em; }
+#promptModal .pe-title::placeholder, #promptModal .pe-desc::placeholder { color: var(--ink-4); }
+#promptModal .pe-title:focus-visible, #promptModal .pe-desc:focus-visible { box-shadow: 0 1px 0 var(--accent); }
+#promptModal .pe-title.is-invalid, #promptModal .pe-desc.is-invalid { box-shadow: 0 1px 0 var(--danger); }
+
+/* Two columns: the prompt gets the room, details stay in view */
+#promptModal .pe-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
+#promptModal .pe-write { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-3) var(--sp-5) var(--sp-3); gap: var(--sp-2); }
+#promptModal .pe-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+#promptModal .pe-bar .prompt-block-tabs { border: 0; background: transparent; padding: 0; gap: 2px; }
+#promptModal .pe-bar .prompt-block-tab { padding: 6px 10px; margin: 0; border-radius: var(--r-sm); border: 0; }
+#promptModal .pe-bar .prompt-block-tab.active { background: var(--accent-soft); }
+#promptModal .pe-insert { display: flex; align-items: center; gap: 6px; }
+#promptModal .pe-insert-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); margin-right: 2px; }
+#promptModal .pe-block { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#promptModal .pe-block .prompt-block-pane { flex: 1 1 auto; min-height: 0; padding: var(--sp-2); }
+#promptModal .pe-block .prompt-block-pane.active { display: flex; flex-direction: column; overflow-y: auto; }
+#promptModal .pe-block #ptab-system .editor-grid-2 { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
+#promptModal .pe-block #promptContent { height: 100%; min-height: 220px; resize: none; }
+#promptModal .pe-block #editorPreview { overflow-y: auto; }
+
+/* Blanks strip */
+#promptModal .pe-vars { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; }
+#promptModal .pe-vars-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
+#promptModal .pe-vars-chips { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; align-items: center; }
+#promptModal .pe-vars-none, #promptModal .pe-vars-more { font-size: var(--fs-sm); color: var(--ink-4); white-space: nowrap; }
+#promptModal .pe-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink-2); font: 500 12px var(--ff-mono, monospace); cursor: pointer; white-space: nowrap; transition: border-color 150ms ease, color 150ms ease, transform 150ms var(--ease-move); }
+#promptModal .pe-chip:hover { border-color: var(--accent); color: var(--accent); }
+#promptModal .pe-chip:active { transform: scale(0.96); }
+#promptModal .pe-chip.is-new { animation: pe-chip-in 200ms var(--ease-move) backwards; }
+@keyframes pe-chip-in { from { opacity: 0; transform: scale(0.85); } }
+
+/* Details rail */
+#promptModal .pe-rail { position: relative; border-left: 1px solid var(--line); background: var(--surface-2); min-height: 0; display: flex; flex-direction: column; }
+#promptModal .pe-rail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-5); }
+#promptModal .pe-sec { display: flex; flex-direction: column; gap: var(--sp-3); }
+#promptModal .pe-sec + .pe-sec { padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+#promptModal .pe-sec .form-group { margin: 0; }
+#promptModal .pe-sec-title { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+#promptModal .pe-inline { display: flex; gap: 6px; align-items: center; }
+#promptModal .pe-inline .form-input { flex: 1; min-width: 0; }
+#promptModal .pe-tags-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+#promptModal .pe-tags-head .form-label { margin: 0; }
+#promptModal .pe-tags-ai { display: inline-flex; gap: 4px; }
+#promptModal .pe-tags-ai .material-symbols-outlined { font-size: 14px; }
+#promptModal .pe-sec-more .advanced-section { margin: 0; }
+
+/* Tools slide in over the details rail: same footprint, no layout shift */
+#promptModal .modal-side-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 390px; min-width: 0; flex: none; border-left: 1px solid var(--line); background: var(--surface-2); z-index: 3; box-shadow: -12px 0 24px -16px oklch(0% 0 0 / 0.35);
+  visibility: hidden; opacity: 0; transform: translateX(16px); pointer-events: none;
+  transition: transform 150ms var(--ease-leave), opacity 0s linear 150ms, visibility 0s linear 150ms; }
+#promptModal .modal-side-panel.open { flex: none; min-width: 0; visibility: visible; opacity: 1; transform: none; pointer-events: auto;
+  transition: transform 220ms var(--ease-move), opacity 0s, visibility 0s; }
+#promptModal .modal-side-panel-inner { width: 100%; }
+#promptModal #promptVarPreviewPanel { right: 390px; left: auto; width: 320px; border-right: 0; z-index: 2; }
+#promptModal #promptVarPreviewPanel.open { border-right: 0; flex: none; min-width: 0; }
+#promptModal #promptVarPreviewPanel .modal-side-panel-inner { width: 100%; }
+#promptModal .cp-panel-body { min-width: 0; }
+
+/* Footer: say what to do next, save is the one filled button */
+#promptModal .pe-foot { gap: var(--sp-3); }
+#promptModal .pe-next { margin-right: auto; font-size: var(--fs-sm); color: var(--ink-3); transition: color 150ms ease; }
+#promptModal .pe-next.is-ready { color: var(--ink); }
+#promptModal .pe-kbd { font: 500 11px var(--ff-mono, monospace); color: var(--ink-4); }
+#promptModal .pe-box .btn:active, #promptModal .pe-insert .panel-toggle-btn:active { transform: scale(0.96); }
+
+@media (max-width: 900px) {
+  #promptModal .pe-layout { grid-template-columns: 1fr; overflow-y: auto; }
+  #promptModal .pe-rail { border-left: 0; border-top: 1px solid var(--line); }
+  #promptModal .pe-kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #promptModal .modal-side-panel, #promptModal .modal-side-panel.open { transition: none; transform: none; }
+  #promptModal .pe-chip.is-new { animation: none; }
+}
+
+/* Editor tweaks: panels live inside the layout so they stop above the footer; tiles fit the narrower panel */
+#promptModal .pe-layout { position: relative; }
+#promptModal .cp-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#promptModal .cp-tile-grid > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#promptModal .colour-swatches { gap: 5px; }
+#promptModal .colour-swatches .swatch { width: 22px; height: 22px; }
+#promptModal .pe-kbd { border: 0; background: none; }
+#promptModal .pe-head { padding-bottom: var(--sp-2); }
+
+#promptModal #varsCountBadge { display: none; }
+   LIBRARY WORKSPACE (desk view): cards on a recessed desk, a collection rail, focus and a docked detail panel
+   Uses existing tokens only. List and grid views are untouched: the desk parts are hidden there.
+   ============================================================================ */
+.prompt-card .card-cat, .prompt-card .card-snippet { display: none; }
+
+#promptsContainer.desk-view {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(272px, 100%), 1fr));
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  border-radius: var(--r-lg);
+  background: color-mix(in oklch, var(--bg), var(--ink) 3.5%);
+  box-shadow: inset 0 1px 3px color-mix(in oklch, var(--ink) 9%, transparent), inset 0 0 0 1px var(--line);
+}
+#promptsContainer.desk-view > :not(.prompt-card) { grid-column: 1 / -1; }
+
+#promptsContainer.desk-view .prompt-card {
+  position: relative;
+  display: flex; flex-direction: column;
+  min-height: 216px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  overflow: hidden;
+  content-visibility: auto; contain-intrinsic-size: auto 216px;
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--ink) 9%, transparent);
+  transition: transform 220ms var(--ease-move), box-shadow 220ms var(--ease-move), opacity 200ms var(--ease-move), border-color var(--t-fast);
+}
+#promptsContainer.desk-view .prompt-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#promptsContainer.desk-view .card-rule {
+  flex: none; width: auto; height: 3px; border-radius: 0;
+  background: oklch(58% 0.11 var(--ch, 190));
+}
+#promptsContainer.desk-view .prompt-card:not([data-cat]) .card-rule { background: var(--line-strong); }
+#promptsContainer.desk-view .prompt-card .card-rule[class*="c-"] { background: var(--line-strong); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-red    { background: var(--c-red); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-orange { background: var(--c-orange); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-yellow { background: var(--c-yellow); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-green  { background: var(--c-green); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-teal   { background: var(--c-teal); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-blue   { background: var(--c-blue); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-purple { background: var(--c-purple); }
+#promptsContainer.desk-view .prompt-card .card-rule.c-pink   { background: var(--c-pink); }
+
+#promptsContainer.desk-view .card-body { flex: 1; padding: var(--sp-3) var(--sp-4) var(--sp-4); gap: 8px; }
+#promptsContainer.desk-view .card-cat {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3);
+}
+#promptsContainer.desk-view .card-cat-dot { width: 7px; height: 7px; border-radius: 50%; background: oklch(58% 0.11 var(--ch, 190)); }
+#promptsContainer.desk-view .prompt-card:not([data-cat]) .card-cat-dot { background: var(--line-strong); }
+#promptsContainer.desk-view .card-title { -webkit-line-clamp: 2; line-clamp: 2; font-size: var(--fs-md); }
+#promptsContainer.desk-view .card-title-row { padding-left: 0; }
+#promptsContainer.desk-view .card-desc { -webkit-line-clamp: 1; line-clamp: 1; }
+#promptsContainer.desk-view .card-snippet {
+  display: block; margin: 0;
+  padding: 8px 10px;
+  max-height: 7.2em; overflow: hidden;
+  font-family: var(--ff-mono); font-size: 11.5px; line-height: 1.55; color: var(--ink-3);
+  white-space: pre-wrap; word-break: break-word;
+  background: color-mix(in oklch, var(--bg), var(--ink) 3%);
+  border-radius: var(--r-sm);
+  -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent);
+}
+.lw-var { color: var(--accent); font-weight: 600; }
+#promptsContainer.desk-view .card-meta { margin-top: auto; padding-top: 4px; transition: opacity 150ms var(--ease-move); }
+#promptsContainer.desk-view .card-tags { margin-top: 0 !important; transition: opacity 150ms var(--ease-move); }
+#promptsContainer.desk-view .card-select { position: absolute; top: 12px; right: 12px; left: auto; margin: 0; z-index: 2; }
+
+/* Contextual actions: they rise into the footer only when the card is hovered or focused */
+#promptsContainer.desk-view .card-actions {
+  display: flex; gap: 4px;
+  position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: var(--sp-3);
+  padding: 4px; margin: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
+  box-shadow: var(--shadow-md);
+  opacity: 0; transform: translateY(8px); pointer-events: none;
+  transition: opacity 150ms var(--ease-move), transform 200ms var(--ease-move);
+}
+#promptsContainer.desk-view .card-actions .icon-btn { opacity: 0; transform: translateY(4px); transition: opacity 150ms var(--ease-move), transform 200ms var(--ease-move), background var(--t-fast); }
+#promptsContainer.desk-view .card-actions .icon-btn.card-copy { margin-right: auto; }
+#promptsContainer.desk-view .prompt-card:focus-within .card-actions,
+#promptsContainer.desk-view .prompt-card:hover .card-actions { opacity: 1; transform: none; pointer-events: auto; }
+#promptsContainer.desk-view .prompt-card:focus-within .card-actions .icon-btn,
+#promptsContainer.desk-view .prompt-card:hover .card-actions .icon-btn { opacity: 1; transform: none; }
+#promptsContainer.desk-view .prompt-card:hover .card-actions .icon-btn:nth-child(2) { transition-delay: 20ms; }
+#promptsContainer.desk-view .prompt-card:hover .card-actions .icon-btn:nth-child(3) { transition-delay: 40ms; }
+#promptsContainer.desk-view .prompt-card:hover .card-actions .icon-btn:nth-child(4) { transition-delay: 60ms; }
+#promptsContainer.desk-view .prompt-card:hover .card-actions .icon-btn:nth-child(5) { transition-delay: 80ms; }
+#promptsContainer.desk-view .prompt-card:hover .card-actions .icon-btn:nth-child(6) { transition-delay: 100ms; }
+#promptsContainer.desk-view .prompt-card:hover .card-meta,
+#promptsContainer.desk-view .prompt-card:hover .card-tags,
+#promptsContainer.desk-view .prompt-card:focus-within .card-meta,
+#promptsContainer.desk-view .prompt-card:focus-within .card-tags { opacity: 0; }
+
+@media (hover: hover) and (pointer: fine) {
+  #promptsContainer.desk-view .prompt-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--line-strong);
+    box-shadow: 0 10px 22px -10px color-mix(in oklch, var(--ink) 30%, transparent), 0 2px 4px color-mix(in oklch, var(--ink) 8%, transparent);
+  }
+}
+#promptsContainer.desk-view .prompt-card:active { transform: translateY(-1px) scale(0.985); transition-duration: 90ms; }
+
+/* Focus: the chosen card steps forward, the rest recede together */
+#promptsContainer.desk-view.has-focus .prompt-card:not(.active) { opacity: 0.55; }
+#promptsContainer.desk-view.has-focus .prompt-card:not(.active):hover,
+#promptsContainer.desk-view.has-focus .prompt-card:not(.active):focus-within { opacity: 0.92; }
+#promptsContainer.desk-view .prompt-card.active {
+  transform: translateY(-4px) scale(1.012);
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--accent), 0 16px 30px -12px color-mix(in oklch, var(--accent) 45%, transparent);
+  transition-timing-function: cubic-bezier(0.34, 1.3, 0.64, 1);
+  transition-duration: 280ms;
+  z-index: 1;
+}
+
+/* Copy feedback: a ring and a badge, then gone */
+#promptsContainer.desk-view .prompt-card.lw-copied { animation: lw-ring 900ms var(--ease-move); }
+#promptsContainer.desk-view .prompt-card.lw-copied::after {
+  content: "Copied"; position: absolute; top: 12px; right: 12px; z-index: 3;
+  padding: 3px 9px; border-radius: 99px;
+  font-size: 11px; font-weight: 600; color: var(--surface); background: var(--accent);
+  animation: lw-badge 1400ms var(--ease-move) both;
+}
+@keyframes lw-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes lw-badge { 0% { opacity: 0; transform: scale(0.7); } 14% { opacity: 1; transform: scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateY(-4px); } }
+
+/* The detail panel docks beside the desk instead of covering it */
+@media (min-width: 1100px) {
+  body.detail-open #content { padding-right: calc(var(--detail-w) + var(--sp-5)); }
+}
+
+/* Collection rail */
+.lw-rail {
+  position: relative; display: flex; align-items: center; gap: 4px;
+  overflow-x: auto; scrollbar-width: none;
+  padding: 2px 0 var(--sp-3);
+}
+.lw-rail::-webkit-scrollbar { display: none; }
+.lw-rail[hidden] { display: none; }
+.lw-ink {
+  position: absolute; left: 0; top: 2px; height: 34px;
+  border-radius: 99px; background: var(--accent-soft); border: 1px solid var(--accent-line);
+  transition: transform 280ms var(--ease-move), width 280ms var(--ease-move);
+  pointer-events: none;
+}
+.lw-chip {
+  position: relative; z-index: 1; flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 12px; border-radius: 99px;
+  border: 1px solid transparent; background: transparent;
+  font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2);
+  cursor: pointer;
+  transition: color var(--t-fast), background var(--t-fast), transform 150ms var(--ease-move);
+}
+.lw-chip:hover { background: var(--surface-3); color: var(--ink); }
+.lw-chip.is-on, .lw-chip.is-on:hover { background: transparent; color: var(--accent); font-weight: 600; }
+.lw-chip:active { transform: scale(0.97); }
+.lw-chip:focus-visible { outline: none; box-shadow: var(--ring); }
+.lw-dot { width: 8px; height: 8px; border-radius: 50%; background: oklch(58% 0.11 var(--ch, 190)); }
+.lw-chip-n { font-family: var(--ff-mono); font-size: 11px; color: var(--ink-4); }
+.lw-more { flex: none; margin-left: 6px; font-size: var(--fs-xs); color: var(--ink-4); }
+
+/* View transitions: cards glide to their new places */
+::view-transition-group(*) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  #promptsContainer.desk-view .prompt-card, #promptsContainer.desk-view .card-actions, #promptsContainer.desk-view .card-actions .icon-btn,
+  .lw-ink, .lw-chip { transition: none; }
+  #promptsContainer.desk-view .prompt-card:hover, #promptsContainer.desk-view .prompt-card:active, #promptsContainer.desk-view .prompt-card.active { transform: none; }
+  #promptsContainer.desk-view .prompt-card.lw-copied, #promptsContainer.desk-view .prompt-card.lw-copied::after { animation: none; }
+  #promptsContainer.desk-view .prompt-card.lw-copied::after { opacity: 1; }
+  ::view-transition-group(*), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+
+/* Editor grows out of the card it was opened from, and returns to it (origin set in _peOriginFromCard).
+   Plain opens (new prompt) rise 8px; both use keyframes because a display change cannot run a transition. */
+#promptModal.active .modal-main-wrap { animation: pe-rise 200ms var(--ease-move) backwards; }
+#promptModal.from-card.active .modal-main-wrap { animation: pe-grow 240ms var(--ease-move) backwards; }
+#promptModal.from-card.leaving .modal-main-wrap { animation: pe-return 160ms var(--ease-leave) forwards; }
+@keyframes pe-rise { from { opacity: 0; transform: scale(0.97) translateY(8px); } }
+@keyframes pe-grow { from { opacity: 0; transform: scale(0.9); } }
+@keyframes pe-return { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.9); } }
+@media (prefers-reduced-motion: reduce) { #promptModal.active .modal-main-wrap, #promptModal.from-card.active .modal-main-wrap { animation: none; } }
+/* Detail panel starts below the header so header controls are never covered */
+#detailPanel { top: var(--lw-hdr, 0px); }
+
+/* ============================================================================
+   WORKSHOP: stage strip, starters, rail tabs, material ghost. Idea, Build, Blanks, Check, File.
+   ============================================================================ */
+#promptModal .pe-eyebrow { gap: var(--sp-4); }
+#promptModal .pe-stages { position: relative; display: flex; gap: 2px; margin-left: auto; padding-bottom: 6px; }
+#promptModal .pe-stage { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 6px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; border-radius: var(--r-sm); transition: color 150ms ease, background 150ms ease, transform 150ms var(--ease-move); }
+#promptModal .pe-stage:hover { color: var(--ink); background: var(--surface-2); }
+#promptModal .pe-stage:active { transform: scale(0.96); }
+#promptModal .pe-stage.active { color: var(--ink); }
+#promptModal .pe-stage-n { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 11px var(--ff-mono, monospace); border: 1px solid var(--line-strong, var(--line)); color: var(--ink-3); transition: background 200ms var(--ease-move), color 200ms var(--ease-move), border-color 200ms var(--ease-move); }
+#promptModal .pe-stage.done .pe-stage-n { background: var(--accent); border-color: var(--accent); color: #fff; }
+#promptModal .pe-stage.pop .pe-stage-n { animation: pe-pop 260ms var(--ease-move); }
+@keyframes pe-pop { 40% { transform: scale(1.22); } }
+#promptModal .pe-stage-v { font: 600 11px var(--ff-mono, monospace); color: var(--accent); }
+#promptModal .pe-stage-v:empty { display: none; }
+#promptModal .pe-stage-mark { position: absolute; left: 0; bottom: 0; width: 100px; height: 2px; background: var(--accent); border-radius: 2px; transform-origin: left center; transform: translateX(var(--mx, 0px)) scaleX(var(--ms, 0)); transition: transform 240ms var(--ease-move); }
+@media (max-width: 1000px) { #promptModal .pe-stage-t { display: none; } }
+
+/* Starters: shown while the bench is empty */
+#promptModal .pe-starters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#promptModal .pe-starters[hidden] { display: none; }
+#promptModal .pe-starters-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
+#promptModal .pe-starter { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px dashed var(--line-strong, var(--line)); background: transparent; color: var(--ink-2); font-size: var(--fs-sm); cursor: pointer; transition: border-color 150ms ease, color 150ms ease, transform 150ms var(--ease-move); }
+#promptModal .pe-starter .material-symbols-outlined { font-size: 15px; }
+#promptModal .pe-starter:hover { border-color: var(--accent); color: var(--accent); }
+#promptModal .pe-starter:active { transform: scale(0.96); }
+#promptModal .pe-starters-or { font-size: var(--fs-sm); color: var(--ink-4); }
+
+/* Blanks strip: add a blank in one click */
+#promptModal .pe-addblank { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px 2px 4px; border-radius: 999px; border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color 150ms ease, color 150ms ease, transform 150ms var(--ease-move); }
+#promptModal .pe-addblank .material-symbols-outlined { font-size: 15px; }
+#promptModal .pe-addblank:hover { border-color: var(--accent); color: var(--accent); }
+#promptModal .pe-addblank:active { transform: scale(0.96); }
+
+/* Rail tabs replace the closed More section: File, Score, Tokens, Chain, Notes */
+#promptModal .pe-rail-tabs { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 0 var(--sp-2); border-bottom: 1px solid var(--line); background: transparent; }
+#promptModal .pe-rail-tabs .editor-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 2px 7px; font-size: 11px; white-space: nowrap; }
+#promptModal .pe-rail-tabs .editor-tab .material-symbols-outlined { font-size: 17px; }
+#promptModal .pe-rail-scroll > .editor-pane.active { display: flex; flex-direction: column; gap: var(--sp-5); }
+#promptModal .pe-rail-scroll > .editor-pane:not(.pe-pane-file).active { display: block; }
+#promptModal .pe-rail-scroll > .editor-pane.active { animation: pe-pane-in 180ms var(--ease-move) backwards; }
+@keyframes pe-pane-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* The chosen material flies to the prompt */
+.pe-ghost { position: fixed; left: 0; top: 0; z-index: 400; pointer-events: none; padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-md, 0 6px 16px oklch(0% 0 0 / 0.25)); will-change: transform, opacity; }
+@media (prefers-reduced-motion: reduce) { #promptModal .pe-stage-mark, #promptModal .pe-stage-n { transition: none; } #promptModal .pe-stage.pop .pe-stage-n, #promptModal .pe-rail-scroll > .editor-pane.active, #promptModal .pe-chip.is-new { animation: none; } }
+#promptModal .pe-pane-file .pe-sec-title { display: none; }
+#promptModal .pe-pane-file { gap: var(--sp-4); }
+#promptModal .pe-pane-file .pe-sec { gap: var(--sp-3); }
+#promptModal .pe-pane-file .pe-sec + .pe-sec { padding-top: var(--sp-3); }
+#promptModal .pe-rail-scroll { padding: var(--sp-3) var(--sp-4); }
+
+/* Editor perf: skip layout and paint for off-screen component categories and tiles */
+#promptModal .cp-cat-section { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+#promptModal .pcw-block-tile { content-visibility: auto; contain-intrinsic-size: auto 38px; }
+#promptModal .cp-more { grid-column: 1 / -1; padding: 6px 8px; font: inherit; font-size: var(--fs-sm); color: var(--accent); background: transparent; border: 1px dashed var(--line); border-radius: var(--r-sm); cursor: pointer; }
+#promptModal .cp-more:hover { background: var(--surface-2); }
+
+/* ============================================================================
+   USE PANEL: the right panel where a prompt is filled and used.
+   Order: fill the blanks, then the template, then the result dock (always in view).
+   ============================================================================ */
+#detailPanel .detail-header { padding: var(--sp-3) var(--sp-4); }
+#detailPanel .detail-more-wrap { position: relative; }
+#detailPanel .detail-more { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; min-width: 196px; padding: 6px; background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-md); box-shadow: var(--shadow-lg); transform-origin: top left; animation: use-pop 140ms var(--ease-out-expo) backwards; }
+#detailPanel .detail-more[hidden] { display: none; }
+#detailPanel .detail-more button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; background: transparent; border-radius: var(--r-sm); color: var(--ink-2); font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+#detailPanel .detail-more button .material-symbols-outlined { font-size: 18px; color: var(--ink-3); }
+#detailPanel .detail-more button:hover, #detailPanel .detail-more button:focus-visible { background: var(--surface-2); color: var(--ink); outline: none; }
+#detailPanel .detail-more button.danger, #detailPanel .detail-more button.danger .material-symbols-outlined { color: var(--danger, #b3261e); }
+#detailPanel .detail-more button.premium-locked { opacity: 1; pointer-events: auto; }
+#detailPanel .detail-more-sep { height: 1px; margin: 5px 4px; background: var(--line); }
+@keyframes use-pop { from { opacity: 0; transform: scale(0.94) translateY(-4px); } }
+
+#detailPanel .detail-tab .lock { display: none; }
+#detailPanel .detail-tab { padding: 11px 12px; }
+
+#detailPanel #detailBody { padding: var(--sp-4) var(--sp-4) var(--sp-5); }
+#detailPanel #detailTitle { font-size: var(--fs-lg, 22px); line-height: 1.2; margin: 0 0 var(--sp-1); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#detailPanel #detailDesc { margin: 0 0 var(--sp-4); color: var(--ink-3); font-size: var(--fs-sm); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+#detailPanel .detail-chips { margin-bottom: var(--sp-2); }
+
+#detailPanel .use-step-head { display: flex; align-items: baseline; justify-content: space-between; margin: var(--sp-3) 0 var(--sp-2); }
+#detailPanel .use-step-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+#detailPanel .use-step-count { font: 600 12px var(--ff-mono, monospace); color: var(--ink-3); }
+#detailPanel #usePromptSection { margin-top: 0; }
+#detailPanel .var-fill-progress-bar { margin-bottom: var(--sp-2); }
+#detailPanel .var-fill-progress-fill { transition: width 320ms var(--ease-out-expo); }
+
+/* Blanks as a numbered form: flat rows, a quiet rule between them, no boxes */
+#detailPanel #variableFields { counter-reset: usevar; }
+#detailPanel .var-field { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; overflow: visible; }
+#detailPanel .var-field.is-filled { background: transparent; border-color: var(--line); }
+#detailPanel .var-field-label { min-height: 38px; padding: 8px 2px; }
+#detailPanel .var-field-label:hover { background: transparent; }
+#detailPanel .var-field-label:hover .var-field-name { color: var(--ink); }
+#detailPanel .var-field-name::before { counter-increment: usevar; content: counter(usevar); display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; font: 600 10px var(--ff-mono, monospace); color: var(--ink-3); border: 1px solid var(--line-strong, var(--line)); transition: background 200ms var(--ease-out-expo), color 200ms var(--ease-out-expo), border-color 200ms var(--ease-out-expo); vertical-align: 1px; }
+#detailPanel .var-field.is-filled .var-field-name::before { background: var(--accent); border-color: var(--accent); color: #fff; }
+#detailPanel .var-field-icon { display: none; }
+#detailPanel .var-field-type { background: transparent; padding: 0; opacity: 0.7; }
+#detailPanel .var-field-check { display: none; }
+#detailPanel .var-field-body { padding: 0 2px var(--sp-3); }
+
+/* Template folds away while there are blanks to fill */
+#detailPanel .use-template { margin-top: var(--sp-4); border-top: 1px solid var(--line); }
+#detailPanel .use-template > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) 2px; cursor: pointer; }
+#detailPanel .use-template > summary::-webkit-details-marker { display: none; }
+#detailPanel .use-template > summary .vars-badge { margin-left: auto; }
+#detailPanel .use-template-chev { font-size: 18px; color: var(--ink-4); transition: transform 180ms var(--ease-out-expo); }
+#detailPanel .use-template[open] .use-template-chev { transform: rotate(180deg); }
+#detailPanel .use-template > summary:hover .use-step-label { color: var(--ink); }
+#detailPanel #detailPromptText { max-height: 46vh; overflow-y: auto; }
+
+/* Facts: one quiet line instead of a four tile grid */
+#detailPanel .use-facts { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
+#detailPanel .use-facts .meta-cell { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: transparent; border: 0; box-shadow: none; }
+#detailPanel .use-facts .meta-cell .material-symbols-outlined { font-size: 14px; }
+#detailPanel .use-facts .meta-value { color: var(--ink-2); font-weight: 600; }
+#detailPanel .use-facts .meta-label { color: var(--ink-3); }
+
+/* Result dock: the finished prompt and the one primary action, always in view */
+#detailPanel .use-dock { flex-direction: column; align-items: stretch; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+#detailPanel[data-tab]:not([data-tab="prompt"]) .use-dock { display: none; }
+#detailPanel .use-dock .var-preview-wrap { margin: 0; }
+#detailPanel .use-dock .var-preview-label { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 0 0 var(--sp-1); padding: 2px 0; border: 0; background: transparent; cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+#detailPanel .use-dock .var-preview-label .material-symbols-outlined { font-size: 18px; transition: transform 200ms var(--ease-out-expo); }
+#detailPanel .use-dock .var-preview-wrap.expanded .var-preview-label .material-symbols-outlined { transform: rotate(180deg); }
+#detailPanel .use-dock .var-preview-box { max-height: 2.9em; overflow: hidden; transition: max-height 260ms var(--ease-out-expo); mask-image: linear-gradient(to bottom, #000 55%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+#detailPanel .use-dock .var-preview-wrap.expanded .var-preview-box { max-height: 30vh; overflow-y: auto; mask-image: none; -webkit-mask-image: none; }
+#detailPanel .use-dock #copyToClipboardBtn { flex: none; width: 100%; justify-content: center; gap: 8px; min-height: 42px; position: relative; }
+#detailPanel .use-dock #copyToClipboardBtn:active { transform: scale(0.98); }
+#detailPanel .use-kbd { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font: 600 10px var(--ff-mono, monospace); letter-spacing: 0.02em; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: color-mix(in srgb, currentColor 14%, transparent); opacity: 0.9; }
+#detailPanel .use-dock #copyToClipboardBtn.pulse { animation: use-ready 420ms var(--ease-out-expo); }
+#detailPanel .use-dock #copyToClipboardBtn.is-copied { animation: use-copied 300ms var(--ease-out-expo); }
+@keyframes use-ready { 35% { transform: scale(1.03); } }
+@keyframes use-copied { 0% { transform: scale(0.97); } 55% { transform: scale(1.025); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  #detailPanel .detail-more, #detailPanel .use-dock #copyToClipboardBtn.pulse, #detailPanel .use-dock #copyToClipboardBtn.is-copied { animation: none; }
+  #detailPanel .var-fill-progress-fill, #detailPanel .use-dock .var-preview-box, #detailPanel .use-template-chev { transition: none; }
+}
+#detailPanel .use-facts .meta-label { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 400; margin: 0; }
