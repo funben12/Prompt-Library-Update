@@ -997,3 +997,10 @@ Use panel follow-ups (2026-12-30): blanks in the Use panel now follow the prompt
 - **Rule:** after any change to `static/components-data.js`, run `node tests/builder-showcases/validate.js`. Showcases name records by category and label.
 - **Running Python tests in a cloud session:** `pip install playwright==1.63.0` in a venv and set `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`.
 - Backups: `_rollbacks/*13-12-2026-pre-*`.
+## Telegram Mini App, phase 1 (added 2026-12-21)
+
+- A separate static app in `telegram-mini-app/` (own folder, not part of the desktop build, no new dependency, no schema change). Phone-first library for Telegram users: browse, search, save, fill `[[blanks]]`, copy, add and edit.
+- Storage: DeviceStorage with localStorage fallback, mirrored to Telegram CloudStorage in 4000 character parts (`lib_0..lib_n`, index `lib_idx` written last). Export and import use the Prompt Library Pro shape (`{prompts:[...]}`, plus our `uid`), so a Mini App backup imports into the desktop `/api/import`. Markdown import mirrors the desktop parser.
+- Phase 2 hook: `PLBackup.provider` in `js/store.js`. Serverless is waitlisted. No bot token anywhere in the code.
+- Published by `.github/workflows/telegram-mini-app-pages.yml` (GitHub Pages, source set to GitHub Actions by hand). Address: `https://funben12.github.io/Prompt-Library-Update/`.
+- Checked: `node tests/core.test.js` (10) and `node tests/e2e.js` (18, Chromium with a Telegram stand in). Not checked in real Telegram on iOS or Android.
