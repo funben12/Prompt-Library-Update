@@ -114,6 +114,133 @@
   }
   const IDLE = 'rotateX(-24deg) rotateY(-34deg)';
 
+  // ---- solid die: a ray marched rounded cube drawn with WebGL, posed by the same CSS matrix the DOM faces use ----
+  // The DOM faces stay in the page (they carry the pose, the winning face and the values) but are hidden while this draws.
+  // One shared WebGL context renders every die and copies the picture into that die's own 2D canvas. No WebGL: the DOM faces show as before.
+  const GLV = 'attribute vec2 aP;varying vec2 vP;void main(){gl_Position=vec4(aP,0.,1.);vP=aP*1.75;}';
+  const GLF = `precision highp float;
+varying vec2 vP;uniform float uCam,uWin;uniform mat3 uRot;uniform vec3 uBody,uInk,uAcc;uniform vec3 uN[6],uU[6],uD[6];uniform sampler2D uTex;
+const float RR=0.3;
+float sdf(vec3 p){vec3 q=abs(p)-vec3(1.-RR);return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-RR;}
+void main(){
+  vec3 C=vec3(0.,0.,uCam),pt=vec3(vP.x,-vP.y,0.),rd=normalize(pt-C);
+  vec3 ro=C*uRot,rdo=rd*uRot;
+  float t=uCam-1.9,tmax=uCam+1.9;bool hit=false;vec3 p=ro;
+  for(int i=0;i<72;i++){p=ro+rdo*t;float d=sdf(p);if(d<0.0008){hit=true;break;}t+=d;if(t>tmax)break;}
+  if(!hit){gl_FragColor=vec4(0.);return;}
+  vec2 e=vec2(0.002,0.);
+  vec3 no=normalize(vec3(sdf(p+e.xyy)-sdf(p-e.xyy),sdf(p+e.yxy)-sdf(p-e.yxy),sdf(p+e.yyx)-sdf(p-e.yyx)));
+  vec3 n=uRot*no;
+  float best=-2.,bk=0.;
+  for(int k=0;k<6;k++){float s=dot(no,uN[k]);if(s>best){best=s;bk=float(k);}}
+  vec3 fu=vec3(0.),fd=vec3(0.);
+  for(int k=0;k<6;k++){if(float(k)==bk){fu=uU[k];fd=uD[k];}}
+  vec2 uv=vec2(dot(p,fu),dot(p,fd));
+  float plateau=smoothstep(0.9,0.99,best);
+  vec2 tt=clamp(uv*.5+.5,.012,.988);
+  vec2 tile=vec2(mod(bk,4.),floor(bk/4.));
+  float ink=texture2D(uTex,(tile+tt)/vec2(4.,2.)).a*plateau;
+  bool win=abs(bk-uWin)<.5;
+  float ed=max(abs(uv.x),abs(uv.y));
+  float rs=length(max(abs(uv)-.46,0.))-.22;float ring=win?(1.-smoothstep(.0,.035,abs(rs)))*plateau:0.;
+  vec3 L=normalize(vec3(-.5,-.7,.55)),V=vec3(0.,0.,1.),H=normalize(L+V);
+  vec3 alb=win?mix(uBody,vec3(1.),.4):uBody;
+  float lit=mix(.6,1.1,dot(n,L)*.5+.5)+.07*max(-n.y,0.)-.1*max(n.y,0.);
+  vec3 col=alb*lit;
+  col+=pow(max(dot(n,H),0.),34.)*.42;
+  float fr=1.-max(dot(n,V),0.);col*=1.-.2*fr*fr;
+  col=mix(col,(win?uAcc:uInk)*(.8+.2*lit),ink);
+  col=mix(col,uAcc,ring*.7);
+  gl_FragColor=vec4(col,1.);
+}`;
+  const GL = { ok: null };
+  function glInit() {
+    if (GL.ok !== null) return GL.ok;
+    GL.ok = false;
+    try {
+      const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+      if (!gl) return false;
+      const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, mk(gl.VERTEX_SHADER, GLV)); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, GLF)); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+      gl.useProgram(pr);
+      const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const a = gl.getAttribLocation(pr, 'aP'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+      const u = {}; ['uCam', 'uWin', 'uRot', 'uBody', 'uInk', 'uAcc', 'uN', 'uU', 'uD', 'uTex'].forEach(k => { u[k] = gl.getUniformLocation(pr, k); });
+      const g6 = geom(6), N = [], U = [], D = [];
+      g6.faces.forEach(f => { N.push(...f.fr.n); U.push(...f.fr.u); D.push(...f.fr.d); });
+      gl.uniform3fv(u.uN, new Float32Array(N)); gl.uniform3fv(u.uU, new Float32Array(U)); gl.uniform3fv(u.uD, new Float32Array(D)); gl.uniform1i(u.uTex, 0);
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      const probe = document.createElement('i'), cc = document.createElement('canvas').getContext('2d');
+      cc.canvas.width = cc.canvas.height = 1;
+      Object.assign(GL, { ok: true, cv, gl, u, probe, cc });
+    } catch (err) { GL.ok = false; GL.err = String(err && err.message || err); try { console.warn('die gl', GL.err); } catch (_) {} }
+    return GL.ok;
+  }
+  // a CSS colour (any syntax the page uses) as 0 to 1 red, green, blue
+  function glColour(host, name, fallback) {
+    try {
+      const p = GL.probe; host.appendChild(p); p.style.cssText = `position:absolute;visibility:hidden;color:var(${name})`;
+      const c = getComputedStyle(p).color; host.removeChild(p);
+      GL.cc.clearRect(0, 0, 1, 1); GL.cc.fillStyle = '#808080'; GL.cc.fillStyle = c; GL.cc.fillRect(0, 0, 1, 1);
+      const d = GL.cc.getImageData(0, 0, 1, 1).data;
+      return [d[0] / 255, d[1] / 255, d[2] / 255];
+    } catch (_) { return fallback; }
+  }
+  // draw each face's pips or words (read from the DOM face) into one 4 x 2 sheet of 256 px tiles; only the alpha is used
+  function glSheet(cube, R) {
+    const cv = cube._sheet || (cube._sheet = Object.assign(document.createElement('canvas'), { width: 1024, height: 512 })), c = cv.getContext('2d');
+    c.clearRect(0, 0, 1024, 512); c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const ff = getComputedStyle(document.documentElement).getPropertyValue('--ff-mono').trim() || 'monospace', k = 128 / R;
+    cube.querySelectorAll('.vd3-f').forEach(f => {
+      const i = +f.dataset.i, ox = (i % 4) * 256 + 128, oy = Math.floor(i / 4) * 256 + 128, h = (+f.getAttribute('width') || 0) / 2;
+      f.querySelectorAll('circle').forEach(ci => { c.beginPath(); c.arc(ox + (+ci.getAttribute('cx') - h) * k, oy + (+ci.getAttribute('cy') - h) * k, +ci.getAttribute('r') * k, 0, 6.2832); c.fill(); });
+      const tx = f.querySelector('text');
+      if (tx) { c.font = `700 ${(+tx.getAttribute('font-size') || 12) * k}px ${ff}`; tx.querySelectorAll('tspan').forEach(ts => c.fillText(ts.textContent, ox + (+ts.getAttribute('x') - h) * k, oy + (+ts.getAttribute('y') - h) * k)); }
+    });
+    return cv;
+  }
+  function glPaint(cube, mx) {
+    const cvs = cube.parentNode && cube.parentNode.querySelector('.vd3-gl');
+    if (!cvs || !GL.ok) return;
+    const t0 = performance.now(), { gl, u } = GL, R = +cube.dataset.r || 38, px = Math.round(3.5 * R * (GL.ss || 2));
+    if (cvs.width !== px) { cvs.width = cvs.height = px; }
+    if (GL.cv.width !== px) { GL.cv.width = GL.cv.height = px; }
+    const faces = Array.from(cube.children), old = cube._kids;
+    if (!old || old.length !== faces.length || faces.some((f, i) => f !== old[i])) {
+      cube._kids = faces;
+      if (!cube._tex) cube._tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, cube._tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, glSheet(cube, R));
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } else { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, cube._tex); }
+    // colours follow the theme: read again only when the page's theme classes change
+    const th = document.documentElement.className + '|' + document.body.className + '|' + document.documentElement.getAttribute('data-theme');
+    if (cube._th !== th || !cube._col) { cube._th = th; cube._col = [glColour(cube, '--surface-2', [.9, .88, .85]), glColour(cube, '--ink', [.07, .1, .17]), glColour(cube, '--accent', [.0, .4, .38])]; }
+    const w = cube.querySelector('.vd3-f.win');
+    gl.viewport(0, 0, px, px); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1f(u.uCam, 640 / R); gl.uniform1f(u.uWin, w ? +w.dataset.i : -1);
+    gl.uniformMatrix3fv(u.uRot, false, new Float32Array([mx.m11, mx.m12, mx.m13, mx.m21, mx.m22, mx.m23, mx.m31, mx.m32, mx.m33]));
+    gl.uniform3fv(u.uBody, cube._col[0]); gl.uniform3fv(u.uInk, cube._col[1]); gl.uniform3fv(u.uAcc, cube._col[2]);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const c2 = cvs.getContext('2d'); c2.clearRect(0, 0, px, px); c2.drawImage(GL.cv, 0, 0);
+    // a PC without a graphics chip draws WebGL on the processor: when frames cost too much, draw smaller, and past that give the page back its flat faces
+    const now = performance.now();
+    // cost of a whole frame: every die painted in the same animation frame counts together
+    const fk = document.timeline.currentTime;
+    if (fk !== GL.fk) { if (GL.fk != null) { GL.ms = GL.ms == null ? GL.acc : GL.ms * 0.85 + GL.acc * 0.15; GL.n = (GL.n || 0) + 1; } GL.fk = fk; GL.acc = 0; }
+    GL.acc += now - t0;
+    if (GL.n > 24 && GL.ms > 11) {
+      GL.n = 0; GL.ms = null;
+      if ((GL.ss || 2) > 1) GL.ss = 1; else { GL.ok = false; document.querySelectorAll('.vd3-gl-on').forEach(x => x.classList.remove('vd3-gl-on')); }
+    }
+  }
+
   // ---- dice markup ----
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const baseR = n => (n <= 8 ? 34 : n <= 20 ? 38 : n <= 50 ? 42 : 46);
@@ -122,7 +249,7 @@
   // a d4 sits low with a corner pointing down, so its row is a little taller and the corner never touches the table's edge
   function dims(sides, count, R) {
     if (!R) R = Math.round(baseR(sides) * scaleFor(count) * 10) / 10;
-    return { R, cw: Math.round(2.6 * R + 8), ch: Math.round((sides === 4 ? 5 : 4.6) * R), cy: (sides === 4 ? 3.05 : 2.7) * R, ty: 3.7 * R };
+    return { R, cw: Math.round(2.6 * R + 8), ch: Math.round((sides === 4 ? 5 : 4.2) * R), cy: (sides === 4 ? 3.05 : 2.45) * R, ty: (sides === 4 ? 3.7 : 3.45) * R };
   }
   const ROUND = 0.2;
   function faceSvg(g, i, text, R, pips) {
@@ -156,7 +283,8 @@
     const g = geom(sides);
     // a d4's corners reach three times its inner radius, so its body is drawn smaller to sit on the table like the others
     const R = sides === 4 ? d.R * 0.6 : d.R;
-    return `<div class="vd3-cube" data-faces="${g.count}" data-sides="${sides}" style="transform:${pose}">${g.faces.map((_, i) => faceSvg(g, i, labels[g.label[i] % Math.max(1, labels.length)], R, pips)).join('')}</div>`;
+    const gl = sides === 6 && glInit();
+    return `<div class="vd3-cube${gl ? ' vd3-gl-on' : ''}" data-r="${R}" data-faces="${g.count}" data-sides="${sides}" style="transform:${pose}">${g.faces.map((_, i) => faceSvg(g, i, labels[g.label[i] % Math.max(1, labels.length)], R, pips)).join('')}</div>${gl ? '<canvas class="vd3-gl" aria-hidden="true"></canvas>' : ''}`;
   }
   function cellHtml(sides, labels, d, k, pips) {
     return `<span class="vd-die vd3-cell" style="--k:${k};width:${d.cw}px;height:${d.ch}px;--cy:${f4(d.cy)}px;--ty:${f4(d.ty)}px;--R:${d.R}px"><i class="vd3-shadow"></i><span class="vd3-fly">${cubeHtml(sides, labels, d, IDLE, pips)}</span></span>`;
@@ -342,6 +470,7 @@
   function relight(cube) {
     let mx = null;
     try { const t = getComputedStyle(cube).transform; mx = new DOMMatrix(t && t !== 'none' ? t : IDLE); } catch (_) { return; }
+    if (cube.classList.contains('vd3-gl-on')) { try { glPaint(cube, mx); } catch (err) { cube.classList.remove('vd3-gl-on'); try { console.warn('die paint', err && err.message); } catch (_) {} } }
     cube.querySelectorAll('.vd3-f').forEach(f => {
       if (!f._n) f._n = String(f.dataset.n || '0,0,1').split(',').map(Number);
       const p = mx.transformPoint({ x: f._n[0], y: f._n[1], z: f._n[2], w: 0 }), w = unit([p.x, p.y, p.z]), d = dot(w, LIGHT);
@@ -447,11 +576,14 @@
 .vd-stage{display:flex;flex-direction:column;align-items:center;overflow:hidden;border-radius:var(--r-md);background:var(--surface)}
 .vd3-rows{width:100%}
 .vd3-row{position:relative;display:flex;justify-content:center;width:100%}
-.vd3-row:first-child{margin-top:calc(var(--rowty,0px) * .5)}
+.vd3-row:first-child{margin-top:calc(var(--rowty,0px) * .15)}
 .vd3-row::before{content:'';position:absolute;left:0;right:0;bottom:0;top:calc(var(--rowty,0px));background:var(--surface-3);border-top:1px solid var(--line)}
 .vd3-cell{position:relative;display:block;flex:none;perspective:640px;perspective-origin:50% 30%}
 .vd3-fly{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 75%}
 .vd3-cube{position:absolute;left:50%;top:var(--cy);width:0;height:0;transform-style:preserve-3d}
+.vd3-gl{position:absolute;left:50%;top:var(--cy);width:calc(var(--R) * 3.5);height:calc(var(--R) * 3.5);margin:calc(var(--R) * -1.75) 0 0 calc(var(--R) * -1.75);pointer-events:none}
+.vd3-gl-on .vd3-f{visibility:hidden}
+.vd-morph .vd3-gl{animation:vd-morph calc(.26s / var(--vm-s,1)) var(--ease) both}
 .vd3-f{position:absolute;max-width:none;max-height:none;overflow:visible;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .vd3-o{fill:none;stroke:var(--ink-2);stroke-linejoin:round}
 .vd3-p{fill:url(#vd3-g);stroke:url(#vd3-g);stroke-linejoin:round}
@@ -758,6 +890,9 @@
 .vc-slot::before{content:'';position:absolute;inset:0;border:1.5px dashed var(--line-strong);border-radius:var(--r-lg);background:var(--surface-sunk);opacity:.9}
 .vc-c{position:absolute;inset:0;box-sizing:border-box;border:1px solid var(--surface);border-radius:var(--r-lg);background:var(--accent);box-shadow:inset 0 0 0 5px var(--accent),inset 0 0 0 6px var(--on-accent),var(--shadow-sm);transform:translate(calc(var(--i) * -.4px),calc(var(--i) * -1.4px));z-index:calc(var(--i) + 1)}
 .vc-c:first-child{box-shadow:inset 0 0 0 5px var(--accent),inset 0 0 0 6px var(--on-accent),var(--shadow-md)}
+.vc-c,.vc-back{background-image:repeating-linear-gradient(45deg,color-mix(in oklch,var(--on-accent) 9%,transparent) 0 1px,transparent 1px 6px),repeating-linear-gradient(-45deg,color-mix(in oklch,var(--on-accent) 9%,transparent) 0 1px,transparent 1px 6px)}
+.vc-c::after,.vc-back::after{content:'';position:absolute;inset:0;background:var(--on-accent);opacity:.8;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 3 37 20 20 37 3 20Z' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M20 11 29 20 20 29 11 20Z' fill='black'/%3E%3C/svg%3E") center/46% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 3 37 20 20 37 3 20Z' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M20 11 29 20 20 29 11 20Z' fill='black'/%3E%3C/svg%3E") center/46% no-repeat;pointer-events:none}
+.vc-face::after{content:'';position:absolute;inset:0;background:var(--accent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 10 5 5 10 0 5Z'/%3E%3C/svg%3E") top 9px left 9px/8px 8px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 10 5 5 10 0 5Z'/%3E%3C/svg%3E") bottom 9px right 9px/8px 8px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 10 5 5 10 0 5Z'/%3E%3C/svg%3E") top 9px left 9px/8px 8px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 10 5 5 10 0 5Z'/%3E%3C/svg%3E") bottom 9px right 9px/8px 8px no-repeat;pointer-events:none}
 .vc-deck{transform-origin:50% 60%}
 .vc-card{position:relative;width:100%;height:100%;opacity:0;transform-style:preserve-3d}
 .vc-back,.vc-face{position:absolute;inset:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:var(--r-lg);backface-visibility:hidden;-webkit-backface-visibility:hidden}
