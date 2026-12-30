@@ -11842,3 +11842,9 @@ body.plx-workspace-open{overflow:hidden}
 #promptModal .pe-pane-file .pe-sec { gap: var(--sp-3); }
 #promptModal .pe-pane-file .pe-sec + .pe-sec { padding-top: var(--sp-3); }
 #promptModal .pe-rail-scroll { padding: var(--sp-3) var(--sp-4); }
+
+/* Editor perf: skip layout and paint for off-screen component categories and tiles */
+#promptModal .cp-cat-section { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+#promptModal .pcw-block-tile { content-visibility: auto; contain-intrinsic-size: auto 38px; }
+#promptModal .cp-more { grid-column: 1 / -1; padding: 6px 8px; font: inherit; font-size: var(--fs-sm); color: var(--accent); background: transparent; border: 1px dashed var(--line); border-radius: var(--r-sm); cursor: pointer; }
+#promptModal .cp-more:hover { background: var(--surface-2); }

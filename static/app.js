@@ -9909,6 +9909,9 @@ Must avoid: [Anything sensitive or previously declined]`
                 grouped[catId].push(b);
             });
 
+            var _pcwShown = body._pcwShown || (body._pcwShown = {});
+            var idxOf = new Map();
+            blocks.forEach(function(b, i) { idxOf.set(b, i); });
             var html = '';
 
             if (!filtered.length) {
@@ -9940,13 +9943,15 @@ Must avoid: [Anything sensitive or previously declined]`
                         '<span class="cp-cat-count">' + entries.length + '</span>' +
                         '</div>' +
                         '<div class="cp-tile-grid">' +
-                        entries.map(function(b) {
-                            var idx = blocks.indexOf(b);
+                        entries.slice(0, query || _pcwShown[cat.id] ? entries.length : 48).map(function(b) {
+                            var idx = idxOf.get(b);
                             return '<div class="pcw-block-tile" data-comp-idx="' + idx + '" title="' + escapeAttr(b.label) + '">' +
                                 '<span class="material-symbols-outlined">' + escapeHtml(b.icon) + '</span>' +
                                 '<span class="pcw-block-tile-label">' + escapeHtml(b.label) + '</span>' +
                                 '</div>';
                         }).join('') +
+                        (!query && !_pcwShown[cat.id] && entries.length > 48 ?
+                            '<button type="button" class="cp-more" data-more-cat="' + escapeAttr(cat.id) + '">Show all ' + entries.length + '</button>' : '') +
                         '</div>' +
                         '</div>';
                 });
@@ -9976,33 +9981,34 @@ Must avoid: [Anything sensitive or previously declined]`
 
             body.innerHTML = html;
 
-            // Wire block tile clicks
-            body.querySelectorAll('[data-comp-idx]').forEach(function(tile) {
-                tile.addEventListener('click', function() {
-                    var block = blocks[parseInt(tile.dataset.compIdx, 10)];
-                    if (!block || !ta) return;
-                    var ins = (ta.value.trim() ? '\n\n' : '') + block.text;
-                    var pos = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-                    ta.value = ta.value.slice(0, pos) + ins + ta.value.slice(pos);
-                    ta.selectionStart = ta.selectionEnd = pos + ins.length;
-                    ta.dispatchEvent(new Event('input'));
-                    toast(block.label + ' added', 'success');
+            // One delegated listener for block and framework tiles
+            body._pcwBlocks = blocks;
+            body._pcwFw = frameworks;
+            if (!body._pcwWired) {
+                body._pcwWired = true;
+                body.addEventListener('click', function(e) {
+                    var ta2 = $('#promptContent');
+                    var more = e.target.closest('[data-more-cat]');
+                    if (more) { body._pcwShown[more.dataset.moreCat] = true; _compPanelRender(); return; }
+                    var tile = e.target.closest('[data-comp-idx], [data-fw-idx]');
+                    if (!tile || !ta2) return;
+                    var item, label;
+                    if (tile.dataset.compIdx != null) {
+                        item = body._pcwBlocks[parseInt(tile.dataset.compIdx, 10)];
+                        label = item && item.label + ' added';
+                    } else {
+                        item = body._pcwFw[parseInt(tile.dataset.fwIdx, 10)];
+                        label = item && item.badge + ' framework added';
+                    }
+                    if (!item) return;
+                    var ins = (ta2.value.trim() ? '\n\n' : '') + item.text;
+                    var pos = ta2.selectionStart != null ? ta2.selectionStart : ta2.value.length;
+                    ta2.value = ta2.value.slice(0, pos) + ins + ta2.value.slice(pos);
+                    ta2.selectionStart = ta2.selectionEnd = pos + ins.length;
+                    ta2.dispatchEvent(new Event('input'));
+                    toast(label, 'success');
                 });
-            });
-
-            // Wire framework tile clicks
-            body.querySelectorAll('[data-fw-idx]').forEach(function(tile) {
-                tile.addEventListener('click', function() {
-                    var fw = frameworks[parseInt(tile.dataset.fwIdx, 10)];
-                    if (!fw || !ta) return;
-                    var ins = (ta.value.trim() ? '\n\n' : '') + fw.text;
-                    var pos = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-                    ta.value = ta.value.slice(0, pos) + ins + ta.value.slice(pos);
-                    ta.selectionStart = ta.selectionEnd = pos + ins.length;
-                    ta.dispatchEvent(new Event('input'));
-                    toast(fw.badge + ' framework added', 'success');
-                });
-            });
+            }
         }
 
         // Close panels when prompt modal closes
