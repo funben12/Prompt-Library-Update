@@ -1047,3 +1047,6 @@ Living colour (PR 104) reverted on newest-update at Eugene's request ("fit with 
 
 ## Price removed (2026-12-30)
 No price shows anywhere in the app. The plan cards in the premium dialog are gone, and a locked Pro feature now opens Settings, Licence (key field and the Buy link) through `showPremiumModal` in app.js, falling back to the small key dialog only if Settings is missing. Pro locking is unchanged. The first launch licence screen is untouched.
+
+## Seeing the latest build on Windows (2026-12-30)
+Static files are already served with no-store; the page itself (`/`) now is too, because `Main.py` runs WebView2 with a persistent profile (`private_mode=False`) so favourites and the saved theme (`promptlib.theme`, light or dark) survive restarts. Living colour stored nothing, so no saved setting can bring it back. `start.bat` runs `Main.py` from the source folder with the venv; it never launches an installed or built copy, so a copy installed with the Inno Setup installer is a separate app and will still show the old look. If port 5000 is held by an old running instance the new one takes another free port, so close old windows first. Update steps: `git fetch origin`, `git switch newest-update`, `git pull`, `.\start.bat`.
