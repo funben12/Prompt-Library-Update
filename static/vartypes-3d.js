@@ -346,8 +346,8 @@
       if (!f._n) f._n = String(f.dataset.n || '0,0,1').split(',').map(Number);
       const p = mx.transformPoint({ x: f._n[0], y: f._n[1], z: f._n[2], w: 0 }), w = unit([p.x, p.y, p.z]), d = dot(w, LIGHT);
       const s = f.querySelector('.vd3-s'), h = f.querySelector('.vd3-h');
-      if (s) s.setAttribute('opacity', clamp(0.16 * (1 - d), 0, 0.3).toFixed(3));
-      if (h) h.setAttribute('opacity', clamp((d - 0.5) * 0.8, 0, 0.38).toFixed(3));
+      if (s) s.setAttribute('opacity', clamp(0.26 * (1 - d), 0, 0.46).toFixed(3));
+      if (h) h.setAttribute('opacity', clamp((d - 0.35) * 0.9, 0, 0.5).toFixed(3));
     });
   }
   const relightIn = root => root.querySelectorAll('.vd3-cube').forEach(relight);
@@ -440,7 +440,7 @@
     if (st.closest('[data-vdk]').dataset.vdk === 'sides') setSides(g, +g.dataset.sides + dir); else setCount(g, +g.dataset.count + dir);
   }));
   CSS.push(`
-.vd{--vd-sh:rgba(110,85,55,.34);display:grid;gap:14px;padding-top:6px}
+.vd{--vd-sh:rgba(80,58,32,.7);display:grid;gap:14px;padding-top:6px}
 .vd-stage{order:1}
 .vd-ctl{order:2}
 .vd-out{order:3}
@@ -454,7 +454,7 @@
 .vd3-cube{position:absolute;left:50%;top:var(--cy);width:0;height:0;transform-style:preserve-3d}
 .vd3-f{position:absolute;max-width:none;max-height:none;overflow:visible;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .vd3-o{fill:none;stroke:var(--ink-2);stroke-linejoin:round}
-.vd3-p{fill:var(--surface-2);stroke:var(--surface-2);stroke-linejoin:round}
+.vd3-p{fill:url(#vd3-g);stroke:url(#vd3-g);stroke-linejoin:round}
 .vd3-s{fill:var(--ink);stroke:var(--ink);stroke-linejoin:round}
 .vd3-h{fill:oklch(99.5% .004 70);stroke:oklch(99.5% .004 70);stroke-linejoin:round}
 .vd3-f text{fill:var(--ink);font-family:var(--ff-mono);font-weight:700}
@@ -462,7 +462,7 @@
 .vd3-f.win .vd3-p{fill:var(--surface);stroke:var(--surface)}
 .vd3-f.win .vd3-o{stroke:var(--accent)}
 .vd3-f.win text{fill:var(--accent)}
-.vd3-shadow{position:absolute;left:50%;top:var(--ty);width:calc(var(--R) * 2.4);height:calc(var(--R) * .5);margin:calc(var(--R) * -.1) 0 0 calc(var(--R) * -1.2);border-radius:50%;background:var(--vd-sh);box-shadow:0 0 5px 3px var(--vd-sh);opacity:.4}
+.vd3-shadow{position:absolute;left:50%;top:var(--ty);width:calc(var(--R) * 2.4);height:calc(var(--R) * .5);margin:calc(var(--R) * -.1) 0 0 calc(var(--R) * -1.2);border-radius:50%;background:radial-gradient(ellipse at center,var(--vd-sh) 0,var(--vd-sh) 28%,transparent 70%);opacity:.4}
 .vd-ctl{display:flex;flex-direction:column;gap:10px}
 .vd-step{display:flex;align-items:center;gap:10px}
 .vd-lab{flex:1;font:600 13px var(--ff-sans);color:var(--ink-3)}
@@ -487,12 +487,13 @@
 @keyframes vd-morph{0%{opacity:0;scale:.7}100%{opacity:1;scale:1}}
 .vd-fade{animation:vd-fade .12s linear}
 @keyframes vd-fade{0%{opacity:0}100%{opacity:1}}
-@media (prefers-color-scheme:dark){.vd{--vd-sh:rgba(0,0,0,.55)}.vd3-h{fill:oklch(72% .01 70);stroke:oklch(72% .01 70)}}
+@media (prefers-color-scheme:dark){.vd{--vd-sh:rgba(0,0,0,.8)}.vd3-h{fill:oklch(72% .01 70);stroke:oklch(72% .01 70)}}
 @media (prefers-reduced-motion:reduce){.vd-morph .vd3-cube{animation:none!important}}
 `);
 
   // ---- card deck: cut, riffle twice, square up, deal one card face up ----
   const DECK = 12;
+  const DEAL = 1200;
   const CARDS = ['Ace', 'King', 'Queen', 'Jack', 'Ten'];
   // one deck type per shuffle: 'carddeck' follows the Settings choice, each 'deck_<id>' always uses its own shuffle
   const DECK_STYLES = ['overhand', 'riffle', 'hindu', 'strip', 'wash', 'faro', 'mongean', 'pile', 'charlier', 'cascade', 'cut', 'fan'];
@@ -697,7 +698,7 @@
     cards.forEach(x => { x.style.visibility = ''; });
     // how long this draw should take: one pass is cut, riffle and square up, then the gather and the deal;
     // the watchdog waits half as long again plus a second, so it only ever lands a draw that has stalled
-    const pass = (M.shuffles[style] || M.shuffles.riffle).dur || (340 + DECK * 80 + 240 + 220), plan = (md === 'full' ? pass + pass / 1.15 : pass) / S + (260 + 950) / S;
+    const pass = (M.shuffles[style] || M.shuffles.riffle).dur || (340 + DECK * 80 + 240 + 220), plan = (md === 'full' ? pass + pass / 1.15 : pass) / S + (260 + DEAL) / S;
     // a tap on the table skips to the dealt card; the watchdog lands it if anything stalls
     let skipped = false;
     const live = () => !skipped;
@@ -718,12 +719,24 @@
       const dx = tr.left - sr.left, dy = tr.top - sr.top;
       g.classList.remove('shuffling'); g.classList.add('dealing');
       top.style.visibility = 'hidden';
+      const sh = slotCard.parentNode.querySelector('.vc-ds') || slotCard.parentNode.appendChild(Object.assign(document.createElement('i'), { className: 'vc-ds' })), T = DEAL / S;
+      // anticipation (press down), arc up and across tilting, flip at the peak, drop with a squash, settle
+      const e1 = 'cubic-bezier(.3,0,.2,1)', e2 = 'cubic-bezier(.4,0,.6,1)', e3 = 'cubic-bezier(.5,0,.9,.5)';
       await all([slotCard.animate([
-        { transform: `translate(${f4(dx)}px,${f4(dy)}px) scale(1) rotateY(0deg)`, offset: 0 },
-        { transform: `translate(${f4(dx + 6)}px,${f4(dy - 18)}px) scale(1.07) rotateY(0deg)`, offset: 0.16, easing: 'ease-in-out' },
-        { transform: 'translate(0px,-16px) scale(1.07) rotateY(0deg)', offset: 0.58, easing: 'ease-in-out' },
-        { transform: 'translate(0px,-8px) scale(1.04) rotateY(90deg)', offset: 0.8, easing: 'ease-out' },
-        { transform: 'translate(0px,0px) scale(1) rotateY(180deg)', offset: 1 }], { duration: 950 / S, fill: 'forwards' })], 950 / S + 600);
+        { transform: `translate(${f4(dx)}px,${f4(dy)}px) scale(1) rotateZ(0deg) rotateY(0deg)`, offset: 0, easing: 'ease-out' },
+        { transform: `translate(${f4(dx)}px,${f4(dy + 4)}px) scale(.98) rotateZ(0deg) rotateY(0deg)`, offset: 0.1, easing: e1 },
+        { transform: `translate(${f4(dx * 0.5)}px,${f4(dy * 0.5 - 19)}px) scale(1.1) rotateZ(-6deg) rotateY(0deg)`, offset: 0.34, easing: e2 },
+        { transform: 'translate(0px,-18px) scale(1.1) rotateZ(3deg) rotateY(90deg)', offset: 0.6, easing: e2 },
+        { transform: 'translate(0px,-10px) scale(1.06) rotateZ(-1deg) rotateY(165deg)', offset: 0.78, easing: e3 },
+        { transform: 'translate(0px,0px) scale(1.04,.96) rotateZ(0deg) rotateY(180deg)', offset: 0.88, easing: 'ease-out' },
+        { transform: 'translate(0px,0px) scale(.99,1.01) rotateZ(0deg) rotateY(180deg)', offset: 0.95, easing: 'ease-in-out' },
+        { transform: 'translate(0px,0px) scale(1) rotateZ(0deg) rotateY(180deg)', offset: 1 }], { duration: T, fill: 'forwards' }),
+      sh.animate([
+        { transform: 'translate(0,4px) scale(.7,.5)', opacity: 0, offset: 0, easing: e1 },
+        { transform: 'translate(0,11px) scale(.9,.8)', opacity: 0.2, offset: 0.34, easing: e2 },
+        { transform: 'translate(0,18px) scale(.95,.9)', opacity: 0.26, offset: 0.6, easing: e3 },
+        { transform: 'translate(0,3px) scale(1,.8)', opacity: 0.35, offset: 0.88, easing: 'ease-out' },
+        { transform: 'translate(0,0) scale(1,.7)', opacity: 0, offset: 1 }], { duration: T, fill: 'both' })], T + 600);
     } catch (e) { /* fall through: the result still lands */ }
     done();
   }
@@ -751,6 +764,7 @@
 .vc-back{background:var(--accent);border:1px solid var(--surface);box-shadow:inset 0 0 0 5px var(--accent),inset 0 0 0 6px var(--on-accent)}
 .vc-face{padding:12px 11px;background:var(--surface);border:2px solid var(--accent);box-shadow:var(--shadow-md);transform:rotateY(180deg);font:700 16px/1.25 var(--ff-sans);letter-spacing:-.005em;text-align:center;color:var(--ink);overflow:hidden;overflow-wrap:break-word;word-break:normal}
 .vc-face::before{content:'';position:absolute;inset:4px;border:1px solid var(--accent-line);border-radius:calc(var(--r-lg) - 4px);pointer-events:none}
+.vc-ds{position:absolute;left:8%;right:8%;bottom:-6px;height:14px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(60,42,22,.6) 0,rgba(60,42,22,.25) 50%,transparent 72%);opacity:0;pointer-events:none;z-index:-1}
 .vc.drawn .vc-card{opacity:1;transform:rotateY(180deg)}
 .vc.dealing .vc-card{opacity:1}
 .vc-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-top:12px}
@@ -940,4 +954,11 @@
   const style = document.createElement('style');
   style.textContent = CSS.join('\n');
   document.head.appendChild(style);
+  // one soft gradient shared by every die face: lighter at the top left, so each face reads as slightly domed
+  if (!document.getElementById('vd3-defs')) {
+    const d = document.createElement('div');
+    d.id = 'vd3-defs'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    d.innerHTML = '<svg width="0" height="0"><defs><linearGradient id="vd3-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--surface)"/><stop offset="1" style="stop-color:var(--surface-3)"/></linearGradient></defs></svg>';
+    (document.body || document.documentElement).appendChild(d);
+  }
 })();
