@@ -853,7 +853,10 @@ def serialize_prompt(row):
 
 @app.route('/')
 def index():
-    return send_from_directory(STATIC_DIR, 'index.html')
+    response = send_from_directory(STATIC_DIR, 'index.html')
+    # The page is the entry that names every versioned file, so it must never come from the WebView2 cache
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response
 
 @app.route('/static/<path:path>')
 def send_static(path):
