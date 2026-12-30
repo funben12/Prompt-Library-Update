@@ -143,6 +143,18 @@
         return Array.from(found).sort((a, b) => a.localeCompare(b));
     }
 
+    // Blank names in the order they first appear in the text (detectVariables sorts A to Z)
+    function variablesInOrder(content) {
+        const known = new Set(detectVariables(content));
+        const out = [];
+        String(content || '').replace(/\[\[(.+?)\]\]|\{\{(.+?)\}\}|\(\((.+?)\)\)/g, function(m, x, y, z) {
+            const k = (x || y || z).trim();
+            if (known.has(k) && out.indexOf(k) < 0) out.push(k);
+            return m;
+        });
+        return out;
+    }
+
     function escapeRegex(s) {
         return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
@@ -1589,7 +1601,7 @@
 
     function renderDetailPanel(p) {
         _currentDetailPrompt = p;
-        const vars = p.variables || detectVariables(p.content);
+        const vars = variablesInOrder(p.content);
         const cats = (p.categories || []).filter(Boolean);
         const tags = (p.tags || []).filter(Boolean);
         const folder = state.folders.find(f => f.id === p.folder_id);
@@ -5782,6 +5794,14 @@ Here are my prompts:
         $('#panelDuplicateBtn')?.addEventListener('click', () => state.detailId && duplicatePrompt(state.detailId));
         $('#copyToClipboardBtn')?.addEventListener('click', handleCopyWithVariables);
         _initPanelMore();
+        // Bring a dice, deck or drum field fully into view above the Result bar when it is used
+        $('#variableFields')?.addEventListener('click', function(e) {
+            if (!e.target.closest('[data-vdgo], [data-vcdraw], [data-vrgo], .var-field-label')) return;
+            const f = e.target.closest('.var-field');
+            if (!f || !f.querySelector('.pl-r3d')) return;
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            setTimeout(function() { f.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' }); }, 60);
+        });
         $('#footerExportBtn')?.addEventListener('click', handleSinglePromptExport);
         $('#footerMdBtn')?.addEventListener('click', () => {
             if (!state.isPremium) {
