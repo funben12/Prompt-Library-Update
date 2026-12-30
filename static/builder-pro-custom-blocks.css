@@ -337,7 +337,7 @@ body.pbp-st-lock { overflow: hidden; }
   display: grid;
   place-items: center;
   padding: var(--sp-4);
-  background: color-mix(in srgb, var(--scrim) 40%, transparent);
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
 }
 #pbp-team-dialog[hidden] { display: none !important; }
 #pbp-team-dialog .pbp-tm-card {

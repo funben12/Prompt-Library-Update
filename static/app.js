@@ -1578,7 +1578,6 @@
         state.detailId = null;
         $$('.prompt-card').forEach(el => el.classList.remove('active'));
         if (window.PL_LW) { window.PL_LW.detailChanged(false); window.PL_LW.blurCards(); }
-        if (window.PL_LC) window.PL_LC.close();
     }
 
     function renderDetailPanel(p) {
@@ -1659,7 +1658,6 @@
 
         // Reset to Prompt tab on open
         switchDetailTab('prompt');
-        if (window.PL_LC) window.PL_LC.open(p);
     }
 
     /* Populate the detail-panel role chip. Hidden when the prompt has no role. */
@@ -2042,8 +2040,8 @@
             const ev = escapeRegex(v);
             const val = (map[v] || '').trim();
             const replacement = val ?
-                `<span class="var-preview-slot" data-v="${escapeAttr(v)}">${escapeHtml(val)}</span>` :
-                `<span class="var-chip" data-v="${escapeAttr(v)}">${escapeHtml(v)}</span>`;
+                `<span class="var-preview-slot">${escapeHtml(val)}</span>` :
+                `<span class="var-chip">${escapeHtml(v)}</span>`;
             preview = preview
                 .replace(new RegExp(`\\[\\[${ev}\\]\\]`, 'g'), replacement)
                 .replace(new RegExp(`\\{\\{${ev}\\}\\}`, 'g'), replacement)

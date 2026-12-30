@@ -11,21 +11,20 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=3d8736a6-plx">
-<link rel="stylesheet" href="/static/builder-pro.css?v=20261230b">
-<link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261230b">
-<link rel="stylesheet" href="/static/workspace-bench.css?v=20261230c">
+<link rel="stylesheet" href="/static/app.css?v=3a447a9d-plx">
+<link rel="stylesheet" href="/static/builder-pro.css?v=20261230e">
+<link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261230e">
+<link rel="stylesheet" href="/static/workspace-bench.css?v=20261230e">
 <link rel="stylesheet" href="/static/workspace-sidebar.css?v=20261230a">
 <link rel="stylesheet" href="/static/settings.css?v=20261230a">
 <link rel="stylesheet" href="/static/workspace-previews.css?v=20261116m">
-<link rel="stylesheet" href="/static/prompt-pack-builder.css?v=20261230b">
-<link rel="stylesheet" href="/static/skill-foundry.css?v=20261230b">
-<link rel="stylesheet" href="/static/prompt-workflow-studio.css?v=20261230b">
-<link rel="stylesheet" href="/static/context-pack-builder.css?v=20261230b">
-<link rel="stylesheet" href="/static/meta-architect.css?v=20261230b">
+<link rel="stylesheet" href="/static/prompt-pack-builder.css?v=20261116m">
+<link rel="stylesheet" href="/static/skill-foundry.css?v=20261124a">
+<link rel="stylesheet" href="/static/prompt-workflow-studio.css?v=20261116m">
+<link rel="stylesheet" href="/static/context-pack-builder.css?v=20261116m">
+<link rel="stylesheet" href="/static/meta-architect.css?v=20261203a">
 <link rel="stylesheet" href="/static/library-browser.css?v=20261117b">
-<link rel="stylesheet" href="/static/combine-prompts.css?v=20261230b">
-<link rel="stylesheet" href="/static/living-colour.css?v=20261230b">
+<link rel="stylesheet" href="/static/combine-prompts.css?v=20261230e">
 </head>
 <body>
 
@@ -302,12 +301,10 @@
       <div id="detailBody">
 
         <div class="detail-tab-pane active" id="tab-prompt">
-          <div class="use-hero">
-            <div id="detailChips" class="detail-chips"></div>
-            <h2 id="detailTitle"></h2>
-            <div id="detailRoleChip" class="detail-role-chip" hidden></div>
-            <p id="detailDesc"></p>
-          </div>
+          <div id="detailChips" class="detail-chips"></div>
+          <h2 id="detailTitle"></h2>
+          <div id="detailRoleChip" class="detail-role-chip" hidden></div>
+          <p id="detailDesc"></p>
 
           <div id="usePromptSection" hidden>
             <div class="use-step-head">
@@ -5179,7 +5176,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=2a2a655b"></script>
+<script defer src="/static/app.js?v=0fa5293b"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
@@ -5194,8 +5191,8 @@
   if (typeof window.createFolderInline !== 'function') window.createFolderInline = function () {};
   if (typeof window.clearAllFilters    !== 'function') window.clearAllFilters    = function () {};
   (function(){ var s=document.createElement("script"); s.src="/static/gauntlet-suite.js?v=20261122a"; s.defer=true; document.head.appendChild(s); })();
-  ["library-workspace.js", "living-colour.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230b"; s.async=false; document.head.appendChild(s); });
-  ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230c"; s.async=false; document.head.appendChild(s); });
+  ["library-workspace.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230e"; s.async=false; document.head.appendChild(s); });
+  ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230e"; s.async=false; document.head.appendChild(s); });
   ["settings.js", "workspace-registry.js", "workspace-previews.js", "workspace-bench.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230c"; s.async=false; document.head.appendChild(s); });
   ["meta-architect-engine.js", "meta-architect-data.js", "meta-architect.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261203a"; s.async=false; document.head.appendChild(s); });
 </script>

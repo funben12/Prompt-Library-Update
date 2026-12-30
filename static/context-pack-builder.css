@@ -476,7 +476,7 @@
   color: var(--ink);
   box-shadow: var(--shadow-lg);
 }
-#contextPackBuilderWorkspace .cpb-dialog::backdrop { background: color-mix(in oklch, var(--scrim) 45%, transparent); }
+#contextPackBuilderWorkspace .cpb-dialog::backdrop { background: color-mix(in oklch, var(--ink) 45%, transparent); }
 #contextPackBuilderWorkspace .cpb-dialog[open] { animation: cpb-pop var(--t-base) var(--ease-out-quart); }
 #contextPackBuilderWorkspace .cpb-dialog-wide { width: min(640px, calc(100vw - 32px)); }
 #contextPackBuilderWorkspace .cpb-dialog form { display: contents; }

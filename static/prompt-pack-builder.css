@@ -441,7 +441,7 @@
   overflow: hidden;
 }
 #promptPackBuilderWorkspace .ppb-dialog[open] { display: flex; flex-direction: column; animation: ppb-pop var(--t-base) var(--ease-out-quart); }
-#promptPackBuilderWorkspace .ppb-dialog::backdrop { background: color-mix(in oklch, var(--scrim) 45%, transparent); }
+#promptPackBuilderWorkspace .ppb-dialog::backdrop { background: color-mix(in oklch, var(--ink) 45%, transparent); }
 @keyframes ppb-pop { from { opacity: 0; transform: translateY(6px); } }
 #promptPackBuilderWorkspace .ppb-dlg-head, #promptPackBuilderWorkspace .ppb-dlg-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-4); flex-shrink: 0; }
 #promptPackBuilderWorkspace .ppb-dlg-foot { border-top: 1px solid var(--line); }

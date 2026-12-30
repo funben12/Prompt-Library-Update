@@ -13,20 +13,11 @@
     const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-    // Twelve hues that stay vivid when darkened (yellows turn brown, so there are none). A category takes the first free one and keeps it.
-    const HUES = [252, 150, 18, 308, 205, 348, 135, 32, 328, 230, 175, 292];
-    let hueMap = {};
-    try { hueMap = JSON.parse(localStorage.getItem('pl.catHues') || '{}') || {}; } catch (e) { hueMap = {}; }
+    // One stable hue per category name, so a category keeps its colour everywhere.
     function hue(name) {
-        if (Object.prototype.hasOwnProperty.call(hueMap, name) && HUES.includes(hueMap[name])) return hueMap[name];
         let h = 7;
-        for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-        const used = new Set(Object.values(hueMap));
-        let v = HUES[h % HUES.length];
-        for (let i = 0; i < HUES.length; i++) { const t = HUES[(h + i) % HUES.length]; if (!used.has(t)) { v = t; break; } }
-        hueMap[name] = v;
-        try { localStorage.setItem('pl.catHues', JSON.stringify(hueMap)); } catch (e) { /* storage off: colours still work this session */ }
-        return v;
+        for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+        return h;
     }
 
     // Runs fn inside a view transition when the browser has them and motion is allowed, so cards glide to their new places.
