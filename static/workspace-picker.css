@@ -703,3 +703,5 @@
 #wsPickerOverlay .wsp-tile-compact .wsp-chip-cat { display: none; }
 #wsPickerOverlay .wsp-tile.is-drop { border-color: var(--accent); box-shadow: var(--ring); }
 #wsPickerOverlay #wspSecWrap-fav.is-drop .wsp-hint { border-color: var(--accent); background: var(--accent-soft); }
+#wsPickerOverlay .wsp-tile-compact .wsp-prev { width: 104px; }
+#wsPickerOverlay .wsp-tile-compact .wsp-card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; }
