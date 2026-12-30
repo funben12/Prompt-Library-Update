@@ -356,9 +356,9 @@
     }
     function renderRail() {
         const allSel = st.filter[st.tab] === 'all' && !norm(st.q), nf = P().favourites().length, nr = P().recent(5).length;
-        railEl.innerHTML = '<div class="wsp-rail-list" role="group" aria-label="Show">' + railRow({ id: 'all', tab: st.tab, name: 'All workspaces', count: P().catalog().length, icon: 'apps', sel: allSel }) +
+        railEl.innerHTML = '<div class="wsp-rail-title">Jump to</div><div class="wsp-rail-list" role="group" aria-label="Jump to">' + railRow({ id: 'all', tab: st.tab, name: 'Everything', count: P().catalog().length, icon: 'apps', sel: allSel }) +
             jumpRow('fav', 'Favourites', 'star', nf) + (nr ? jumpRow('recent', 'Recent', 'history', nr) : '') + shelfJumps() + '</div>' +
-            TABS.map(railSection).join('');
+            '<div class="wsp-rail-title wsp-rail-title-2">Filter by</div>' + TABS.map(railSection).join('');
     }
     function jumpTo(key) {
         const go = () => { const el = mainEl.querySelector('#wspSecWrap-' + key); if (el) mainEl.scrollTo({ top: el.offsetTop - mainEl.offsetTop - 8, behavior: calm() ? 'auto' : 'smooth' }); };
@@ -373,7 +373,7 @@
     }
     function syncSub() {
         const n = P().catalog().length;
-        root.querySelector('#wspSub').innerHTML = '<span class="wsp-mono">' + n + '</span> workspaces';
+        root.querySelector('#wspSub').innerHTML = 'Choose a tool to work in. <span class="wsp-mono">' + n + '</span> available.';
         const clr = root.querySelector('.wsp-search-clear');
         if (clr) clr.hidden = !st.q;
     }
@@ -645,7 +645,7 @@
                 '<header class="wsp-top">' +
                     '<div class="wsp-heading"><h2 class="wsp-title" id="wspTitle">Workspaces</h2><p class="wsp-sub" id="wspSub"></p></div>' +
                     '<div class="wsp-search" role="search">' + ms('search') +
-                        '<input id="wspSearch" class="wsp-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search workspaces, tags and categories  ( / )" aria-label="Search workspaces">' +
+                        '<input id="wspSearch" class="wsp-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Find a workspace by name or job  ( / )" aria-label="Find a workspace">' +
                         '<button type="button" class="wsp-search-clear" data-act="search-clear" data-fk="search:clear" aria-label="Clear search" hidden>' + ms('close') + '</button></div>' +
                     '<div class="wsp-top-end"><button type="button" class="wsp-filters-btn" data-act="filters" data-fk="top:filters" aria-controls="wspRail" aria-expanded="false">' + ms('tune') + 'Filters</button><span class="wsp-kbd" title="Open the workspace picker from anywhere">' + (isMac ? '<kbd>Cmd</kbd>' : '<kbd>Ctrl</kbd>') + '<kbd>Shift</kbd><kbd>K</kbd></span>' +
                         '<button type="button" class="wsp-close" data-act="close" data-fk="top:close" aria-label="Close workspace picker">' + ms('close') + '</button></div>' +
