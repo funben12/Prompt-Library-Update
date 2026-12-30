@@ -719,3 +719,8 @@
 #wsPickerOverlay .wsp-shelf .wsp-sec-head { position: relative; }
 #wsPickerOverlay .wsp-shelf-acts { display: inline-flex; gap: 2px; align-self: center; margin-left: auto; opacity: 0; transition: opacity var(--t-base) var(--ease-out-quart); }
 #wsPickerOverlay .wsp-shelf:hover .wsp-shelf-acts, #wsPickerOverlay .wsp-shelf:focus-within .wsp-shelf-acts { opacity: 1; }
+
+/* ---------- plain labels ---------- */
+#wsPickerOverlay .wsp-rail-title { margin: 0 0 var(--sp-2); padding: 0 var(--sp-1); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); }
+#wsPickerOverlay .wsp-rail-title-2 { margin-top: var(--sp-6); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+#wsPickerOverlay .wsp-sub { max-width: 52ch; }
