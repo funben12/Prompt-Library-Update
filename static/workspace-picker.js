@@ -267,6 +267,9 @@
         const key = 'shelf-' + f.id, collapsed = !!P().ui('wsp.sec.' + key);
         return '<section class="wsp-sec wsp-shelf" id="wspSecWrap-' + esc(key) + '" data-sec-key="' + esc(key) + '" data-shelf-id="' + esc(f.id) + '" aria-label="Shelf ' + esc(f.name) + '">' +
             secHead(f.name, members.length, key, collapsed, '<span class="wsp-sec-kind">' + ms('shelves') + 'Shelf</span>') +
+            '<span class="wsp-shelf-acts"><button type="button" class="wsp-mini" data-act="new-kind" data-kind="folder" data-parent="' + esc(f.id) + '" data-fk="shelfsub:' + esc(f.id) + '" aria-label="New shelf inside ' + esc(f.name) + '" title="New shelf inside">' + ms('create_new_folder') + '</button>' +
+            '<button type="button" class="wsp-mini" data-act="rename" data-kind="folder" data-id="' + esc(f.id) + '" data-fk="shelfren:' + esc(f.id) + '" aria-label="Rename shelf ' + esc(f.name) + '" title="Rename shelf">' + ms('edit') + '</button>' +
+            '<button type="button" class="wsp-mini" data-act="delete" data-kind="folder" data-id="' + esc(f.id) + '" data-fk="shelfdel:' + esc(f.id) + '" aria-label="Delete shelf ' + esc(f.name) + '" title="Delete shelf">' + ms('delete') + '</button></span>' +
             '<div class="wsp-sec-body" id="wspSec-' + esc(key) + '"' + (collapsed ? ' hidden' : '') + '>' +
             (members.length ? '<div class="wsp-grid wsp-grid-featured">' + members.map(w => cardHtml(w, 'featured', key, ctx)).join('') + '</div>' : '<p class="wsp-hint wsp-shelf-empty">' + ms('move_item') + 'Drag a workspace here to put it on this shelf.</p>') +
             '</div></section>';
