@@ -686,3 +686,22 @@
 /* ---------- opening: the card's preview grows into the workspace ---------- */
 .wsp-veil { position: fixed; z-index: 2147483000; overflow: hidden; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: var(--shadow-lg); pointer-events: none; }
 .wsp-veil .wsv { width: 100%; }
+
+/* ---------- round two: quick views, folded lists, compact recents, drop to favourite ---------- */
+#wsPickerOverlay .wsp-rail-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-1) var(--sp-1) 0; border: 0; border-radius: var(--r-sm); background: none; }
+#wsPickerOverlay .wsp-rail-toggle .wsp-sec-chev { font-size: 18px; transition: transform var(--t-base) var(--ease-out-quart); }
+#wsPickerOverlay .wsp-rail-toggle[aria-expanded="false"] .wsp-sec-chev { transform: rotate(-90deg); }
+#wsPickerOverlay .wsp-rail-toggle:hover .wsp-label { color: var(--ink); }
+#wsPickerOverlay .wsp-sec-note { align-self: center; font-size: var(--fs-sm); color: var(--ink-3); }
+#wsPickerOverlay .wsp-grid-compact { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-3); }
+#wsPickerOverlay .wsp-tile-compact .wsp-card { flex-direction: row; align-items: stretch; }
+#wsPickerOverlay .wsp-tile-compact .wsp-prev { flex: none; width: 128px; aspect-ratio: 16 / 10; border-bottom: 0; border-right: 1px solid var(--line); }
+#wsPickerOverlay .wsp-tile-compact .wsp-desc, #wsPickerOverlay .wsp-tile-compact .wsp-prev-tags, #wsPickerOverlay .wsp-tile-compact .wsp-open-hint, #wsPickerOverlay .wsp-tile-compact .wsp-actions { display: none; }
+#wsPickerOverlay .wsp-tile-compact .wsp-card-body { justify-content: center; gap: var(--sp-1); padding: var(--sp-3); min-width: 0; }
+#wsPickerOverlay .wsp-tile-compact .wsp-chips { margin-top: 0; padding-top: 0; }
+#wsPickerOverlay .wsp-tile-compact .wsp-chips .wsp-meta { margin-left: 0; }
+#wsPickerOverlay .wsp-tile-compact .wsp-chip-cat { display: none; }
+#wsPickerOverlay .wsp-tile.is-drop { border-color: var(--accent); box-shadow: var(--ring); }
+#wsPickerOverlay #wspSecWrap-fav.is-drop .wsp-hint { border-color: var(--accent); background: var(--accent-soft); }
+#wsPickerOverlay .wsp-tile-compact .wsp-prev { width: 104px; }
+#wsPickerOverlay .wsp-tile-compact .wsp-card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; }
