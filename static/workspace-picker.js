@@ -140,10 +140,11 @@
         });
     }
     function filtered() {
-        const tab = st.tab, f = st.filter[tab], orgs = orgMap(), fset = tab === 'folders' && f !== 'all' && f !== NONE ? folderSet(f) : null;
-        const q = norm(st.q), cats = P().categories(), tags = P().tags();
+        const q = norm(st.q), tab = st.tab, f = q ? 'all' : st.filter[tab], orgs = orgMap(), fset = tab === 'folders' && f !== 'all' && f !== NONE ? folderSet(f) : null;
+        const cats = P().categories(), tags = P().tags();
         return P().catalog().filter(w => {
             const o = orgs.get(w.id);
+            // A search always looks at every workspace, so nothing can hide behind a filter.
             if (!matchesFilter(o, tab, f, fset)) return false;
             if (!q) return true;
             const cat = byId(cats, o.category);
@@ -201,8 +202,8 @@
         const opened = ctx.opened.get(w.id);
         const label = w.name + ', ' + (cat ? cat.name : 'Uncategorised');
         const shown = tags.slice(0, 3);
-        const draggable = P().folders().length ? ' draggable="true"' : '';
-        return '<div class="wsp-tile wsp-tile-' + variant + '" data-id="' + esc(w.id) + '" data-key="' + (section === 'recent' ? 'r:' : '') + esc(w.id) + '"' + (cur ? ' data-current="true"' : '') + draggable + '>' +
+        const draggable = P().folders().length || section === 'fav' ? ' draggable="true"' : '';
+        return '<div class="wsp-tile wsp-tile-' + variant + '" data-id="' + esc(w.id) + '" data-key="' + (section === 'recent' ? 'r:' : '') + esc(w.id) + '" data-sec="' + section + '"' + (cur ? ' data-current="true"' : '') + draggable + '>' +
             '<button type="button" class="wsp-card" data-act="open" data-id="' + esc(w.id) + '" data-fk="card:' + section + ':' + esc(w.id) + '" aria-label="' + esc(label) + '"' + (cur ? ' aria-current="true"' : '') + '>' +
                 '<span class="wsp-prev" aria-hidden="true">' + previewHtml(w.id, variant) + (shown.length ? '<span class="wsp-prev-tags">' + shown.map(t => chip(t.name, t.color)).join('') + (tags.length > 3 ? '<span class="wsp-chip wsp-chip-more wsp-mono">+' + (tags.length - 3) + '</span>' : '') + '</span>' : '') + '<span class="wsp-open-hint">Open ' + ms('arrow_outward') + '</span></span>' +
                 (cur ? '<span class="wsp-flag">Current</span>' : '') +
@@ -226,17 +227,17 @@
     }
 
     /* ---------- main area ---------- */
-    function secHead(title, count, key, collapsed) {
-        const inner = '<span class="wsp-sec-title">' + esc(title) + '</span><span class="wsp-count wsp-mono">' + count + '</span>';
+    function secHead(title, count, key, collapsed, extra) {
+        const inner = '<span class="wsp-sec-title">' + esc(title) + '</span><span class="wsp-count wsp-mono">' + count + '</span>' + (extra || '');
         if (!key) return '<div class="wsp-sec-head">' + inner + '</div>';
         return '<h3 class="wsp-sec-head"><button type="button" class="wsp-sec-toggle" data-act="sec" data-key="' + key + '" data-fk="sec:' + key + '" aria-expanded="' + !collapsed + '" aria-controls="wspSec-' + key + '">' +
             ms('expand_more', 'wsp-sec-chev') + inner + '</button></h3>';
     }
     function rowSection(key, title, list, ctx, emptyHtml) {
-        const collapsed = !!P().ui('wsp.sec.' + key);
-        return '<section class="wsp-sec" aria-label="' + esc(title) + '">' + secHead(title, list.length, key, collapsed) +
+        const collapsed = !!P().ui('wsp.sec.' + key), compact = key === 'recent';
+        return '<section class="wsp-sec" id="wspSecWrap-' + key + '" data-sec-key="' + key + '" aria-label="' + esc(title) + '">' + secHead(title, list.length, key, collapsed) +
             '<div class="wsp-sec-body" id="wspSec-' + key + '"' + (collapsed ? ' hidden' : '') + '>' +
-            (list.length ? '<div class="wsp-grid wsp-grid-featured">' + list.map(w => cardHtml(w, 'featured', key, ctx)).join('') + '</div>' : emptyHtml) +
+            (list.length ? '<div class="wsp-grid ' + (compact ? 'wsp-grid-compact' : 'wsp-grid-featured') + '">' + list.map(w => cardHtml(w, compact ? 'compact' : 'featured', key, ctx)).join('') + '</div>' : emptyHtml) +
             '</div></section>';
     }
     function emptyState(kind) {
@@ -275,7 +276,7 @@
             const favs = P().favourites();
             h += rowSection('fav', 'Favourites', favs, ctx, '<p class="wsp-hint">' + ms('star') + 'Star a workspace to keep it here.</p>');
         }
-        h += '<section class="wsp-sec" aria-label="' + esc(resultsTitle(split)) + '">' + secHead(resultsTitle(split), list.length, '', false) +
+        h += '<section class="wsp-sec" aria-label="' + esc(resultsTitle(split)) + '">' + secHead(resultsTitle(split), list.length, '', false, norm(st.q) ? '<span class="wsp-sec-note">of ' + P().catalog().length + ' · Enter opens the first</span>' : '') +
             (list.length ? '<div class="wsp-grid">' + list.map(w => cardHtml(w, 'standard', 'all', ctx)).join('') + '</div>' : emptyState()) + '</section>';
         mainEl.innerHTML = h;
         mainEl.scrollTop = top;
@@ -299,24 +300,40 @@
     }
     function railSection(t) {
         const tab = t.id, kind = t.kind, f = st.tab === tab ? st.filter[tab] : 'all', c = counts(tab), items = listOf(kind);
+        const stored = P().ui('wsp.rc.' + tab);
+        // Categories open by default; Tags and Folders stay folded until chosen or opened.
+        const open = f !== 'all' || (stored === undefined ? tab === 'categories' : !!stored);
         let rows = '';
-        if (tab === 'folders') {
-            folderTree().forEach(n => {
-                rows += railRow({ tab, id: n.f.id, name: n.f.name, count: c.by[n.f.id] || 0, icon: n.collapsed ? 'folder' : 'folder_open', kind, manage: true, drop: true, sel: f === n.f.id, depth: n.depth, depthMode: true, hasKids: n.hasKids, collapsed: n.collapsed, hidden: n.hidden });
-            });
-        } else {
-            items.forEach(it => { rows += railRow({ tab, id: it.id, name: it.name, count: c.by[it.id] || 0, colour: it.color, kind, manage: true, sel: f === it.id }); });
+        if (open) {
+            if (tab === 'folders') {
+                folderTree().forEach(n => {
+                    rows += railRow({ tab, id: n.f.id, name: n.f.name, count: c.by[n.f.id] || 0, icon: n.collapsed ? 'folder' : 'folder_open', kind, manage: true, drop: true, sel: f === n.f.id, depth: n.depth, depthMode: true, hasKids: n.hasKids, collapsed: n.collapsed, hidden: n.hidden });
+                });
+            } else {
+                items.forEach(it => { rows += railRow({ tab, id: it.id, name: it.name, count: c.by[it.id] || 0, colour: it.color, kind, manage: true, sel: f === it.id }); });
+            }
+            if (items.length && (c.none > 0 || f === NONE)) rows += railRow({ tab, id: NONE, name: NONE_LABEL[tab], count: c.none, none: tab !== 'folders', icon: tab === 'folders' ? 'folder_off' : '', drop: tab === 'folders', sel: f === NONE });
         }
-        if (items.length && (c.none > 0 || f === NONE)) rows += railRow({ tab, id: NONE, name: NONE_LABEL[tab], count: c.none, none: tab !== 'folders', icon: tab === 'folders' ? 'folder_off' : '', drop: tab === 'folders', sel: f === NONE });
-        const hint = items.length ? '' : '<p class="wsp-rail-hint">' + (tab === 'tags' ? 'Tags group workspaces by what they do.' : tab === 'categories' ? 'Categories sort workspaces by job.' : 'Folders keep related workspaces together. Drag a card onto one to file it.') + '</p>';
-        return '<div class="wsp-rail-sec"><div class="wsp-rail-head"><span class="wsp-label">' + esc(t.label) + ' <span class="wsp-count wsp-mono">' + items.length + '</span></span>' +
+        const hint = open && !items.length ? '<p class="wsp-rail-hint">' + (tab === 'tags' ? 'Tags group workspaces by what they do.' : tab === 'categories' ? 'Categories sort workspaces by job.' : 'Folders keep related workspaces together. Drag a card onto one to file it.') + '</p>' : '';
+        return '<div class="wsp-rail-sec"><div class="wsp-rail-head"><button type="button" class="wsp-rail-toggle" data-act="rsec" data-ftab="' + tab + '" data-fk="rsec:' + tab + '" aria-expanded="' + open + '">' + ms('expand_more', 'wsp-sec-chev') +
+            '<span class="wsp-label">' + esc(t.label) + ' <span class="wsp-count wsp-mono">' + items.length + '</span></span></button>' +
             '<button type="button" class="wsp-mini wsp-rail-add" data-act="new-kind" data-kind="' + kind + '" data-fk="rail:new:' + kind + '" aria-label="New ' + kind + '" title="New ' + kind + '">' + ms('add') + '</button></div>' +
-            '<div class="wsp-rail-list" role="group" aria-label="Filter by ' + esc(t.label.toLowerCase()) + '">' + rows + '</div>' + hint + '</div>';
+            (open ? '<div class="wsp-rail-list" role="group" aria-label="Filter by ' + esc(t.label.toLowerCase()) + '">' + rows + '</div>' + hint : '') + '</div>';
+    }
+    function jumpRow(key, name, icon, count) {
+        return '<div class="wsp-rail-row"><button type="button" class="wsp-rail-main" data-act="jump" data-key="' + key + '" data-fk="jump:' + key + '">' + ms(icon, 'wsp-rail-icon') + '<span class="wsp-rail-name">' + name + '</span><span class="wsp-rail-count wsp-mono">' + count + '</span></button></div>';
     }
     function renderRail() {
-        const allSel = st.filter[st.tab] === 'all';
-        railEl.innerHTML = '<div class="wsp-rail-list" role="group" aria-label="Show">' + railRow({ id: 'all', tab: st.tab, name: 'All workspaces', count: P().catalog().length, icon: 'apps', sel: allSel }) + '</div>' +
+        const allSel = st.filter[st.tab] === 'all' && !norm(st.q), nf = P().favourites().length, nr = P().recent(5).length;
+        railEl.innerHTML = '<div class="wsp-rail-list" role="group" aria-label="Show">' + railRow({ id: 'all', tab: st.tab, name: 'All workspaces', count: P().catalog().length, icon: 'apps', sel: allSel }) +
+            jumpRow('fav', 'Favourites', 'star', nf) + (nr ? jumpRow('recent', 'Recent', 'history', nr) : '') + '</div>' +
             TABS.map(railSection).join('');
+    }
+    function jumpTo(key) {
+        const go = () => { const el = mainEl.querySelector('#wspSecWrap-' + key); if (el) mainEl.scrollTo({ top: el.offsetTop - mainEl.offsetTop - 8, behavior: calm() ? 'auto' : 'smooth' }); };
+        if (norm(st.q) || st.filter[st.tab] !== 'all') { st.q = ''; searchEl.value = ''; TABS.forEach(t => { st.filter[t.id] = 'all'; }); renderRail(); renderMain(); syncSub(); }
+        st.railOpen = false; syncTabs();
+        requestAnimationFrame(go);
     }
     function syncTabs() {
         panelEl.dataset.rail = st.railOpen ? 'open' : 'closed';
@@ -719,6 +736,7 @@
             return;
         }
         if (t.matches && t.matches('.wsp-card') && /^Arrow|^Home$|^End$/.test(key)) { cardNav(e, t); return; }
+        if (t === searchEl && key === 'Enter') { const c = visibleCards()[0]; if (c) { e.preventDefault(); c.click(); } return; }
         if (t === searchEl && key === 'ArrowDown') { const c = visibleCards()[0]; if (c) { e.preventDefault(); c.focus(); } return; }
         if (t.closest && t.closest('.wsp-rail') && /^Arrow(Up|Down)$|^Home$|^End$/.test(key)) {
             listNav(e, Array.prototype.filter.call(railEl.querySelectorAll('.wsp-rail-main'), b => b.offsetParent !== null), t.closest('.wsp-rail-main'));
@@ -764,6 +782,8 @@
             case 'fav': toggleFav(id); break;
             case 'organise': organiseDialog(id); break;
             case 'filter': setFilter(id, t.dataset.ftab); break;
+            case 'jump': jumpTo(t.dataset.key); break;
+            case 'rsec': { const tb = t.dataset.ftab, was = t.getAttribute('aria-expanded') === 'true'; P().ui('wsp.rc.' + tb, !was); keepFocus(renderRail); break; }
             case 'sec': toggleSection(t.dataset.key); break;
             case 'fold': toggleFold(id); break;
             case 'rename': nameDialog({ mode: 'rename', kind, id }); break;
@@ -798,7 +818,15 @@
         panelEl.classList.remove('is-dragging');
     }
     function dropRow(e) { return e.target.closest ? e.target.closest('.wsp-rail-row[data-drop]') : null; }
+    function favTarget(e) { return e.target.closest ? e.target.closest('.wsp-tile[data-sec="fav"], #wspSecWrap-fav') : null; }
     function onDragOver(e) {
+        const ft = st.dragId && !dropRow(e) ? favTarget(e) : null;
+        if (ft) {
+            e.preventDefault();
+            root.querySelectorAll('#wspSecWrap-fav .is-drop').forEach(n => { if (n !== ft) n.classList.remove('is-drop'); });
+            ft.classList.add('is-drop');
+            return;
+        }
         const row = dropRow(e);
         if (!row || !st.dragId) return;
         e.preventDefault();
@@ -811,7 +839,15 @@
         if (row && !row.contains(e.relatedTarget)) row.classList.remove('is-drop');
     }
     function onDrop(e) {
-        const row = dropRow(e);
+        const row = dropRow(e), ft = !row && st.dragId ? favTarget(e) : null;
+        if (ft) {
+            e.preventDefault();
+            const id = st.dragId, favs = P().favourites().map(w => w.id), tile = ft.classList.contains('wsp-tile') ? ft : null;
+            onDragEnd();
+            if (favs.indexOf(id) < 0) { st.pop = id; P().toggleFav(id); }
+            if (tile && tile.dataset.id !== id) { const at = P().favourites().map(w => w.id).indexOf(tile.dataset.id); if (at >= 0) P().moveFav(id, at); }
+            return;
+        }
         if (!row || !st.dragId) return;
         e.preventDefault();
         const id = st.dragId;
@@ -827,7 +863,12 @@
         root.addEventListener('dragover', onDragOver);
         root.addEventListener('dragleave', onDragLeave);
         root.addEventListener('drop', onDrop);
-        searchEl.addEventListener('input', () => { st.q = searchEl.value; keepFocus(() => { renderMain(); syncSub(); }); });
+        searchEl.addEventListener('input', () => {
+            st.q = searchEl.value;
+            // Typing drops any filter, so the list on the left matches what is shown.
+            if (norm(st.q) && TABS.some(t => st.filter[t.id] !== 'all')) TABS.forEach(t => { st.filter[t.id] = 'all'; });
+            keepFocus(() => { renderRail(); renderMain(); syncSub(); });
+        });
         // A click on the shell background (not a control) keeps focus inside the dialog.
         root.addEventListener('mousedown', e => { if (e.target === root || e.target === shell) { e.preventDefault(); } });
     }
