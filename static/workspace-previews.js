@@ -14,7 +14,7 @@
     const NEWS = {
         openPromptPackBuilderWorkspace: { name: 'Prompt Pack Builder', icon: 'inventory_2' },
         openPromptWorkflowStudioWorkspace: { name: 'Prompt Workflow Studio', icon: 'conversion_path' },
-        openContextPackBuilderWorkspace: { name: 'Context Pack Builder', icon: 'deployed_code' }
+        openContextPackBuilderWorkspace: { name: 'Project Setup Kit', icon: 'deployed_code' }
     };
 
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

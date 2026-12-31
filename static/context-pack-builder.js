@@ -1,4 +1,4 @@
-/* Context Pack Builder workspace [PRO].
+/* Project Setup Kit workspace [PRO], formerly Context Pack Builder (ids, files and storage keep the old name).
    A guided way to give an AI project everything it needs to know: pick where it is going (Claude project,
    ChatGPT, Gemini, Cursor, Copilot or plain Markdown), write three short steps, get the files with plain
    instructions for where each one goes. Advanced mode adds source tracking, size limits and splitting.
@@ -226,7 +226,7 @@
                 dbFailed = true;
                 if (localOk) { setSaved('Saved on this window only'); return; }
                 setSaved('Not saved');
-                if (!warnedStorage) { warnedStorage = true; toast('Context Pack Builder could not save. Save the pack as JSON to keep it.', 'error'); }
+                if (!warnedStorage) { warnedStorage = true; toast('Project Setup Kit could not save. Save the pack as JSON to keep it.', 'error'); }
             });
     }
     // The newer copy wins. A wiped browser store has no stamp, so the database copy comes back.
@@ -668,14 +668,14 @@
   <div class="ws-header-left">
     ${ms('folder_zip', 'ws-header-icon')}
     <div>
-      <h2 class="ws-title">Context Pack Builder</h2>
+      <h2 class="ws-title">Project Setup Kit</h2>
       <p class="ws-subtitle">Give an AI project everything it needs to know, then get the files to set it up</p>
     </div>
   </div>
   <div class="ws-header-actions">
     <span class="cpb-saved cpb-mono" id="cpb-saved" role="status"></span>
     <label class="cpb-switch cpb-adv-switch" title="Show source tracking, size limits and other detail"><input type="checkbox" id="cpb-adv" data-f="adv" aria-label="Advanced mode"><span class="cpb-switch-track" aria-hidden="true"></span><span class="cpb-switch-text">Advanced</span></label>
-    <button class="icon-btn" type="button" data-act="close" aria-label="Close Context Pack Builder">${ms('close')}</button>
+    <button class="icon-btn" type="button" data-act="close" aria-label="Close Project Setup Kit">${ms('close')}</button>
   </div>
 </div>
 <div class="cpb-shell">
@@ -1114,7 +1114,7 @@
     function importPackJson(text) {
         let data;
         try { data = JSON.parse(text); } catch (e) { return toast('That file is not valid JSON.', 'error'); }
-        if (!data || data.schema !== SCHEMA || !data.pack) return toast('That file is not a Context Pack Builder export.', 'error');
+        if (!data || data.schema !== SCHEMA || !data.pack) return toast('That file is not a Project Setup Kit export.', 'error');
         if (!Number.isFinite(data.version) || data.version > SCHEMA_VERSION) return toast('That pack was made by a newer version of this tool.', 'error');
         const pk = normalisePack(data.pack, true);
         if (store.packs.some(p => p.name === pk.name)) pk.name += ' (imported)';
@@ -1476,7 +1476,7 @@
         if (root.dataset.cpbMounted) return;
         root.dataset.cpbMounted = '1';
         root.setAttribute('role', 'region');
-        root.setAttribute('aria-label', 'Context Pack Builder');
+        root.setAttribute('aria-label', 'Project Setup Kit');
         root.tabIndex = -1;
         root.innerHTML = MARKUP;
         root.addEventListener('click', onClick);
@@ -1503,7 +1503,7 @@
     }
 
     window.openContextPackBuilderWorkspace = function () {
-        if (!document.body.classList.contains('is-premium')) return toast('Context Pack Builder is a Pro feature', 'warning');
+        if (!document.body.classList.contains('is-premium')) return toast('Project Setup Kit is a Pro feature', 'warning');
         const wasOpen = isOpen();
         if (!wasOpen) opener = document.activeElement;
         ensure();
