@@ -13359,6 +13359,7 @@ Must avoid: [Anything sensitive or previously declined]`
             _pcwSaveDraft();
             _pcwUpdatePreview();
             _pcwUpdateStats();
+            if (window.PL_pcwSimpleRefresh) window.PL_pcwSimpleRefresh();
         }
 
         /* ---- Add block to canvas ---- */
@@ -13466,6 +13467,35 @@ Must avoid: [Anything sensitive or previously declined]`
                 toast('Could not save: ' + (err.message || 'unknown error'), 'error');
             }
         }
+
+        /* ---- Bridge for the simple view (components-simple.js) ---- */
+        window.PL_pcw = {
+            blocks: function() { return _canvasBlocks; },
+            ordered: function() { return _pcwOrdered(); },
+            all: function() { return BLOCKS; },
+            fws: function() { return FRAMEWORKS; },
+            cats: function() { return CATEGORIES; },
+            render: renderCanvas,
+            fit: _pcwFitView,
+            assemble: assemblePrompt,
+            toast: toast,
+            folders: function() { return state.folders || []; },
+            touch: function() { _pcwSaveDraft(); _pcwUpdatePreview(); _pcwUpdateStats(); },
+            add: function(label, text, cat) {
+                var y = 60;
+                _canvasBlocks.forEach(function(b) { if (typeof b.y === 'number' && b.y + 240 > y) y = b.y + 240; });
+                addBlock(label, text, cat, { x: 60, y: y });
+            },
+            addFramework: addFramework,
+            clear: function() { _canvasBlocks = []; renderCanvas(); },
+            save: async function(o) {
+                var text = assemblePrompt();
+                if (o.convert) text = text.replace(/(?<!\[)\[([^\[\]\n]{1,60})\](?!\])/g, '{{$1}}');
+                await api('/prompts', { method: 'POST', body: { title: o.title, content: text, description: 'Built with Prompt Components', tags: o.tags || '', categories: '', folder_id: o.folder || null } });
+                loadAll();
+                return true;
+            }
+        };
 
         /* ---- Wire drop zone for palette drags ---- */
         function wireDropZone() {
