@@ -1160,6 +1160,15 @@ The previous three panel version is in `_archive/context-pack-builder-2026-12-31
 - Not covered on purpose: automatic and manual backups (server side, own use), copy to clipboard, Nearby share to the person's own phone.
 - Styles: `static/share-check.css` (rules under `#shareCheckDialog`). Cache busting by hand: `?v=` on the loader line in `index.html`. Checked in cloud Chromium at 1280 and 390 wide; not tried in the Windows app (PyWebView save dialog path untested).
 
+## Recipes (2026-12-31, branch claude/project-thread-6dxjfa into newest-update)
+- A recipe is a prompt plus ingredients (Context, Example, Style or tone, Rules, Output format, Another prompt, Code, Other). Only Code has a language. "Another prompt" copies the chosen prompt's text in at add time.
+- Files: `static/recipes.js` and `recipes.css` (ids and classes `rp`, rules under `#recipeWorkspace` or `#rpEntry`, tokens only, hand set `?v=` in index.html, two places), routes `/api/recipes` GET, POST, PUT `<id>`, DELETE `<id>` in app.py. Test: `tests/recipes/e2e.js` (needs the app served on a fresh data folder, see header of the file).
+- Storage: settings key `recipes` (JSON list), no schema change, so backup and restore carry it (checked). One recipe per prompt. Record holds prompt_id, title, a snapshot of the prompt text, ingredients.
+- The recipe shows the prompt's live text; if the prompt is deleted it shows the saved copy. Clean-up scan and delete treat recipe prompts as protected (like Version Lock).
+- Entry: a "Make recipe" or "Open recipe" button injected into the right hand panel's Use tab (`#rpEntry`, above the facts row) by a MutationObserver. No app.js edit. `#promptViewer` is dead, do not use it. No sidebar row.
+- Copy format: prompt text, blank line, then `## Name (Type)` and content per ingredient. Code ingredients use a labelled fenced block whose fence is longer than any backtick run inside. Placeholders are never substituted.
+- Motion: Web Animations API gated on prefers-reduced-motion at each call; keyboard actions (click detail 0) skip motion. First ever ingredient plays a skippable gather moment once (localStorage `pl.recipe.first`).
+- Not done: a list of all recipes, library badge, drag reorder (Up and Down buttons instead). Not tried in the Windows app or pasted into Claude, Gemini or GPT.
 ## Library Organizer and Clean up together (2026-12-31)
 - **Split of jobs:** Library Organizer (`pulse`, app.js) stays the card by card route (tag, category and description forms, swipe keep or archive, duplicate pairs, Every prompt pass). Clean up is the group route. Nothing was removed from the Organizer.
 - The Organizer now has a "Fix many at once" band (`#pulseBulk`, `_pulseRenderBulk` in app.js, `.pulse-bulk*` in app.css) above its board. Buttons show the Organizer's own counts and open Clean up on the matching list through `window.PL_openCleanup(view)`: `sort` (categories), `tags`, `desc`, `stale`, `overview`. Its subtitle now reads "Fix whole groups at once, or go through prompts one at a time."
