@@ -101,6 +101,30 @@ check('already categorised prompts are left alone', res2['applied'] == [])
 post('/api/cleanup/categorise', {'only_empty': False, 'assignments': [{'id': code_p, 'categories': []}]})
 check('categorise undo', c.get(f'/api/prompts/{code_p}').get_json()['categories'] == [])
 
+# tags, descriptions and old prompts (same rules as the Library Organizer), generic apply with undo
+tg_a = mk('Tagged one', 'Draft a weekly status update for the project team with progress, risks and next steps in short bullets', tags=['weekly'])
+tg_b = mk('Untagged similar', 'Draft a weekly status update for the project team with progress, risks and next steps in short bullet points', categories=['Reports'])
+sql("UPDATE prompts SET updated_at='2020-01-01 00:00:00' WHERE id=?", (tg_b,))
+scan = c.get('/api/cleanup/scan').get_json()
+tags = {x['id']: x for x in scan['tags']}
+descs = {x['id']: x for x in scan['desc']}
+stale = {x['id']: x for x in scan['stale']}
+check('tag suggestion from the most similar tagged prompt', tg_b in tags and tags[tg_b]['value'] == 'weekly')
+check('description suggestion is the first sentence', tg_b in descs and descs[tg_b]['value'].startswith('Draft a weekly status'))
+check('old prompt listed as stale, recent ones are not', tg_b in stale and tg_a not in stale)
+code, res = post('/api/cleanup/apply', {'field': 'tags', 'assignments': [{'id': tg_b, 'value': ['weekly']}]})
+check('apply tags', code == 200 and res['applied'] == [{'id': tg_b, 'before': []}] and c.get(f'/api/prompts/{tg_b}').get_json()['tags'] == ['weekly'])
+code, res = post('/api/cleanup/apply', {'field': 'description', 'assignments': [{'id': tg_b, 'value': 'Weekly update'}]})
+check('apply description', c.get(f'/api/prompts/{tg_b}').get_json()['description'] == 'Weekly update')
+code, res = post('/api/cleanup/apply', {'field': 'description', 'assignments': [{'id': tg_b, 'value': 'Other'}]})
+check('description left alone when already set', res['applied'] == [])
+code, res = post('/api/cleanup/apply', {'field': 'updated_at', 'only_empty': False, 'assignments': [{'id': tg_b, 'value': 'now'}]})
+check('mark reviewed touches updated_at', res['applied'][0]['before'] == '2020-01-01 00:00:00' and tg_b not in {x['id'] for x in c.get('/api/cleanup/scan').get_json()['stale']})
+post('/api/cleanup/apply', {'field': 'updated_at', 'only_empty': False, 'assignments': [{'id': tg_b, 'value': res['applied'][0]['before']}]})
+check('mark reviewed undo', tg_b in {x['id'] for x in c.get('/api/cleanup/scan').get_json()['stale']})
+code, res = post('/api/cleanup/apply', {'field': 'bogus', 'assignments': []})
+check('unknown field refused', code == 400)
+
 # empty the bin
 r = c.delete('/api/cleanup/trash', json={})
 check('empty bin', c.get('/api/cleanup/trash').get_json()['items'] == [])

@@ -27,6 +27,8 @@ def fresh(theme):
     return THEMES[theme].format(x=x, y=y, z=z) + '. Context: ' + pad
 made = []
 def add(title, content, cats=None, **kw):
+    if 'tags' not in kw and rnd.random() < 0.45: kw['tags'] = rnd.sample(['work', 'weekly', 'client', 'draft', 'template', 'ideas'], 2)
+    if 'description' not in kw and rnd.random() < 0.35: kw['description'] = 'Saved for ' + title.lower()
     p = post('/api/prompts', {'title': title, 'content': content, 'categories': cats or [], **kw})
     made.append(p['id']); return p['id']
 themes = list(THEMES)
@@ -52,6 +54,7 @@ old = rnd.sample([i for i in good if i not in fav], 130)
 for pid in old[:75]: q("UPDATE prompts SET created_at='2026-01-10 09:00:00', use_count=0, last_used=NULL WHERE id=?", (pid,))  # never used, old
 for pid in old[75:105]: q("UPDATE prompts SET created_at='2026-01-10 09:00:00', use_count=3, last_used='2026-03-01 10:00:00' WHERE id=?", (pid,))  # dormant
 for pid in [i for i in good if i not in old][:80]: q("UPDATE prompts SET use_count=5, last_used='2026-12-18 10:00:00' WHERE id=?", (pid,))
-for pid in exact_ids + unfinished: q("UPDATE prompts SET created_at='2026-03-01 09:00:00' WHERE id=?", (pid,))
+for pid in exact_ids + unfinished: q("UPDATE prompts SET created_at='2026-03-01 09:00:00', updated_at='2026-03-01 09:00:00' WHERE id=?", (pid,))
+for pid in old: q("UPDATE prompts SET updated_at=created_at WHERE id=?", (pid,))
 c.commit(); c.close()
 print(len(made), 'prompts seeded')

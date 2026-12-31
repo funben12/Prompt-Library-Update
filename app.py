@@ -2398,11 +2398,12 @@ def _cleanup_sort_suggestions(rows, items):
             out.append({'id': r['id'], 'title': items[r['id']]['title'], 'snippet': items[r['id']]['snippet'], 'category': pick[0], 'why': pick[1]})
     return out
 
-@app.route('/api/cleanup/categorise', methods=['POST'])
-def cleanup_categorise():
-    body = _json_body()
-    work = body.get('assignments') or []
-    only_empty = body.get('only_empty', True)
+CLEANUP_FIELDS = ('categories', 'tags', 'description', 'updated_at')
+
+def _cleanup_apply(field, work, only_empty):
+    """Set one field on many prompts in one transaction and return the old values so the caller can undo."""
+    if field not in CLEANUP_FIELDS:
+        return None, 'Unknown field'
     conn = get_db()
     applied = []
     try:
@@ -2411,19 +2412,96 @@ def cleanup_categorise():
             row = conn.execute('SELECT * FROM prompts WHERE id=?', (pid,)).fetchone()
             if not row:
                 continue
-            keys = row.keys()
-            before = _normalise_list(row['categories'] if row['categories'] else (row['category'] if 'category' in keys else ''))
-            if only_empty and before:
-                continue
-            conn.execute('UPDATE prompts SET categories=? WHERE id=?', (_list_for_db(_normalise_list(a.get('categories') or [])), pid))
+            if field in ('categories', 'tags'):
+                keys = row.keys()
+                old = row[field] if row[field] else (row['category'] if field == 'categories' and 'category' in keys else '')
+                before = _normalise_list(old)
+                if only_empty and before:
+                    continue
+                conn.execute('UPDATE prompts SET %s=? WHERE id=?' % field, (_list_for_db(_normalise_list(a.get('value') or [])), pid))
+            elif field == 'description':
+                before = row['description'] or ''
+                if only_empty and before.strip():
+                    continue
+                conn.execute('UPDATE prompts SET description=? WHERE id=?', (str(a.get('value') or '')[:500], pid))
+            else:
+                before = row['updated_at']
+                value = a.get('value')
+                if value in (None, '', 'now'):
+                    conn.execute('UPDATE prompts SET updated_at=CURRENT_TIMESTAMP WHERE id=?', (pid,))
+                else:
+                    conn.execute('UPDATE prompts SET updated_at=? WHERE id=?', (str(value), pid))
             applied.append({'id': pid, 'before': before})
         conn.commit()
     except Exception as e:
         conn.rollback()
-        return jsonify({'error': 'Could not sort: %s' % e}), 500
+        return None, 'Could not apply: %s' % e
     finally:
         conn.close()
+    return applied, None
+
+@app.route('/api/cleanup/apply', methods=['POST'])
+def cleanup_apply():
+    body = _json_body()
+    applied, err = _cleanup_apply(body.get('field'), body.get('assignments') or [], body.get('only_empty', True))
+    if err:
+        return jsonify({'error': err}), 400 if err == 'Unknown field' else 500
     return jsonify({'applied': applied})
+
+@app.route('/api/cleanup/categorise', methods=['POST'])
+def cleanup_categorise():
+    body = _json_body()
+    work = [{'id': a.get('id'), 'value': a.get('categories') or []} for a in (body.get('assignments') or [])]
+    applied, err = _cleanup_apply('categories', work, body.get('only_empty', True))
+    if err:
+        return jsonify({'error': err}), 500
+    return jsonify({'applied': applied})
+
+def _cleanup_meta_suggestions(rows, items):
+    """Suggestions for prompts with no tags or description, and prompts untouched for 90 days. Archived prompts are skipped, as in the Library Organizer."""
+    def lst(r, f):
+        keys = r.keys()
+        v = r[f] if f in keys and r[f] else (r['category'] if f == 'categories' and 'category' in keys else '')
+        return _normalise_list(v)
+    def words(r):
+        return set(re.findall(r'\w+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower()))
+    live = [r for r in rows if 'archive' not in [c.lower() for c in lst(r, 'categories')]]
+    tagged = [(words(r), lst(r, 'tags')) for r in live[:1500] if lst(r, 'tags')]
+    started = time.time()
+    tagsug, descsug, stale = [], [], []
+    cutoff = (datetime.utcnow() - timedelta(days=90)).isoformat(sep=' ')
+    for r in live:
+        it = items[r['id']]
+        base = {'id': r['id'], 'title': it['title'], 'snippet': it['snippet']}
+        if not lst(r, 'tags'):
+            w = words(r)
+            pick = None
+            if len(w) >= 5 and time.time() - started < 3.0:
+                top = (0.0, None)
+                for dw, tg in tagged:
+                    inter = len(w & dw)
+                    sc = inter / (len(w) + len(dw) - inter) if inter else 0.0
+                    if sc > top[0]:
+                        top = (sc, tg)
+                if top[0] >= 0.18:
+                    pick = (top[1][:3], 'Same tags as the most similar prompt')
+            if not pick and lst(r, 'categories'):
+                pick = ([lst(r, 'categories')[0].lower()], 'From its category')
+            if pick and pick[0]:
+                tagsug.append(dict(base, value=', '.join(pick[0]), why=pick[1]))
+        if not (r['description'] or '').strip():
+            text = ' '.join((r['content'] or '').split())
+            m = re.match(r'(.{15,110}?[.!?])(\s|$)', text)
+            first = m.group(1) if m else (text[:100].rstrip() + ('\u2026' if len(text) > 100 else ''))
+            if len(first) >= 15:
+                descsug.append(dict(base, value=first, why='First sentence of the prompt'))
+        if str(r['updated_at'] or '') and str(r['updated_at']) < cutoff:
+            stale.append(dict(base, categories=lst(r, 'categories'), updated_at=r['updated_at'], why='Last changed %s' % str(r['updated_at'])[:10]))
+    stale.sort(key=lambda x: str(x['updated_at']))
+    def count_missing(f):
+        return sum(1 for r in live if not lst(r, f))
+    missing = {'categories': count_missing('categories'), 'tags': count_missing('tags'), 'desc': sum(1 for r in live if not (r['description'] or '').strip())}
+    return tagsug, descsug, stale, missing
 
 @app.route('/api/cleanup/scan', methods=['GET'])
 def cleanup_scan():
@@ -2492,11 +2570,12 @@ def cleanup_scan():
             if not held(i) and i not in seen:
                 review.append({'id': i, 'kind': kind}); seen.add(i)
     sort = _cleanup_sort_suggestions(rows, items)
+    tagsug, descsug, stale, missing = _cleanup_meta_suggestions(rows, items)
     need = {x['id'] for x in safe + review} | {x['ref'] for x in safe + review if x.get('ref')}
     for i in need:
         used.add(i)
     return jsonify({'total': len(rows), 'groups': groups, 'prompts': {str(i): items[i] for i in used},
-                    'safe': safe, 'review': review, 'sort': sort})
+                    'safe': safe, 'review': review, 'sort': sort, 'tags': tagsug, 'desc': descsug, 'stale': stale, 'missing': missing})
 
 @app.route('/api/cleanup/delete', methods=['POST'])
 def cleanup_delete():
