@@ -51,7 +51,7 @@
             ['from a board of pinned prompts', 'Prompt Board', ['Quick Fill'], 'Curated boards of the prompts you use most.']] },
         { v: 'Share', i: 'ios_share', o: [
             ['as a pack for others', 'Prompt Pack Builder', ['Context Pack Builder'], 'Bundle prompts and export them.'],
-            ['as context for an AI', 'Context Pack Builder', ['Context Bank'], 'A complete context package for one platform.'],
+            ['as context for an AI', 'Context Pack Builder', ['Context Bank'], 'Set up an AI project with the files it needs.'],
             ['as a Claude skill', 'Skill Foundry', ['Prompt Workflow Studio'], 'Build, review and export a skill.'],
             ['as a documented workflow', 'Prompt Workflow Studio', ['Prompt Chain'], 'Turn prompts into a reusable workflow.']] },
         { v: 'Protect', i: 'shield', o: [
