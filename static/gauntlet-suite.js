@@ -367,8 +367,6 @@
   }
 
   window.openPlBarForgeWorkspace=()=>openSuite("plxBarForgeWorkspace");
-  window.openPlxSurgeonWorkspace=()=>typeof window.openPromptTestingWorkspace==="function"?window.openPromptTestingWorkspace():toast("Prompt Testing Workspace is still loading. Try again in a moment.");
-  window.openPlRedTeamWorkspace=()=>typeof window.openPromptTestingWorkspace==="function"?window.openPromptTestingWorkspace():toast("Prompt Testing Workspace is still loading. Try again in a moment.");
 
   window.PLPromptTestingSpecialists={
     localSurgeon:localSurgeon,
@@ -377,14 +375,4 @@
   };
   window.PLNewWorkspaceSuite={open:openSuite,close:closeSuite};
   window.PL_PROMPT_TESTING_UNIFIED=true;
-  const stressScript=document.createElement("script");
-  stressScript.src="/static/prompt-stress-lab.js?v=20261122a";
-  stressScript.async=false;
-  stressScript.onload=function(){
-    const unifiedScript=document.createElement("script");
-    unifiedScript.src="/static/prompt-testing-workspace.js?v=20261122a";
-    unifiedScript.async=false;
-    document.head.appendChild(unifiedScript);
-  };
-  document.head.appendChild(stressScript);
 })();

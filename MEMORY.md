@@ -1087,3 +1087,11 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - Save as template posts to `/prompts` with tag `template`; with "Turn [blanks] into fill-in boxes" ticked (default when there are blanks) `[x]` becomes `{{x}}`, the library's own blank syntax.
 - AI Build runs on the free canvas (it animates there), so its button switches to the canvas first; it asks for a licence when none is active.
 - Old screen kept in `_archive/components-screen-2026-12-31/` with swap back steps. Checked in a browser against a disposable data folder: add, move, drag, edit, copy, fold, remove, search, frameworks, reload, canvas round trip, save as template, start again. Not tried in the Windows app, not with a licence (AI Build), not with a real Context Bank.
+
+## Removed from the picker, 2026-12-31
+
+- Prompt IDE, Prompt Testing (Surgeon, Red Team, Stress Lab) and Playground are no longer in the Workspaces picker, palette, nav or previews. Their files are in `_archive/workspaces-removed-2026-12-31/` (index in `_archive/README.md`, restore steps there). No database tables, routes or saved data were removed.
+- Prompt Lab is the one place to try and compare prompts.
+- Settings, Library data, "Playground sessions", Export writes every old Playground session to `playground-sessions.json`.
+- The inline Prompt IDE and Playground functions remain in `app.js` as unused code until the app has been run and checked by Eugene.
+- Picker count is now 40 launcher cards.
