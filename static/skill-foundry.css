@@ -231,5 +231,11 @@
 #skillFoundryWorkspace .sfg-good span:not(.material-symbols-outlined) { display: block; color: var(--ink-2); font-size: var(--fs-xs); }
 #skillFoundryWorkspace .sfg-bad ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); color: var(--ink-2); }
 #skillFoundryWorkspace .sfg-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
-@media (max-width: 900px) { #skillFoundryWorkspace .sfg { grid-template-columns: 1fr; overflow-y: auto; } #skillFoundryWorkspace .sfg-doc { min-height: 280px; } }
+@media (max-width: 900px) {
+  #skillFoundryWorkspace .sfg { grid-template-columns: minmax(0, 1fr); overflow-y: auto; overflow-x: hidden; align-content: start; }
+  #skillFoundryWorkspace .sfg-left { overflow: visible; padding-right: 0; }
+  #skillFoundryWorkspace .sfg-right { min-width: 0; }
+  #skillFoundryWorkspace .sfg-doc { min-height: 280px; flex: none; }
+  #skillFoundryWorkspace .sfg-actions { flex-wrap: wrap; }
+}
 @media (prefers-reduced-motion: reduce) { #skillFoundryWorkspace .sfg { animation: none; } }
