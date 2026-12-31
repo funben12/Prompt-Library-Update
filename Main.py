@@ -16,7 +16,7 @@ import traceback
 
 import webview
 
-from app import app, get_data_dir, init_db, share_boot
+from app import app, get_data_dir, init_db, share_boot, auto_backup_start
 import share_server
 
 
@@ -112,6 +112,10 @@ def start_server(port):
     """Run the Flask app under Waitress (production-grade WSGI)."""
     try:
         init_db()
+        try:
+            auto_backup_start()
+        except Exception:
+            logging.error(traceback.format_exc())
         try:
             share_boot()
             threading.Thread(target=share_server.serve_forever, daemon=True).start()

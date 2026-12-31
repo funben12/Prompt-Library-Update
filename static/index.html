@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261230e">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261230k">
 <link rel="stylesheet" href="/static/workspace-sidebar.css?v=20261230a">
-<link rel="stylesheet" href="/static/settings.css?v=20261230a">
+<link rel="stylesheet" href="/static/settings.css?v=20261231a">
 <link rel="stylesheet" href="/static/workspace-previews.css?v=20261116m">
 <link rel="stylesheet" href="/static/prompt-pack-builder.css?v=20261116m">
 <link rel="stylesheet" href="/static/skill-foundry.css?v=20261124a">
@@ -1114,6 +1114,27 @@
           <div class="st-row">
             <div class="st-row-text"><strong>Backup and restore</strong><span>Make a safety copy of the whole library, or restore one.</span></div>
             <div class="st-row-act"><button class="btn btn-ghost" id="stBackupBtn"><span class="material-symbols-outlined">backup</span> Open</button></div>
+          </div>
+          <div class="st-row">
+            <div class="st-row-text"><strong>Automatic backup</strong><span id="abSummary">Keeps a safety copy of the whole library on this computer.</span></div>
+            <div class="st-row-act"><label class="ab-switch"><input type="checkbox" id="abEnabled" /><span id="abEnabledText">On</span></label></div>
+          </div>
+          <div class="ab-detail" id="abDetail">
+            <div class="ab-status" id="abStatus" role="status" aria-live="polite"><span class="material-symbols-outlined" aria-hidden="true">schedule</span><span>Checking&hellip;</span></div>
+            <div class="ab-grid">
+              <label for="abEvery">How often</label>
+              <select id="abEvery" class="form-input"></select>
+              <label for="abKeep">Keep</label>
+              <select id="abKeep" class="form-input"></select>
+              <label for="abFolder">Folder</label>
+              <div class="ab-folder">
+                <input type="text" id="abFolder" class="form-input" autocomplete="off" spellcheck="false" />
+                <button class="btn btn-ghost" id="abPick" type="button">Choose</button>
+                <button class="btn btn-ghost" id="abDefault" type="button">Use default</button>
+              </div>
+            </div>
+            <p class="ab-where" id="abWhere"></p>
+            <div class="ab-actions"><button class="btn btn-ghost" id="abNow" type="button"><span class="material-symbols-outlined">save</span> Back up now</button></div>
           </div>
           <div class="st-row">
             <div class="st-row-text"><strong>Usage analytics</strong><span>Which prompts you copy and run most.</span></div>
@@ -5125,7 +5146,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=031a24c0"></script>
+<script defer src="/static/app.js?v=dc605089"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
@@ -5142,7 +5163,7 @@
   (function(){ var s=document.createElement("script"); s.src="/static/gauntlet-suite.js?v=20261122a"; s.defer=true; document.head.appendChild(s); })();
   ["library-workspace.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230e"; s.async=false; document.head.appendChild(s); });
   ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230e"; s.async=false; document.head.appendChild(s); });
-  ["settings.js", "workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230k"; s.async=false; document.head.appendChild(s); });
+  ["settings.js", "workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js", "auto-backup.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261231a"; s.async=false; document.head.appendChild(s); });
   ["meta-architect-engine.js", "meta-architect-data.js", "meta-architect.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261203a"; s.async=false; document.head.appendChild(s); });
 </script>
 
