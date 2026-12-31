@@ -177,7 +177,7 @@ Do not commit API keys, licence key files, personal databases or other private d
 - Start the application with `start.bat` on Windows.
 - Run Python syntax checks with `python -m py_compile app.py Main.py vault_scanner.py share_server.py`.
 - Check frontend JavaScript syntax with `node --check static/app.js` when Node.js is available.
-- Review `DEPLOYMENT_CHECKLIST.md`, `LICENCE_SYSTEM.md` and the files in `docs/` for additional implementation notes.
+- Review `LICENCE_SYSTEM.md` and the files in `docs/` for additional implementation notes.
 - The `_rollbacks/` directory contains historical copies. Do not use those files as the current application entry points.
 
 The repository is actively developed. Features, licensing tiers, screenshots and build instructions may change as the application evolves.

@@ -1,0 +1,35 @@
+# Archive
+
+Things that are not part of the app as it is now. Nothing here is read by the app, the Windows build, the installer, start.bat or the tests. Moved with `git mv` on 2026-12-31, so history is kept. To restore one, move it back to the same place in the repository root.
+
+## Earlier workspace pickers (moved 2026-12-30)
+
+| Folder | What it was |
+|---|---|
+| `workspace-bench-2026-12-30/` | Earlier Workspaces picker (bench), kept so it can be swapped back |
+| `workspace-picker-2026-12-30/` | Earlier Workspaces picker, kept so it can be swapped back |
+
+## Moved 2026-12-31
+
+| Now at | Was at | What it was, and why it moved |
+|---|---|---|
+| `old-scripts/Main - v1.py` | `Main - v1.py` | Old launcher copy. `Main.py` is the live one |
+| `old-scripts/update_hash - v1.py` | `update_hash - v1.py` | Old cache-bust script. `update_hash.py` is the live one |
+| `old-scripts/TEST_APP.bat` | `TEST_APP.bat` | One-line launcher. `start.bat` does the same and more |
+| `old-docs/FINAL_STATUS.txt` | `FINAL_STATUS.txt` | June 2026 licence build report. Describes a free and Pro split that no longer exists |
+| `old-docs/DEPLOYMENT_CHECKLIST.md` | `DEPLOYMENT_CHECKLIST.md` | Same era licence deployment checklist. README link removed |
+| `old-docs/CLEANUP_AUDIT.md` | `CLEANUP_AUDIT.md` | September 2026 audit of a 746 file repository. Its findings are out of date |
+| `old-docs/REFACTOR_SPEC.md` | `REFACTOR_SPEC.md` | May 2026 three workspace plan, replaced by the current workspace suite |
+| `old-docs/PROMPT_LIBRARY_PRO_SPEC.md` | `PROMPT_LIBRARY_PRO_SPEC.md` | Early product spec. Only the old blueprint pointed at it |
+| `old-docs/GPT.md`, `GPT-MEMORY.md` | repository root | ChatGPT companion notes. Claude's `CLAUDE.md` and `MEMORY.md` are the live ones |
+| `old-docs/.audit_history` | `.audit_history` | June 2026 log of memory edits |
+| `old-docs/forklab/SPEC.md` | `docs/forklab/SPEC.md` | Spec for a workspace that was never built into the app |
+| `old-builds/PromptLibrary-Mobile-debug.apk` | `PromptLibrary-Mobile-debug.apk` | Old debug phone build. The reference build is the latest release from AI-App-Factory |
+| `old-workflows/jobs/` | `jobs/` | November 2026 prompt-writing job runs (context bank, desktop upgrade) and their lint script |
+| `old-workflows/outputs/` | `outputs/` | One verification note from 15 November 2026 |
+| `old-workflows/project-blueprint/` | `.project/` | October 2026 Blueprint Before Build planning documents |
+| `old-workflows/design-system-pre-v2/` | `_design-system/` | October 2026 design reference pages, before design system v2 |
+
+## Left where they are, on purpose
+
+`_rollbacks/` (recovery snapshots named in CLAUDE.md), `showcase/` (README images), `mac/` and `telegram-mini-app/` (their workflows use them), `docs/superpowers/` (`app.py` points at it), `Ideas.md`, `skills-lock.json`, `apps/prompt-pack-builder/`.
