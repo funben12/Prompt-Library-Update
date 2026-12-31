@@ -25654,9 +25654,10 @@ Must avoid: [Anything sensitive or previously declined]`
     (function initPhoneShare() {
         const btn = document.getElementById('phoneShareBtn');
         if (!btn) return;
-        let overlay = null;
+        let overlay = null, poll = null;
         const api = (path, method) => fetch('/api/phone/' + path, { method: method || 'GET' }).then(r => r.json());
         const toast = (msg, kind) => { if (window.PL_toast) window.PL_toast(msg, kind); };
+        const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         function loadQrLib() {
             if (window.QRCode) return Promise.resolve(true);
@@ -25678,24 +25679,44 @@ Must avoid: [Anything sensitive or previously declined]`
                 return;
             }
             if (!st.enabled) {
-                body.innerHTML = '<p class="phs-note">Use your library on a phone or tablet over your Wi-Fi. Nothing is copied to the device, and it works without internet. Only devices on your network that open the private link can connect.</p>' +
+                body.innerHTML = '<p class="phs-note">Use your library on a phone or tablet over your Wi-Fi. Nothing is copied to the device, and it works without internet. A phone connects once with a scan and a six digit code, and is then remembered.</p>' +
                     '<button class="btn btn-primary" id="phsOn" type="button">Turn on phone access</button>';
                 body.querySelector('#phsOn').onclick = async () => render(await api('enable', 'POST'));
                 return;
             }
             body.innerHTML = '<div class="phs-qr" id="phsQr"></div>' +
-                '<p class="phs-note">Scan with your phone camera, or type this address into its browser. Phone and computer must be on the same Wi-Fi, and this app must stay open.</p>' +
-                '<input class="form-input phs-url" id="phsUrl" readonly>' +
+                '<p class="phs-note">Scan with your phone camera, then type this code on the phone. Phone and computer must be on the same Wi-Fi, and this app must stay open and awake.</p>' +
+                '<div class="phs-code-wrap"><span class="phs-code" id="phsCode" aria-label="Pairing code"></span>' +
+                '<button class="btn btn-ghost" id="phsNew" type="button">New code</button></div>' +
+                '<p class="phs-note phs-paired" id="phsPaired"></p>' +
+                '<input class="form-input phs-url" id="phsUrl" readonly aria-label="Link for your phone">' +
                 '<div class="phs-actions"><button class="btn" id="phsCopy" type="button">Copy link</button>' +
-                '<button class="btn" id="phsOff" type="button">Turn off</button></div>';
+                '<button class="btn" id="phsOff" type="button">Turn off</button></div>' +
+                '<p class="phs-note">Then add it to the Home Screen: on iPhone tap Share, then Add to Home Screen. On Android open the browser menu, then Add to Home screen.</p>' +
+                (st.nameUrl ? '<p class="phs-note">If the numbers in the address change after a restart, try <span class="phs-mono">' + esc(st.nameUrl) + '</span> instead, or ask your router to keep this computer\'s address.</p>' : '');
             const url = body.querySelector('#phsUrl');
             url.value = st.url;
             url.onfocus = () => url.select();
+            const paint = d => {
+                const c = body.querySelector('#phsCode'), p = body.querySelector('#phsPaired');
+                if (!c) return;
+                c.textContent = d.code ? d.code.slice(0, 3) + ' ' + d.code.slice(3) : '';
+                p.innerHTML = d.devices ? d.devices + (d.devices === 1 ? ' phone is' : ' phones are') + ' connected. <button class="phs-link" id="phsForget" type="button">Disconnect all</button>' : 'No phone connected yet.';
+                const f = p.querySelector('#phsForget');
+                if (f) f.onclick = async () => { if (f.dataset.sure) { render(await api('forget', 'POST')); return; } f.dataset.sure = '1'; f.textContent = 'Tap again to disconnect all'; setTimeout(() => { f.dataset.sure = ''; f.textContent = 'Disconnect all'; }, 4000); };
+            };
+            paint(st);
+            body.querySelector('#phsNew').onclick = async () => paint(await api('newcode', 'POST'));
             body.querySelector('#phsCopy').onclick = () => { navigator.clipboard.writeText(st.url).then(() => toast('Link copied'), () => url.select()); };
             body.querySelector('#phsOff').onclick = async () => render(await api('disable', 'POST'));
+            clearInterval(poll);
+            poll = setInterval(async () => {
+                if (!overlay.classList.contains('active')) { clearInterval(poll); return; }
+                try { const d = await api('status'); if (d.enabled) paint(d); } catch (e) { /* keep last values */ }
+            }, 3000);
             if (await loadQrLib()) {
                 const box = body.querySelector('#phsQr');
-                if (box) new window.QRCode(box, { text: st.url, width: 184, height: 184, correctLevel: window.QRCode.CorrectLevel.M });
+                if (box) new window.QRCode(box, { text: st.url, width: 164, height: 164, correctLevel: window.QRCode.CorrectLevel.M });
             }
         }
 
@@ -25718,7 +25739,7 @@ Must avoid: [Anything sensitive or previously declined]`
             }
         }
 
-        function close() { overlay.classList.remove('active'); }
+        function close() { overlay.classList.remove('active'); clearInterval(poll); }
 
         btn.addEventListener('click', async () => {
             if (!overlay) {

@@ -11064,13 +11064,19 @@
 }
 
 /* PHONE SHARE modal */
-.phs-body { padding: 0 var(--sp-5) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); align-items: stretch; overflow-y: auto; }
+.phs-body { padding: 0 var(--sp-5) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); align-items: stretch; flex: 0 0 auto; }
 .phs-note { color: var(--ink-3); font-size: var(--fs-sm); line-height: 1.5; margin: 0; }
 .phs-qr { align-self: center; background: #fff; padding: 10px; border-radius: var(--r-md); line-height: 0; }
 .phs-qr:empty { display: none; }
 .phs-url { font-family: var(--ff-mono); font-size: 12px; }
 .phs-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .phs-actions .btn { flex: 1 1 auto; }
+.modal-box-sm:has(.phs-body) { overflow-y: auto; }
+.phs-code-wrap { display: flex; align-items: center; justify-content: center; gap: var(--sp-3); }
+.phs-code { font-family: var(--ff-mono); font-size: 32px; font-weight: 700; letter-spacing: .12em; color: var(--accent); }
+.phs-paired { text-align: center; }
+.phs-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.phs-mono { font-family: var(--ff-mono); word-break: break-all; }
 
 /* NEARBY SHARE -- settings inside the phone modal, and the incoming prompt card */
 .phs-nearby { padding: 0 var(--sp-5) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }

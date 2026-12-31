@@ -22,11 +22,49 @@ app.config.update(
     SESSION_COOKIE_SAMESITE='Strict',
 )
 
-# PHONE SHARE -- LAN access for phone/tablet, off by default, token-gated
-import secrets, socket, ipaddress
+# PHONE SHARE -- LAN access for phone/tablet, off by default. A phone opens the scanned link, types the
+# six digit code shown on this computer once, and is then remembered as a paired device across restarts.
+import secrets, socket, ipaddress, json, time, html as _html
 from flask import redirect
 
-_phone = {'enabled': False, 'token': None}
+_phone = {'loaded': False, 'enabled': False, 'token': None, 'devices': [],
+          'code': None, 'code_at': 0.0, 'fails': 0}
+PHONE_CODE_TTL = 600     # seconds a pairing code stays valid
+PHONE_MAX_FAILS = 5      # wrong codes before a fresh code is issued
+PHONE_MAX_DEVICES = 12
+
+
+def _phone_load():
+    if _phone['loaded']:
+        return
+    _phone['loaded'] = True
+    try:
+        _phone['enabled'] = (get_setting('phone_enabled') or '0') == '1'
+        _phone['token'] = get_setting('phone_token') or None
+        devices = json.loads(get_setting('phone_devices') or '[]')
+        _phone['devices'] = [d for d in devices if isinstance(d, str)][-PHONE_MAX_DEVICES:]
+    except Exception:
+        _phone['enabled'], _phone['token'], _phone['devices'] = False, None, []
+    if _phone['enabled'] and not _phone['token']:
+        _phone['enabled'] = False
+
+
+def _phone_save():
+    set_setting('phone_enabled', '1' if _phone['enabled'] else '0')
+    set_setting('phone_token', _phone['token'] or '')
+    set_setting('phone_devices', json.dumps(_phone['devices']))
+
+
+def _phone_new_code():
+    _phone['code'] = '%06d' % secrets.randbelow(1000000)
+    _phone['code_at'] = time.time()
+    _phone['fails'] = 0
+
+
+def _phone_code():
+    if not _phone['code'] or time.time() - _phone['code_at'] > PHONE_CODE_TTL:
+        _phone_new_code()
+    return _phone['code']
 
 
 def _is_loopback(addr):
@@ -58,29 +96,114 @@ def _lan_ip():
         s.close()
 
 
+def _phone_device_ok(key):
+    return bool(key) and any(secrets.compare_digest(key, d) for d in _phone['devices'])
+
+
+_PHONE_PAGE = ('<!doctype html><html lang="en-GB"><head><meta charset="utf-8">'
+               '<meta name="viewport" content="width=device-width, initial-scale=1">'
+               '<meta name="theme-color" content="#ece7df"><title>Prompt Library</title><style>'
+               'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;'
+               'background:#ece7df;color:#1d2433;font:16px/1.5 system-ui,sans-serif;padding:24px;box-sizing:border-box}'
+               'main{max-width:340px;width:100%;text-align:center}h1{font-size:22px;margin:0 0 8px}'
+               'p{margin:0 0 16px;color:#5b6270}input{width:100%;box-sizing:border-box;font:600 32px/1 ui-monospace,monospace;'
+               'letter-spacing:.35em;text-align:center;padding:14px 8px;border:1px solid #c9c2b8;border-radius:12px;background:#f4f0ea;color:inherit}'
+               'button{margin-top:14px;width:100%;font:600 17px system-ui;padding:14px;border:0;border-radius:12px;background:#0b5c60;color:#fff}'
+               '.err{color:#a3321f;font-weight:600}</style></head><body><main>@@BODY@@</main></body></html>')
+
+
+def _phone_page(inner, status=200):
+    return Response(_PHONE_PAGE.replace('@@BODY@@', inner), status, mimetype='text/html', headers={'Cache-Control': 'no-store'})
+
+
+def _phone_pair_form(message=''):
+    note = f'<p class="err">{_html.escape(message)}</p>' if message else \
+        '<p>Type the six digit code shown on your computer in Prompt Library, under Continue on phone.</p>'
+    return _phone_page('<h1>Connect to your library</h1>' + note +
+                       '<form method="post" action="/pair"><input name="code" inputmode="numeric" autocomplete="one-time-code" '
+                       'pattern="[0-9]{6}" maxlength="6" autofocus aria-label="Six digit code">'
+                       '<button type="submit">Connect</button></form>', 200 if not message else 403)
+
+
 @app.before_request
 def _phone_gate():
     if _is_loopback(request.remote_addr):
         return None
+    _phone_load()
     if (not _phone['enabled'] or not _is_private(request.remote_addr)
             or request.path.startswith('/api/phone/')):
-        return Response('Phone access is off. Enable it from Prompt Library on your computer.', 403)
-    supplied = request.args.get('t') or request.cookies.get('plp_phone') or ''
+        return _phone_page('<h1>Phone access is off</h1><p>Turn it on from Prompt Library on your computer, under Continue on phone.</p>', 403)
+    key = request.args.get('k') or request.cookies.get('plp_dev') or ''
+    if _phone_device_ok(key):
+        return None
+    # Not paired yet: only the pairing page is reachable, and only with the scanned link's token
+    supplied = request.args.get('t') or request.cookies.get('plp_pt') or ''
     if not secrets.compare_digest(supplied, _phone['token'] or ''):
-        return Response('Invalid or expired link. Scan the code again on your computer.', 403)
-    if request.args.get('t') and request.method == 'GET':
-        rest = '&'.join(f'{k}={v}' for k, v in request.args.items(multi=True) if k != 't')
-        resp = redirect(request.path + ('?' + rest if rest else ''))
-        resp.set_cookie('plp_phone', _phone['token'], httponly=True, samesite='Lax', max_age=86400 * 30)
-        return resp
-    return None
+        if request.path == '/phone/ping':
+            return Response('unpaired', 403)
+        return _phone_page('<h1>This link has expired</h1><p>Scan the code again on your computer.</p>', 403)
+    if request.path == '/phone/ping':
+        return Response('unpaired', 403)
+    if request.path == '/pair' and request.method == 'POST':
+        if _phone['fails'] >= PHONE_MAX_FAILS:
+            _phone_new_code()
+            return _pair_response(_phone_pair_form('Too many tries. A new code is showing on your computer.'))
+        if secrets.compare_digest(request.form.get('code', '').strip(), _phone_code()):
+            dev = secrets.token_urlsafe(24)
+            _phone['devices'] = (_phone['devices'] + [dev])[-PHONE_MAX_DEVICES:]
+            _phone_new_code()
+            _phone_save()
+            resp = redirect('/?k=' + dev)
+            resp.set_cookie('plp_dev', dev, httponly=True, samesite='Lax', max_age=86400 * 365)
+            resp.delete_cookie('plp_pt')
+            return resp
+        _phone['fails'] += 1
+        return _pair_response(_phone_pair_form('That code is not right.'))
+    return _pair_response(_phone_pair_form())
+
+
+def _pair_response(resp):
+    resp.set_cookie('plp_pt', _phone['token'], httponly=True, samesite='Lax', max_age=3600)
+    return resp
+
+
+@app.after_request
+def _phone_device_cookie(resp):
+    # A paired phone that arrived with ?k= keeps it as a cookie too
+    k = request.args.get('k')
+    if k and not _is_loopback(request.remote_addr) and _phone_device_ok(k) and not request.cookies.get('plp_dev'):
+        resp.set_cookie('plp_dev', k, httponly=True, samesite='Lax', max_age=86400 * 365)
+    return resp
+
+
+@app.route('/phone/ping')
+def phone_ping():
+    return Response('ok', headers={'Cache-Control': 'no-store'})
+
+
+@app.route('/phone.webmanifest')
+def phone_manifest():
+    key = request.args.get('k') or request.cookies.get('plp_dev') or ''
+    start = '/?k=' + key if (key and not _is_loopback(request.remote_addr) and _phone_device_ok(key)) else '/'
+    data = {'name': 'Prompt Library', 'short_name': 'Prompts', 'start_url': start, 'scope': '/',
+            'display': 'standalone', 'background_color': '#ece7df', 'theme_color': '#0b5c60',
+            'icons': [{'src': '/static/icon-192.png', 'sizes': '192x192', 'type': 'image/png', 'purpose': 'any'},
+                      {'src': '/static/apple-touch-icon.png', 'sizes': '180x180', 'type': 'image/png'}]}
+    return Response(json.dumps(data), mimetype='application/manifest+json', headers={'Cache-Control': 'no-store'})
 
 
 def _phone_payload():
+    _phone_load()
     ip = _lan_ip()
     port = request.environ.get('SERVER_PORT', '5000')
-    url = f"http://{ip}:{port}/?t={_phone['token']}" if (ip and _phone['enabled']) else None
-    return {'enabled': _phone['enabled'], 'ip': ip, 'url': url}
+    on = _phone['enabled'] and bool(_phone['token'])
+    host = socket.gethostname().split('.')[0]
+    return {'enabled': on, 'ip': ip, 'port': port,
+            'url': f"http://{ip}:{port}/?t={_phone['token']}" if (ip and on) else None,
+            'code': _phone_code() if on else None,
+            'codeSeconds': max(0, int(PHONE_CODE_TTL - (time.time() - _phone['code_at']))) if on else 0,
+            'devices': len(_phone['devices']),
+            'nameUrl': f"http://{host}.local:{port}/" if (host and on) else None}
 
 
 @app.route('/api/phone/status', methods=['GET'])
@@ -90,15 +213,38 @@ def phone_status():
 
 @app.route('/api/phone/enable', methods=['POST'])
 def phone_enable():
+    _phone_load()
+    if not _phone['token']:
+        _phone['token'] = secrets.token_urlsafe(16)
     _phone['enabled'] = True
-    _phone['token'] = secrets.token_urlsafe(16)
+    _phone_new_code()
+    _phone_save()
     return jsonify(_phone_payload())
 
 
 @app.route('/api/phone/disable', methods=['POST'])
 def phone_disable():
+    _phone_load()
     _phone['enabled'] = False
-    _phone['token'] = None
+    _phone_save()
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/newcode', methods=['POST'])
+def phone_newcode():
+    _phone_load()
+    _phone_new_code()
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/forget', methods=['POST'])
+def phone_forget():
+    # Unpair every phone and retire the scanned link
+    _phone_load()
+    _phone['devices'] = []
+    _phone['token'] = secrets.token_urlsafe(16)
+    _phone_new_code()
+    _phone_save()
     return jsonify(_phone_payload())
 
 
