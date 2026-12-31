@@ -22417,12 +22417,13 @@ Must avoid: [Anything sensitive or previously declined]`
         const def = FORGE_FRAMEWORKS[fw];
         if (!def) return;
 
-        container.innerHTML = def.fields.map(f => {
-            const saved = escapeHtml(state.forgeFieldValues?.[f.id] || '');
+        container.innerHTML = def.fields.map((f, i) => {
+            const rawSaved = state.forgeFieldValues?.[f.id] || '';
+            const saved = escapeHtml(rawSaved);
             const req = f.required ? '<span class="req">*</span> ' : '';
-            return `<div class="forge-section">
-      <label class="forge-label">
-        <span class="material-symbols-outlined">${f.icon}</span>
+            return `<div class="forge-section${rawSaved.trim() ? ' is-filled' : ''}" style="--i:${Math.min(i, 8)}">
+      <label class="forge-label" for="${f.id}">
+        <span class="forge-step-num">${i + 1}</span>
         ${f.label} ${req}<span class="forge-hint">${f.hint}</span>
       </label>
       <textarea id="${f.id}" class="forge-input" rows="${f.rows}"
@@ -22436,13 +22437,106 @@ Must avoid: [Anything sensitive or previously declined]`
             el.addEventListener('input', e => {
                 if (!state.forgeFieldValues) state.forgeFieldValues = {};
                 state.forgeFieldValues[f.id] = e.target.value;
+                el.closest('.forge-section')?.classList.toggle('is-filled', !!e.target.value.trim());
                 updateForgeOutput();
             });
         });
 
         const fsel = $('#forgeFrameworkSelect');
         if (fsel && fsel.value !== (state.forgeFramework || 'custom')) fsel.value = state.forgeFramework || 'custom';
+        updateForgePickBtn();
         updateForgeOutput();
+    }
+
+    /* Framework picker: a searchable list built from the hidden select, so custom frameworks appear too */
+    function forgeSplitTitle(txt) {
+        const m = txt.match(/^(.*?)(?:\s+[—–-]\s+|:\s+)(.*)$/);
+        return m ? { name: m[1].trim(), parts: m[2].trim() } : { name: txt.trim(), parts: '' };
+    }
+
+    function updateForgePickBtn() {
+        const opt = $('#forgeFrameworkSelect')?.selectedOptions?.[0];
+        const t = forgeSplitTitle(opt ? opt.textContent : 'Custom');
+        const n = $('#forgePickName'), p = $('#forgePickParts');
+        if (n) n.textContent = t.name;
+        if (p) p.textContent = t.parts;
+    }
+
+    function renderForgePicker(q) {
+        const list = $('#forgePickList');
+        const sel = $('#forgeFrameworkSelect');
+        if (!list || !sel) return;
+        const cur = sel.value, term = (q || '').trim().toLowerCase();
+        let html = '', shown = 0;
+        sel.querySelectorAll('option, optgroup').forEach(node => {
+            if (node.tagName === 'OPTGROUP') return;
+            if (node.value === '__newfw') return;
+            const t = forgeSplitTitle(node.textContent);
+            if (term && !(t.name + ' ' + t.parts).toLowerCase().includes(term)) return;
+            const grp = node.parentElement.tagName === 'OPTGROUP' ? node.parentElement.label : '';
+            if (grp && !html.includes('data-g="' + escapeAttr(grp) + '"')) html += '<div class="forge-picker-group" data-g="' + escapeAttr(grp) + '">' + escapeHtml(grp) + '</div>';
+            html += '<button type="button" role="option" class="forge-pick-item' + (node.value === cur ? ' is-current' : '') + '" data-fw="' + escapeAttr(node.value) + '"><b>' + escapeHtml(t.name) + '</b><span>' + escapeHtml(t.parts) + '</span></button>';
+            shown++;
+        });
+        list.innerHTML = shown ? html : '<div class="forge-pick-empty">No framework matches. Try a part such as "audience".</div>';
+        list.querySelector('.forge-pick-item')?.classList.add('is-focus');
+    }
+
+    function setForgePicker(open) {
+        const pop = $('#forgePicker'), btn = $('#forgePickBtn');
+        if (!pop || !btn) return;
+        pop.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            const s = $('#forgePickSearch');
+            s.value = '';
+            renderForgePicker('');
+            s.focus();
+            list_scrollCurrent();
+        } else btn.focus({ preventScroll: true });
+    }
+
+    function list_scrollCurrent() {
+        $('#forgePickList .is-current')?.scrollIntoView({ block: 'center' });
+    }
+
+    function initForgePicker() {
+        const btn = $('#forgePickBtn'), pop = $('#forgePicker'), search = $('#forgePickSearch'), list = $('#forgePickList');
+        if (!btn || !pop) return;
+        const choose = v => {
+            const sel = $('#forgeFrameworkSelect');
+            setForgePicker(false);
+            if (!sel || sel.value === v) return;
+            sel.value = v;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        btn.addEventListener('click', () => setForgePicker(pop.hidden));
+        search.addEventListener('input', () => renderForgePicker(search.value));
+        list.addEventListener('click', e => {
+            const it = e.target.closest('[data-fw]');
+            if (it) choose(it.dataset.fw);
+        });
+        search.addEventListener('keydown', e => {
+            const items = [...list.querySelectorAll('.forge-pick-item')];
+            let i = items.findIndex(x => x.classList.contains('is-focus'));
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!items.length) return;
+                items[i]?.classList.remove('is-focus');
+                i = e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+                items[i].classList.add('is-focus');
+                items[i].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (items[i]) choose(items[i].dataset.fw);
+            } else if (e.key === 'Escape') {
+                e.stopPropagation();
+                setForgePicker(false);
+            }
+        });
+        document.addEventListener('mousedown', e => {
+            if (!pop.hidden && !e.target.closest('.forge-pick-wrap')) setForgePicker(false);
+        });
     }
 
     function assembleForgePrompt() {
@@ -22507,7 +22601,7 @@ Must avoid: [Anything sensitive or previously declined]`
 
         const assembled = assembleForgePrompt();
         if (!assembled) {
-            out.innerHTML = '<span class="hint">Fill in the fields on the left — your assembled prompt appears here live.</span>';
+            out.innerHTML = '<span class="hint">Fill in the parts and your prompt builds here as you type.</span>';
             if (charCount) charCount.textContent = '0 chars';
             if (tokenCount) tokenCount.textContent = '~0 tokens';
             if (qualityBar) {
@@ -22556,6 +22650,7 @@ Must avoid: [Anything sensitive or previously declined]`
         ).join('') + '<option value="__newfw">+ New framework…</option>';
         sel.insertBefore(group, sel.firstChild);
         sel.value = state.forgeFramework || 'custom';
+        updateForgePickBtn();
         const edit = $('#forgeFwEditBtn');
         if (edit) edit.hidden = !(state.forgeFramework || '').startsWith('my_');
     }
@@ -22729,7 +22824,7 @@ Must avoid: [Anything sensitive or previously declined]`
         // New and Edit buttons for custom frameworks sit beside the dropdown
         const fsel = $('#forgeFrameworkSelect');
         if (fsel && !$('#forgeFwNewBtn')) {
-            fsel.insertAdjacentHTML('afterend',
+            ($('#forgeFwTools') || fsel).insertAdjacentHTML($('#forgeFwTools') ? 'beforeend' : 'afterend',
                 '<button type="button" class="btn btn-ghost btn-xs" id="forgeFwNewBtn" title="Make your own framework"><span class="material-symbols-outlined">add</span> New</button>' +
                 '<button type="button" class="btn btn-ghost btn-xs" id="forgeFwEditBtn" hidden><span class="material-symbols-outlined">edit</span> Edit</button>');
             $('#forgeFwNewBtn').addEventListener('click', () => openForgeFwModal());
@@ -22739,6 +22834,7 @@ Must avoid: [Anything sensitive or previously declined]`
             });
         }
         loadForgeCustom();
+        initForgePicker();
 
         // Output format toggle
         $('#forgeFormatTabs')?.addEventListener('click', e => {

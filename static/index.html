@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="/static/prompt-pack-builder.css?v=20261116m">
 <link rel="stylesheet" href="/static/skill-foundry.css?v=20261231g">
 <link rel="stylesheet" href="/static/rewrite-workspace.css?v=20261231b">
+<link rel="stylesheet" href="/static/prompt-forge.css?v=20261231b">
 <link rel="stylesheet" href="/static/prompt-workflow-studio.css?v=20261116m">
 <link rel="stylesheet" href="/static/context-pack-builder.css?v=20261231j">
 <link rel="stylesheet" href="/static/meta-architect.css?v=20261203a">
@@ -1898,21 +1899,32 @@
       <span class="material-symbols-outlined ws-header-icon">construction</span>
       <div>
         <h2 class="ws-title">Prompt Forge</h2>
-        <p class="ws-subtitle">Build a structured, production-ready prompt from its components.</p>
+        <p class="ws-subtitle">Pick a framework, fill in the parts, copy the finished prompt.</p>
       </div>
     </div>
     <div class="ws-header-actions">
       <button type="button" class="btn btn-ghost btn-sm" data-ctx-pick="last" data-ctx-default="#forgeFields textarea" title="Context Bank: insert a saved context block at the cursor"><span class="material-symbols-outlined">database</span> Context</button>
       <button class="btn btn-ghost" id="forgeClearBtn"><span class="material-symbols-outlined">restart_alt</span> Clear</button>
-      <button class="btn btn-accent" id="forgeSaveBtn"><span class="material-symbols-outlined">save</span> Save to Library</button>
       <button class="icon-btn" id="closeForgeBtn" aria-label="Close Forge"><span class="material-symbols-outlined">close</span></button>
     </div>
   </div>
-  <!-- Toolbar: framework switcher + template chips -->
-  <div class="forge-toolbar">
-    <div class="forge-toolbar-section">
+  <div class="forge-start">
+    <div class="forge-start-pick">
       <span class="forge-toolbar-label">Framework</span>
-     <select id="forgeFrameworkSelect" class="form-input forge-framework-select">
+      <div class="forge-pick-wrap">
+        <button type="button" class="forge-pick-btn" id="forgePickBtn" aria-haspopup="listbox" aria-expanded="false">
+          <span class="forge-pick-name" id="forgePickName">Custom</span>
+          <span class="forge-pick-parts" id="forgePickParts"></span>
+          <span class="material-symbols-outlined">unfold_more</span>
+        </button>
+        <div class="forge-picker" id="forgePicker" hidden>
+          <div class="forge-picker-search"><span class="material-symbols-outlined">search</span>
+            <input type="text" id="forgePickSearch" placeholder="Search frameworks or parts" autocomplete="off" aria-label="Search frameworks"></div>
+          <div class="forge-picker-list" id="forgePickList" role="listbox"></div>
+        </div>
+      </div>
+      <span id="forgeFwTools" class="forge-fw-tools"></span>
+      <select id="forgeFrameworkSelect" class="forge-select-hidden" tabindex="-1" aria-hidden="true">
         <option value="custom">Custom — freestyle fields</option>
         <option value="ada">ADA — Action · Detail · Alternative</option>
         <option value="aida">AIDA — Attention · Interest · Desire · Action</option>
@@ -2299,44 +2311,22 @@
         <option value="goal">GOAL — Goal · Obstacle · Action · Look-ahead</option>
         <option value="tcref">TCREF — Task · Context · References · Evaluate · Format</option>
       </select>
-
     </div>
-    <div class="forge-toolbar-divider"></div>
-    <div class="forge-toolbar-section">
-      <span class="forge-toolbar-label">Templates</span>
+    <div class="forge-start-tpl">
+      <span class="forge-toolbar-label">Quick start</span>
       <div class="forge-template-chips" id="forgeTemplateChips"></div>
     </div>
   </div>
   <div class="ws-body forge-body">
     <div class="forge-form">
       <div id="forgeFields"><!-- Rendered by JS based on active framework --></div>
-      <div class="forge-meta-row">
-        <div class="forge-meta-group">
-          <label class="forge-meta-label" for="forgeTitleInput">Prompt title</label>
-          <input type="text" id="forgeTitleInput" class="form-input" placeholder="Give this prompt a name to save it..." />
-        </div>
-        <div class="forge-meta-group">
-          <label class="forge-meta-label" for="forgeToneSelect">Tone</label>
-          <select id="forgeToneSelect" class="form-input">
-            <option value="">— Not specified —</option>
-            <option>Professional</option><option>Conversational</option><option>Direct</option>
-            <option>Friendly</option><option>Formal</option><option>Concise</option><option>Analytical</option>
-          </select>
-        </div>
-      </div>
     </div>
     <div class="forge-preview">
       <div class="forge-preview-header">
-        <span class="forge-preview-title">Assembled prompt</span>
+        <span class="forge-preview-title">Your prompt</span>
         <div class="forge-preview-controls">
-          <div class="forge-format-tabs" id="forgeFormatTabs">
-            <button class="forge-format-tab active" data-format="markdown" title="Markdown headings">MD</button>
-            <button class="forge-format-tab" data-format="plain" title="Plain text">TXT</button>
-            <button class="forge-format-tab" data-format="xml" title="XML tags">XML</button>
-          </div>
           <span id="forgeTokenCount" class="forge-char-count">~0 tokens</span>
           <span id="forgeCharCount" class="forge-char-count">0 chars</span>
-          <button class="btn btn-ghost btn-sm" id="forgeCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
         </div>
       </div>
       <div class="forge-quality-bar-wrap">
@@ -2345,7 +2335,27 @@
         </div>
         <span class="forge-quality-label" id="forgeQualityLabel">Completeness: 0%</span>
       </div>
-      <div id="forgeOutput" class="forge-output"><span class="hint">Fill in the fields on the left — your assembled prompt appears here live.</span></div>
+      <div id="forgeOutput" class="forge-output"><span class="hint">Fill in the parts and your prompt builds here as you type.</span></div>
+      <div class="forge-finish">
+        <div class="forge-finish-row">
+          <div class="forge-format-tabs" id="forgeFormatTabs" role="group" aria-label="Output format">
+            <button class="forge-format-tab active" data-format="markdown" title="Markdown headings">MD</button>
+            <button class="forge-format-tab" data-format="plain" title="Plain text">TXT</button>
+            <button class="forge-format-tab" data-format="xml" title="XML tags">XML</button>
+          </div>
+          <label class="forge-meta-label" for="forgeToneSelect">Tone</label>
+          <select id="forgeToneSelect" class="form-input">
+            <option value="">Not specified</option>
+            <option>Professional</option><option>Conversational</option><option>Direct</option>
+            <option>Friendly</option><option>Formal</option><option>Concise</option><option>Analytical</option>
+          </select>
+        </div>
+        <div class="forge-finish-row">
+          <input type="text" id="forgeTitleInput" class="form-input" placeholder="Name it to save it to your library" aria-label="Prompt title" />
+          <button class="btn btn-ghost" id="forgeCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
+          <button class="btn btn-accent" id="forgeSaveBtn"><span class="material-symbols-outlined">save</span> Save to Library</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -4771,7 +4781,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=35f87353"></script>
+<script defer src="/static/app.js?v=53115a7f"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>

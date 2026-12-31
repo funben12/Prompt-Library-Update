@@ -1,0 +1,458 @@
+<div id="forgeWorkspace" role="dialog" aria-modal="true" aria-label="Prompt Forge">
+  <div class="ws-header">
+    <div class="ws-header-left">
+      <span class="material-symbols-outlined ws-header-icon">construction</span>
+      <div>
+        <h2 class="ws-title">Prompt Forge</h2>
+        <p class="ws-subtitle">Build a structured, production-ready prompt from its components.</p>
+      </div>
+    </div>
+    <div class="ws-header-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-ctx-pick="last" data-ctx-default="#forgeFields textarea" title="Context Bank: insert a saved context block at the cursor"><span class="material-symbols-outlined">database</span> Context</button>
+      <button class="btn btn-ghost" id="forgeClearBtn"><span class="material-symbols-outlined">restart_alt</span> Clear</button>
+      <button class="btn btn-accent" id="forgeSaveBtn"><span class="material-symbols-outlined">save</span> Save to Library</button>
+      <button class="icon-btn" id="closeForgeBtn" aria-label="Close Forge"><span class="material-symbols-outlined">close</span></button>
+    </div>
+  </div>
+  <!-- Toolbar: framework switcher + template chips -->
+  <div class="forge-toolbar">
+    <div class="forge-toolbar-section">
+      <span class="forge-toolbar-label">Framework</span>
+     <select id="forgeFrameworkSelect" class="form-input forge-framework-select">
+        <option value="custom">Custom — freestyle fields</option>
+        <option value="ada">ADA — Action · Detail · Alternative</option>
+        <option value="aida">AIDA — Attention · Interest · Desire · Action</option>
+        <option value="ape">APE — Action · Purpose · Expectation</option>
+        <option value="aura">AURA — Audience · Use-case · Requirement · Action</option>
+        <option value="aura2">AURA — Action · Use-case · Result · Ask</option>
+        <option value="bab">BAB — Before · After · Bridge</option>
+        <option value="beacon">BEACON — Background · Expectation · Action · Context · Outcome · Next</option>
+        <option value="beam">BEAM — Background · Evidence · Analysis · Move</option>
+        <option value="bluf">BLUF — Bottom Line · Support · Background · Action</option>
+        <option value="bold">BOLD — Belief · Outcome · Logic · Determination</option>
+        <option value="bridge">BRIDGE — Before · Reality · Idea · Decision · Goal · Execute</option>
+        <option value="care">CARE — Context · Action · Result · Example</option>
+        <option value="clarity">CLARITY — Context · Logic · Ask · Response · Intent · Task · Your-role</option>
+        <option value="clear">CLEAR — Collaborative · Limited · Emotional · Appreciable · Refinable</option>
+        <option value="cmo">CMO — Context · Mission · Objective</option>
+        <option value="costar">CO-STAR — Context · Objective · Style · Audience · Response</option>
+        <option value="costarplus">CO-STAR+ — CO-STAR with Constraints</option>
+        <option value="coda">CODA — Context · Objective · Decision · Action</option>
+        <option value="code">CODE — Context · Objective · Details · Examples</option>
+        <option value="compass">COMPASS — Context · Objective · Mission · Plan · Assess · Solve · Set</option>
+        <option value="contextsandwich">Context Sandwich — Who You Are · Context & Task · What Good Looks Like</option>
+        <option value="core">CORE — Context · Objective · Result · Example</option>
+        <option value="craft">CRAFT — Context · Role · Action · Format · Tone</option>
+        <option value="crystal">CRYSTAL — Context · Requirements · Your Task · Steps · Tone · Ask · Logistics</option>
+        <option value="dids">DIDS — Define · Identify · Decide · Solve</option>
+        <option value="dive">DIVE — Define · Investigate · Verify · Execute</option>
+        <option value="dmaic">DMAIC — Define · Measure · Analyze · Improve · Control</option>
+        <option value="dream">DREAM — Define · Review · Evaluate · Assess · Map</option>
+        <option value="echo">ECHO — Expectation · Context · How · Outcome</option>
+        <option value="eclipse">ECLIPSE — Evaluate · Context · Logic · Intent · Plan · Solve · Execute</option>
+        <option value="ember">EMBER — Expectation · Mission · Background · Execution · Result</option>
+        <option value="fast">FAST — Focus · Analyze · Solve · Test</option>
+        <option value="flux">FLUX — Frame · Listen · Understand · Execute</option>
+        <option value="focus">FOCUS — Find · Organize · Clarify · Understand · Select</option>
+        <option value="force">FORCE — Facts · Options · Risks · Consequences · Evaluation</option>
+        <option value="forgefw">FORGE — Focus · Objective · Refine · Generate · Evaluate</option>
+        <option value="gist">GIST — Goal · Issue · Solution · Task</option>
+        <option value="grow">GROW — Goal · Reality · Options · Way Forward</option>
+        <option value="grwc">GRWC — Goal · Return Format · Warnings · Context Dump</option>
+        <option value="guide">GUIDE — Goal · User · Insight · Detail · Execution</option>
+        <option value="horizon">HORIZON — How · Objective · Role · Intent · Zone · Output · Navigate</option>
+        <option value="idea">IDEA — Identify · Develop · Execute · Assess</option>
+        <option value="ira">IRA — Issue · Recommendation · Action</option>
+        <option value="lance">LANCE — Look · Ask · Note · Confirm · Execute</option>
+        <option value="lens">LENS — Look · Evaluate · Navigate · Solve</option>
+        <option value="light">LIGHT — Learn · Investigate · Generate · Handle · Test</option>
+        <option value="locus">LOCUS — Logic · Objective · Context · User · Solution</option>
+        <option value="meta">META — Use Case · Model · Audience · Output</option>
+        <option value="mirage">MIRAGE — Mission · Intent · Reality · Action · Goal · Execution</option>
+        <option value="moca">MOCA — Mission · Objective · Constraints · Assumptions</option>
+        <option value="mosaic">MOSAIC — Mission · Objective · Situation · Action · Intent · Constraints</option>
+        <option value="muse">MUSE — Mission · User · Solution · Evaluation</option>
+        <option value="nebula">NEBULA — Need · Expectation · Background · Understanding · Logic · Action</option>
+        <option value="novel">NOVEL — Need · Objective · Vision · Execution · Logistics</option>
+        <option value="oas">OAS — Objective · Approach · Solution</option>
+        <option value="odt">ODT — Objective · Deliverable · Timeline</option>
+        <option value="orid">ORID — Objective · Reflective · Interpretive · Decisional</option>
+        <option value="pane">PANE — Problem · Analysis · Notation · Execution</option>
+        <option value="para">PARA — Purpose · Audience · Reasoning · Action</option>
+        <option value="pas">PAS — Problem · Agitate · Solution</option>
+        <option value="pbd">PBD — Problem · Background · Decision</option>
+        <option value="pda">PDA — Problem · Decision · Action</option>
+        <option value="pdsa">PDSA — Plan · Do · Study · Act</option>
+        <option value="peel">PEEL — Point · Evidence · Explanation · Link</option>
+        <option value="pestle">PESTLE — Political · Economic · Social · Technological · Legal · Environmental</option>
+        <option value="piper">PIPER — Purpose · Insight · Plan · Execute · Review</option>
+        <option value="pivot">PIVOT — Problem · Investigation · Value · Outcome · Task</option>
+        <option value="pop">POP — Point · Observation · Plan</option>
+        <option value="pose">POSE — Problem · Objective · Solution · Evaluation</option>
+        <option value="pqa">PQA — Problem · Question · Answer</option>
+        <option value="prep">PREP — Point · Reason · Example · Point</option>
+        <option value="prism">PRISM — Problem · Reason · Intent · Solution · Method</option>
+        <option value="pulse">PULSE — Problem · User · Logic · Solution · Evaluation</option>
+        <option value="qda">QDA — Question · Data · Analysis</option>
+        <option value="quest">QUEST — Question · Understand · Explore · Solve · Test</option>
+        <option value="raci">RACI — Responsible · Accountable · Consulted · Informed</option>
+        <option value="rds">RDS — Role · Deliverable · Standard</option>
+        <option value="risen">RISEN — Role · Instructions · Steps · End Goal · Narrowing</option>
+        <option value="rodes">RODES — Role · Objective · Details · Example · Steps</option>
+        <option value="roses">ROSES — Role · Objective · Scenario · Expected Solution · Steps</option>
+        <option value="rtf">RTF — Role · Task · Format</option>
+        <option value="rule">RULE — Role · User · Logic · Example</option>
+        <option value="scqa">SCQA — Situation · Complication · Question · Answer</option>
+        <option value="sdb">SDB — Situation · Decision · Background</option>
+        <option value="sipoc">SIPOC — Suppliers · Inputs · Process · Outputs · Customers</option>
+        <option value="sma">SMA — Situation · Mission · Action</option>
+        <option value="smart">SMART — Specific · Measurable · Achievable · Relevant · Time-bound</option>
+        <option value="soar">SOAR — Strengths · Opportunities · Aspirations · Results</option>
+        <option value="socratic">SOCRATIC — Summarize · Question · Challenge · Reflect · Refine</option>
+        <option value="sos">SOS — Situation · Objective · Strategy</option>
+        <option value="spade">SPADE — Situation · Problem · Analysis · Decision · Execution</option>
+        <option value="spain">SPAIN — Situation · Problem · Alternatives · Impact · Next</option>
+        <option value="spark">SPARK — Situation · Problem · Action · Result · Knowledge</option>
+        <option value="spire">SPIRE — Scenario · Problem · Intent · Response · Execution</option>
+        <option value="sprint">SPRINT — Sketch · Plan · Review · Iterate · Navigate · Test</option>
+        <option value="srta">SRTA — Situation · Role · Task · Action</option>
+        <option value="star">STAR — Situation · Task · Action · Result</option>
+        <option value="stellar">STELLAR — Situation · Task · Expectation · Logic · Language · Action · Result</option>
+        <option value="stone">STONE — Situation · Task · Outcome · Next · Evaluate</option>
+        <option value="strata">STRATA — Situation · Task · Role · Action · Tone · Ask</option>
+        <option value="surge">SURGE — Situation · Understanding · Response · Goal · Execution</option>
+        <option value="swot">SWOT — Strengths · Weaknesses · Opportunities · Threats</option>
+        <option value="syntax">SYNTAX — Situation · Your-role · Need · Task · Action · X-factor</option>
+        <option value="tada">TADA — Topic · Audience · Desired Outcome · Action</option>
+        <option value="tae">TAE — Task · Action · Expected Outcome</option>
+        <option value="telos">TELOS — Task · Evidence · Logic · Output · Success</option>
+        <option value="tilt">TILT — Task · Input · Logic · Turnaround</option>
+        <option value="torch">TORCH — Task · Objective · Role · Constraints · How</option>
+        <option value="tot">ToT — Tree of Thought (3 paths)</option>
+        <option value="tq">TQ — Task · Question</option>
+        <option value="trace">TRACE — Task · Reasoning · Action · Constraints · Evaluation</option>
+        <option value="trio">TRIO — Task · Requirement · Insight · Output</option>
+        <option value="vertex">VERTEX — Vision · Expectation · Role · Task · Execution · X-factor</option>
+        <option value="vibe">VIBE — Vision · Intent · Behavior · Execution</option>
+        <option value="zen">ZEN — Zero-in · Explore · Navigate</option>
+
+
+        <!-- ==================== ROLE / PERSONA ==================== -->
+        <option value="risenx">RISEN-X — Role · Instructions · Steps · End Goal · Narrowing · eXample</option>
+        <option value="crit">CRIT — Context · Role · Instruction · Task</option>
+        <option value="crispe">CRISPE — Capacity · Role · Insight · Statement · Personality · Experiment</option>
+        <option value="race">RACE — Role · Action · Context · Expectation</option>
+        <option value="race2">RACE+ — Role · Audience · Context · Execution</option>
+        <option value="rpg">RPG — Role · Purpose · Goal</option>
+        <option value="trio2">TRIO+ — Task · Role · Insight · Output</option>
+        <option value="persona">PERSONA — Persona · Environment · Rules · Scope · Objective · Notation · Audience</option>
+        <option value="hat">HAT — Hat · Audience · Task</option>
+        <option value="mask">MASK — Mission · Audience · Skill · Knowledge</option>
+        <option value="roleplay">ROLEPLAY — Role · Objective · Limits · Example · Persona · Language · Audience · Yield</option>
+
+        <!-- ==================== REASONING / THINKING ==================== -->
+        <option value="cot">CoT — Chain of Thought</option>
+        <option value="cot2">CoT-SC — Chain of Thought · Self-Consistency</option>
+        <option value="tot2">ToT+ — Tree of Thought with pruning</option>
+        <option value="got">GoT — Graph of Thought</option>
+        <option value="sot">SoT — Skeleton of Thought</option>
+        <option value="cot-step">STEP-BACK — Step-Back Prompting</option>
+        <option value="react">ReAct — Reason · Act</option>
+        <option value="reflexion">REFLEXION — Reflect · Refine · Retry</option>
+        <option value="selfask">SELF-ASK — Self-Ask · Decompose · Answer</option>
+        <option value="least2most">L2M — Least-to-Most</option>
+        <option value="decompose">DECOMP — Decompose · Solve · Synthesize</option>
+        <option value="critique">CRITIQUE — Draft · Critique · Revise · Finalize</option>
+        <option value="debate">DEBATE — Position · Counter · Rebut · Resolve</option>
+        <option value="redteam">REDTEAM — Attack · Identify · Mitigate · Verify</option>
+        <option value="premortem">PREMORTEM — Imagine failure · Causes · Prevention · Plan</option>
+        <option value="inversion">INVERSION — Invert · Analyze · Reverse · Solve</option>
+        <option value="firstprinc">FIRST-PRINCIPLES — Assumptions · Truths · Rebuild · Validate</option>
+        <option value="scamper">SCAMPER — Substitute · Combine · Adapt · Modify · Put · Eliminate · Reverse</option>
+        <option value="sixhats">SIX-HATS — Facts · Feelings · Caution · Benefits · Creativity · Process</option>
+        <option value="lateral">LATERAL — Shift · Provoke · Connect · Reframe</option>
+        <option value="analogy">ANALOGY — Source · Map · Transfer · Adapt</option>
+        <option value="abstraction">ABSTRACT — Concrete · Pattern · Principle · Reapply</option>
+        <option value="socratic2">SOCRATIC-Q — Clarify · Assume · Evidence · View · Consequence · Question</option>
+
+        <!-- ==================== PROMPT ENGINEERING TECHNIQUES ==================== -->
+        <option value="fewshot">FEW-SHOT — Task · Examples · Format · Query</option>
+        <option value="zeroshot">ZERO-SHOT — Task · Format · Query</option>
+        <option value="oneshot">ONE-SHOT — Task · Example · Query</option>
+        <option value="cotfew">CoT-FEW — Task · Reasoned Examples · Query</option>
+        <option value="apex">APEX — Aim · Prompt · Examples · eXecution</option>
+        <option value="shot">SHOT — Subject · Hints · Output · Test</option>
+        <option value="cast">CAST — Context · Action · Style · Tone</option>
+        <option value="nice">NICE — Need · Instruction · Context · Example</option>
+        <option value="tidy">TIDY — Task · Intent · Detail · Yield</option>
+        <option value="fine">FINE — Focus · Instruction · Nuance · Example</option>
+        <option value="promptchain">CHAIN — Prompt · Hone · Assess · Iterate · Nail</option>
+        <option value="promptpattern">PATTERN — Purpose · Audience · Tone · Role · Example · Narrative</option>
+        <option value="priming">PRIMING — Prime · Instruct · Model · Elicit</option>
+        <option value="constraint">CONSTRAIN — Constraints · Objective · Nuance · Scope · Tone · Rules · Audience · Intent · Notation</option>
+        <option value="negative">NEGATIVE — Avoid · Exclude · Limit · Suppress</option>
+        <option value="format">FORMAT — Framework · Output · Rules · Medium · Audience · Tone</option>
+        <option value="template">TEMPLATE — Task · Example · Method · Placeholder · Language · Audience · Tone · Execution</option>
+        <option value="schema">SCHEMA — Structure · Content · Hints · Example · Model · Accept</option>
+        <option value="guardrail">GUARDRAIL — Goal · Use · Allowed · Restrict · Deliver · Rules · Audience · Intent · Limits</option>
+
+        <!-- ==================== CONTENT / WRITING ==================== -->
+        <option value="aida2">AIDA-S — Attention · Interest · Desire · Action · Satisfaction</option>
+        <option value="papa">PAPA — Problem · Advantage · Proof · Action</option>
+        <option value="fab">FAB — Feature · Advantage · Benefit</option>
+        <option value="fff">FFF — Feel · Felt · Found</option>
+        <option value="4ps">4Ps — Picture · Promise · Prove · Push</option>
+        <option value="apps">APPS — Audience · Purpose · Point · Style</option>
+        <option value="hero">HERO — Hook · Empathy · Resolution · Outcome</option>
+        <option value="story">STORY — Situation · Trigger · Obstacle · Resolution · Yield</option>
+        <option value="arc">ARC — Attention · Resonance · Call</option>
+        <option value="listicle">LISTICLE — Lead · Items · Summary · Takeaway · Link · Example</option>
+        <option value="blog">BLOG — Background · Lead · Outline · Generate</option>
+        <option value="edit">EDIT — Evaluate · Diagnose · Improve · Test</option>
+        <option value="rewrite">REWRITE — Read · Evaluate · Write · Refine · Inspect · Test · End</option>
+        <option value="tone">TONE — Topic · Objective · Nuance · Emotion</option>
+        <option value="voice">VOICE — Vision · Objective · Identity · Cadence · Emotion</option>
+        <option value="style">STYLE — Subject · Tone · Yield · Length · Emphasis</option>
+        <option value="summary">SUMMARY — Scope · Unit · Method · Map · Audience · Relevance · Yield</option>
+        <option value="abstract2">ABSTRACT+ — Aim · Background · Synthesis · Takeaway · Result · Action · Conclusion · Tone</option>
+
+        <!-- ==================== ANALYSIS / STRATEGY ==================== -->
+        <option value="porter">PORTER — Rivalry · New · Substitutes · Suppliers · Buyers</option>
+        <option value="pest">PEST — Political · Economic · Social · Technological</option>
+        <option value="pestel">PESTEL — Political · Economic · Social · Technological · Environmental · Legal</option>
+        <option value="vrio">VRIO — Value · Rarity · Imitability · Organization</option>
+        <option value="mckinsey">7S — Strategy · Structure · Systems · Staff · Skills · Style · Shared</option>
+        <option value="bcg">BCG — Star · Cash · Question · Dog</option>
+        <option value="ansoff">ANSOFF — Market · Product · Diversify</option>
+        <option value="5w2h">5W2H — What · Why · Who · When · Where · How · How-much</option>
+        <option value="rootcause">ROOT-CAUSE — Symptom · Why · Why · Why · Why · Why · Fix</option>
+        <option value="fishbone">FISHBONE — Man · Machine · Method · Material · Measurement · Environment</option>
+        <option value="pareto">PARETO — Identify · Rank · Focus · Verify</option>
+        <option value="rice">RICE — Reach · Impact · Confidence · Effort</option>
+        <option value="moscow">MOSCOW — Must · Should · Could · Won't</option>
+        <option value="kano">KANO — Must · Performance · Attractive · Indifferent · Reverse</option>
+        <option value="swot2">SWOT-TOWS — Strengths · Weaknesses · Opportunities · Threats · Strategies</option>
+        <option value="okr">OKR — Objective · Key Results</option>
+        <option value="kpi">KPI — Key · Performance · Indicator</option>
+        <option value="smart2">SMARTER — Specific · Measurable · Achievable · Relevant · Time-bound · Evaluated · Reviewed</option>
+        <option value="fast2">FAST+ — Frequently · Ambitious · Specific · Transparent</option>
+
+        <!-- ==================== PRODUCT / UX / DESIGN ==================== -->
+        <option value="jobs">JTBD — Job · Context · Outcome · Solution</option>
+        <option value="persona2">PERSONA-UX — Persona · Environment · Rules · Scope · Objective · Notation · Audience</option>
+        <option value="heuristic">HEURISTIC — Visibility · Match · Control · Consistency · Error · Recognition · Flexibility · Aesthetic · Recovery · Help</option>
+        <option value="design">DESIGN — Discover · Empathize · Synthesize · Ideate · Generate · Evaluate · Iterate · Navigate</option>
+        <option value="double">DOUBLE-DIAMOND — Discover · Define · Develop · Deliver</option>
+        <option value="lean">LEAN-UX — Learn · Explain · Analyze · Next</option>
+        <option value="agile">AGILE — Align · Generate · Iterate · Learn · Evolve</option>
+        <option value="scrum">SCRUM — Story · Criteria · Refine · Update · Meet</option>
+        <option value="sprint2">SPRINT-UX — Sketch · Plan · Review · Iterate · Navigate · Test</option>
+        <option value="mvp">MVP — Minimum · Viable · Product</option>
+        <option value="rice2">RICE-UX — Reach · Impact · Confidence · Effort</option>
+        <option value="hook">HOOK — Trigger · Action · Reward · Investment</option>
+        <option value="aarrr">AARRR — Acquisition · Activation · Retention · Revenue · Referral</option>
+        <option value="aarrr2">AARRR+ — Awareness · Acquisition · Activation · Retention · Revenue · Referral</option>
+        <option value="flywheel">FLYWHEEL — Attract · Engage · Delight · Refer</option>
+
+        <!-- ==================== TECHNICAL / SOFTWARE ==================== -->
+        <option value="solid">SOLID — Single · Open · Liskov · Interface · Dependency</option>
+        <option value="dry">DRY — Don't · Repeat · Yourself</option>
+        <option value="kiss">KISS — Keep · It · Simple · Stupid</option>
+        <option value="yagni">YAGNI — You · Aren't · Gonna · Need · It</option>
+        <option value="boy">BOY — Better · Of · Yield</option>
+        <option value="raci2">RACI-D — Responsible · Accountable · Consulted · Informed · Deliverable</option>
+        <option value="daci">DACI — Driver · Approver · Contributor · Informed</option>
+        <option value="star2">STAR-L — Situation · Task · Action · Result · Learning</option>
+        <option value="soara">SOARA — Situation · Objective · Action · Result · Assessment</option>
+        <option value="car">CAR — Challenge · Action · Result</option>
+        <option value="par">PAR — Problem · Action · Result</option>
+        <option value="sar">SAR — Situation · Action · Result</option>
+        <option value="debug">DEBUG — Describe · Examine · Break · Understand · Generate</option>
+        <option value="stack">STACK — Symptom · Trace · Analyze · Correct · Keep</option>
+        <option value="coderev">CODE-REV — Context · Objective · Details · Example</option>
+        <option value="review">REVIEW — Read · Examine · Verify · Identify · Evaluate · Write</option>
+        <option value="doc">DOC — Describe · Outline · Clarify</option>
+        <option value="apidoc">API-DOC — Audience · Purpose · Input · Details · Output · Context</option>
+        <option value="test">TEST — Target · Example · Scenario · Trial</option>
+        <option value="qacheck">QA-CHECK — Question · Answer · Check · Hone · Evaluate · Confirm · Keep</option>
+
+        <!-- ==================== COMMUNICATION / PRESENTATION ==================== -->
+        <option value="pyramid">PYRAMID — Point · Reason · Evidence · Point</option>
+        <option value="scqa2">SCQA-R — Situation · Complication · Question · Answer · Result</option>
+        <option value="bluf2">BLUF-A — Bottom · Line · Up · Front · Action</option>
+        <option value="prep2">PREP-A — Point · Reason · Example · Point · Action</option>
+        <option value="ppf">PPF — Past · Present · Future</option>
+        <option value="whatso">WHAT-SO — What · So-What · Now-What</option>
+        <option value="mece">MECE — Mutually · Exclusive · Collectively · Exhaustive</option>
+        <option value="scr">SCR — Situation · Complication · Resolution</option>
+        <option value="star3">STAR-COM — Situation · Task · Action · Result · Communication</option>
+        <option value="elevator">ELEVATOR — Hook · Problem · Solution · Ask</option>
+        <option value="pitch">PITCH — Problem · Insight · Target · Concept · Hook</option>
+        <option value="narrative">NARRATIVE — Need · Arc · Resolution · Relevance · Audience · Tone · Insight · Vision · Ending</option>
+        <option value="4mat">4MAT — Why · What · How · What-if</option>
+        <option value="tell">TELL — Topic · Example · Lesson · Link</option>
+        <option value="show">SHOW — Situation · Highlight · Outcome · Wrap</option>
+
+        <!-- ==================== LEARNING / TEACHING ==================== -->
+        <option value="bloom">BLOOM — Remember · Understand · Apply · Analyze · Evaluate · Create</option>
+        <option value="addie">ADDIE — Analysis · Design · Development · Implementation · Evaluation</option>
+        <option value="gagne">GAGNE — Gain · Inform · Recall · Present · Guide · Elicit · Feedback · Assess · Enhance · Retain</option>
+        <option value="merrill">MERRILL — Problem · Activation · Demonstration · Application · Integration</option>
+        <option value="keller">KELLER — Attention · Relevance · Confidence · Satisfaction</option>
+        <option value="explain">EXPLAIN — Example · Plain · Language · Analogy · Illustrate · Narrow</option>
+        <option value="teach">TEACH — Topic · Example · Analogy · Check · Help</option>
+        <option value="learn">LEARN — Lead · Example · Assess · Refine · Nail</option>
+        <option value="feynman">FEYNMAN — Explain · Identify · Simplify · Analogy</option>
+        <option value="socratic3">SOCRATIC-T — Question · Probe · Challenge · Reflect · Refine · Teach</option>
+        <option value="scaffold">SCAFFOLD — Simplify · Context · Analogy · Foundation · Frame · Outline · Lead · Demonstrate</option>
+
+        <!-- ==================== MEETINGS / WORKFLOWS ==================== -->
+        <option value="agenda">AGENDA — Aim · Gather · Explain · Note · Decide · Assign</option>
+        <option value="standup">STANDUP — Status · Task · Update · Next · Deliverables</option>
+        <option value="retro">RETRO — Review · Examine · Takeaway · Revise · Outcome</option>
+        <option value="postmortem">POSTMORTEM — Problem · Outline · Solution · Timeline · Metrics · Outcome · Result · Team · Evaluate · Mitigate</option>
+        <option value="rca">RCA — Root · Cause · Analysis</option>
+        <option value="capa">CAPA — Corrective · Action · Preventive · Action</option>
+        <option value="pdca">PDCA — Plan · Do · Check · Act</option>
+        <option value="kaizen">KAIZEN — Keep · Assess · Improve · Zero-in · Evaluate · Next</option>
+        <option value="5s">5S — Sort · Set · Shine · Standardize · Sustain</option>
+        <option value="gemba">GEMBA — Go · Examine · Measure · Better · Act</option>
+
+        <!-- ==================== SALES / MARKETING ==================== -->
+        <option value="spin">SPIN — Situation · Problem · Implication · Need</option>
+        <option value="bant">BANT — Budget · Authority · Need · Timeline</option>
+        <option value="champ">CHAMP — Challenges · Authority · Money · Prioritization</option>
+        <option value="meddic">MEDDIC — Metrics · Economic · Decision · Decision · Identify · Champion</option>
+        <option value="meddpicc">MEDDPICC — Metrics · Economic · Decision · Decision · Paper · Identify · Champion · Competition</option>
+        <option value="spin2">SPIN-S — Situation · Problem · Implication · Need · Solution</option>
+        <option value="hook2">HOOK-S — Hook · Offer · Outcome · Kickoff</option>
+        <option value="aida3">AIDA-A — Attention · Interest · Desire · Action · Advocacy</option>
+        <option value="4c">4Cs — Clear · Concise · Compelling · Credible</option>
+        <option value="seo">SEO — Search · Engine · Optimization</option>
+        <option value="aida4">AIDA-SEO — Attention · Interest · Desire · Action · Search · Engine · Optimization</option>
+        <option value="content">CONTENT — Context · Objective · Narrative · Tone · Example · Next · Teach</option>
+
+        <!-- ==================== DECISION / RISK ==================== -->
+        <option value="odds">ODDS — Options · Decision · Data · Strategy</option>
+        <option value="decide">DECIDE — Define · Establish · Consider · Identify · Develop · Evaluate</option>
+        <option value="grade">GRADE — Gather · Rate · Assess · Decide · Evaluate</option>
+        <option value="risk">RISK — Recognize · Investigate · Solve · Keep</option>
+        <option value="stake">STAKE — Situation · Task · Action · Knowledge · Evaluate</option>
+        <option value="ethics">ETHICS — Evaluate · Test · Harm · Intent · Consequences · Stakeholders</option>
+        <option value="procon">PRO-CON — Pros · Cons · Trade-offs · Decision</option>
+        <option value="ice">ICE — Impact · Confidence · Ease</option>
+        <option value="wsjf">WSJF — Weighted · Shortest · Job · First</option>
+        <option value="cost">COST — Constraints · Options · Strategy · Trade-offs</option>
+        <option value="value">VALUE — Verify · Analyze · Listen · Understand · Evaluate</option>
+        <option value="triage">TRIAGE — Triage · Rank · Investigate · Act · Guide · Evaluate</option>
+
+        <!-- ==================== AI / LLM-SPECIFIC ==================== -->
+        <option value="react2">REACT-AI — Reason · Act · Observe · Reflect</option>
+        <option value="mcp">MCP — Model · Context · Protocol</option>
+        <option value="rag">RAG — Retrieve · Augment · Generate</option>
+        <option value="agent">AGENT — Assess · Goal · Execute · Navigate · Test</option>
+        <option value="multiagent">MULTI-AGENT — Roles · Goals · Communication · Coordination · Output</option>
+        <option value="guard">GUARD — Goal · Understand · Assess · Respond · Defend</option>
+        <option value="prompteval">EVAL — Examine · Validate · Assess · Learn</option>
+        <option value="prompttest">TEST-PROMPT — Task · Example · Scenario · Trial · Prompt · Refine</option>
+        <option value="context">CONTEXT-WIN — Context · Objective · Notation · Token · Example · X-factor · Task · Window</option>
+        <option value="temp">TEMP — Temperature · Example · Method · Prompt</option>
+        <option value="system">SYSTEM — System · Yield · Syntax · Tone · Example · Message</option>
+        <option value="assistant">ASSISTANT — Audience · Style · Syntax · Intent · Steps · Tone · Answer · Next · Tone</option>
+        <option value="tool">TOOL — Task · Objective · Output · Logic</option>
+        <option value="function">FUNCTION — Format · Use · Notation · Context · Task · Input · Output · Next</option>
+
+        <!-- ==================== MISCELLANEOUS / HYBRID ==================== -->
+        <option value="ace">ACE — Action · Context · Expectation</option>
+        <option value="ace2">ACE+ — Audience · Context · Execution</option>
+        <option value="air">AIR — Audience · Intent · Result</option>
+        <option value="art">ART — Audience · Result · Tone</option>
+        <option value="act">ACT — Audience · Context · Task</option>
+        <option value="aim">AIM — Audience · Intent · Message</option>
+        <option value="apt">APT — Audience · Purpose · Tone</option>
+        <option value="ask">ASK — Audience · Situation · Knowledge</option>
+        <option value="bite">BITE — Background · Intent · Task · Example</option>
+        <option value="cake">CAKE — Context · Audience · Knowledge · Example</option>
+        <option value="dare">DARE — Define · Analyze · Recommend · Execute</option>
+        <option value="dice">DICE — Define · Investigate · Create · Evaluate</option>
+        <option value="ease">EASE — Example · Audience · Style · Execution</option>
+        <option value="fact">FACT — Focus · Audience · Content · Tone</option>
+        <option value="give">GIVE — Goal · Insight · Value · Example</option>
+        <option value="hint">HINT — Hook · Insight · Next · Task</option>
+        <option value="idea2">IDEA+ — Intent · Detail · Example · Action</option>
+        <option value="jump">JUMP — Justify · Understand · Map · Proceed</option>
+        <option value="kind">KIND — Knowledge · Intent · Notation · Detail</option>
+        <option value="lead">LEAD — Listen · Empathize · Assess · Deliver</option>
+        <option value="move">MOVE — Mission · Objective · Value · Execution</option>
+        <option value="need">NEED — Notice · Evaluate · Execute · Deliver</option>
+        <option value="open">OPEN — Objective · Plan · Example · Next</option>
+        <option value="pace">PACE — Purpose · Audience · Content · Execution</option>
+        <option value="plan">PLAN — Purpose · Listen · Assess · Next</option>
+        <option value="quest2">QUEST+ — Question · Understand · Explore · Solve · Test</option>
+        <option value="real">REAL — Relevant · Example · Action · Learn</option>
+        <option value="safe">SAFE — Situation · Action · Feedback · Evaluate</option>
+        <option value="task">TASK — Target · Audience · Skill · Knowledge</option>
+        <option value="true">TRUE — Task · Reason · Understand · Execute</option>
+
+        <!-- Additional frameworks added on claude/focused-gauss: keep these unique additions -->
+        <option value="trest">TREST — Task · Role · Examples · Scope · Tone</option>
+        <option value="tag">TAG — Task · Action · Goal</option>
+        <option value="ricce">RICCE — Role · Instructions · Context · Constraints · Examples</option>
+        <option value="cop">COP — Context · Objective · Persona</option>
+        <option value="cidi">CIDI — Context · Instruction · Detail · Input</option>
+        <option value="error">ERROR — Examples · Role · Restrictions · Output · Response</option>
+        <option value="ipcc">IPCC — Input · Process · Constraints · Content/Output</option>
+        <option value="goal">GOAL — Goal · Obstacle · Action · Look-ahead</option>
+        <option value="tcref">TCREF — Task · Context · References · Evaluate · Format</option>
+      </select>
+
+    </div>
+    <div class="forge-toolbar-divider"></div>
+    <div class="forge-toolbar-section">
+      <span class="forge-toolbar-label">Templates</span>
+      <div class="forge-template-chips" id="forgeTemplateChips"></div>
+    </div>
+  </div>
+  <div class="ws-body forge-body">
+    <div class="forge-form">
+      <div id="forgeFields"><!-- Rendered by JS based on active framework --></div>
+      <div class="forge-meta-row">
+        <div class="forge-meta-group">
+          <label class="forge-meta-label" for="forgeTitleInput">Prompt title</label>
+          <input type="text" id="forgeTitleInput" class="form-input" placeholder="Give this prompt a name to save it..." />
+        </div>
+        <div class="forge-meta-group">
+          <label class="forge-meta-label" for="forgeToneSelect">Tone</label>
+          <select id="forgeToneSelect" class="form-input">
+            <option value="">— Not specified —</option>
+            <option>Professional</option><option>Conversational</option><option>Direct</option>
+            <option>Friendly</option><option>Formal</option><option>Concise</option><option>Analytical</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="forge-preview">
+      <div class="forge-preview-header">
+        <span class="forge-preview-title">Assembled prompt</span>
+        <div class="forge-preview-controls">
+          <div class="forge-format-tabs" id="forgeFormatTabs">
+            <button class="forge-format-tab active" data-format="markdown" title="Markdown headings">MD</button>
+            <button class="forge-format-tab" data-format="plain" title="Plain text">TXT</button>
+            <button class="forge-format-tab" data-format="xml" title="XML tags">XML</button>
+          </div>
+          <span id="forgeTokenCount" class="forge-char-count">~0 tokens</span>
+          <span id="forgeCharCount" class="forge-char-count">0 chars</span>
+          <button class="btn btn-ghost btn-sm" id="forgeCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
+        </div>
+      </div>
+      <div class="forge-quality-bar-wrap">
+        <div class="forge-quality-track">
+          <div class="forge-quality-bar" id="forgeQualityBar"></div>
+        </div>
+        <span class="forge-quality-label" id="forgeQualityLabel">Completeness: 0%</span>
+      </div>
+      <div id="forgeOutput" class="forge-output"><span class="hint">Fill in the fields on the left — your assembled prompt appears here live.</span></div>
+    </div>
+  </div>
+</div>
+
