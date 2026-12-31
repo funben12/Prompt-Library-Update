@@ -20721,7 +20721,7 @@ Must avoid: [Anything sensitive or previously declined]`
             <span class="material-symbols-outlined backup-row-icon">description</span>
             <div>
               <div class="backup-row-date">${escapeHtml(_backupFormatDate(r.created_at))}</div>
-              <div class="backup-row-meta">${escapeHtml(r.filename)} &middot; ${escapeHtml(_backupFormatSize(r.size))}</div>
+              <div class="backup-row-meta">${escapeHtml({ auto: 'Automatic', 'pre-restore': 'Safety copy' }[r.kind] || 'Manual')} &middot; ${escapeHtml(r.filename)} &middot; ${escapeHtml(_backupFormatSize(r.size))}</div>
             </div>
           </div>
           <div class="backup-row-actions">

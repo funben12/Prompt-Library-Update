@@ -156,3 +156,24 @@
 #sidebar #settingsBtn[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 #sidebar #settingsBtn[aria-current="page"] .material-symbols-outlined { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { #sidebar #settingsBtn:hover .material-symbols-outlined { transform: none; } }
+
+/* Automatic backup (Settings, Library data) and the strip in Backup & Restore */
+#settingsWorkspace .ab-switch { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; font-weight: 600; color: var(--ink-2); }
+#settingsWorkspace .ab-switch input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
+#settingsWorkspace .ab-detail { padding: var(--sp-4) 0 var(--sp-5); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-4); }
+#settingsWorkspace .ab-detail.ab-off .ab-grid, #settingsWorkspace .ab-detail.ab-off .ab-where { opacity: 0.55; }
+#settingsWorkspace .ab-status, .ab-strip { display: flex; align-items: flex-start; gap: var(--sp-2); color: var(--ink-3); line-height: 1.5; }
+#settingsWorkspace .ab-status .material-symbols-outlined, .ab-strip .material-symbols-outlined { font-size: 20px; flex: none; }
+#settingsWorkspace .ab-status.is-ok .material-symbols-outlined, .ab-strip.is-ok .material-symbols-outlined { color: var(--accent); }
+#settingsWorkspace .ab-status.is-bad, .ab-strip.is-bad { color: var(--ink); }
+#settingsWorkspace .ab-status.is-bad .material-symbols-outlined, .ab-strip.is-bad .material-symbols-outlined { color: var(--danger, var(--ink-2)); }
+#settingsWorkspace .ab-grid { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--sp-3) var(--sp-4); align-items: center; }
+#settingsWorkspace .ab-grid label { color: var(--ink-2); font-weight: 600; }
+#settingsWorkspace .ab-grid select { max-width: 260px; }
+#settingsWorkspace .ab-folder { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+#settingsWorkspace .ab-folder input { flex: 1 1 220px; min-width: 0; }
+#settingsWorkspace .ab-where { margin: 0; font-size: var(--fs-xs); color: var(--ink-4); overflow-wrap: anywhere; }
+#settingsWorkspace .ab-actions { display: flex; }
+#backupWorkspace .ab-strip { padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); }
+#backupWorkspace .ab-strip strong { color: var(--ink); }
+@media (max-width: 640px) { #settingsWorkspace .ab-grid { grid-template-columns: 1fr; } }

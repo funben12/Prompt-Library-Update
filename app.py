@@ -10,6 +10,7 @@ import zipfile
 import sys
 import os
 import threading
+import time
 import shutil
 import vault_scanner
 
@@ -3544,12 +3545,25 @@ def fix_orphaned_folders():
     return jsonify({'ok': True, 'fixed': fixed})
 
 
-def _backup_dir():
+def _default_backup_dir():
+    """Default snapshot folder, a sibling of Documents/PromptLibrary."""
+    return os.path.join(os.path.expanduser('~'), 'Documents', 'PromptLibraryBackups')
+
+def _backup_dir(strict=False):
     """Folder holding whole-DB snapshots. Deliberately a sibling of Documents/PromptLibrary,
-    not a subfolder of it — if that whole folder is lost (deleted, drive failure), the
+    not a subfolder of it: if that whole folder is lost (deleted, drive failure), the
     backups need to survive it, or Backup & Restore protects nothing in the scenario that
-    actually matters."""
-    path = os.path.join(os.path.expanduser('~'), 'Documents', 'PromptLibraryBackups')
+    actually matters. A folder chosen in Settings wins. If it cannot be used, manual backup
+    falls back to the default folder; strict (automatic backup) raises so the failure shows."""
+    chosen = (get_setting('backup_folder') or '').strip()
+    if chosen:
+        try:
+            os.makedirs(chosen, exist_ok=True)
+            return chosen
+        except OSError:
+            if strict:
+                raise
+    path = _default_backup_dir()
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -3559,6 +3573,7 @@ def _backup_info(dir_path, filename):
         'filename':   filename,
         'size':       st.st_size,
         'created_at': datetime.fromtimestamp(st.st_mtime).isoformat(),
+        'kind':       _backup_kind(filename),
     }
 
 @app.route('/api/backup', methods=['GET'])
@@ -3604,6 +3619,10 @@ def restore_backup(filename):
     if not filename.endswith('.db') or not os.path.isfile(src_path):
         return jsonify({'error': 'Backup not found'}), 404
 
+    problem = _snapshot_problem(src_path)
+    if problem:
+        return jsonify({'error': 'This snapshot is damaged, so nothing was changed. ' + problem}), 400
+
     safety_name = f"PromptLibrary_pre-restore_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
     live = sqlite3.connect(DATABASE)
     safety = sqlite3.connect(os.path.join(d, safety_name))
@@ -3631,6 +3650,247 @@ def restore_backup(filename):
     init_db()
 
     return jsonify({'ok': True, 'safety_backup': safety_name})
+
+
+# ---- Automatic backup ------------------------------------------------------
+# Snapshots named PromptLibrary_auto_<date>_<time>.db. Only these are ever pruned;
+# manual snapshots and pre-restore safety copies are never deleted by the app.
+# Settings live in the settings table (no schema change). Status lives in a small
+# JSON file beside the DB so writing it does not count as a library change.
+_AUTO_BACKUP_RE = re.compile(r'^PromptLibrary_auto_\d{8}_\d{6}\.db$')
+_AUTO_BACKUP_HOURS = (6, 12, 24, 72, 168)
+_AUTO_BACKUP_KEEP = (3, 5, 10, 20, 30)
+_AUTO_BACKUP_DEFAULTS = {'enabled': True, 'every_hours': 24, 'keep': 10}
+_auto_backup_lock = threading.Lock()
+_auto_backup_thread = None
+
+def _backup_kind(filename):
+    if _AUTO_BACKUP_RE.match(filename):
+        return 'auto'
+    if 'pre-restore' in filename:
+        return 'pre-restore'
+    return 'manual'
+
+def _snapshot_problem(path):
+    """Return a short reason if the file is not a usable library snapshot, else ''."""
+    conn = None
+    try:
+        conn = sqlite3.connect('file:' + path.replace('\\', '/').replace('?', '%3f').replace('#', '%23') + '?mode=ro', uri=True)
+        rows = conn.execute('PRAGMA integrity_check').fetchall()
+        if rows != [('ok',)]:
+            return 'Integrity check failed.'
+        conn.execute('SELECT COUNT(*) FROM prompts').fetchone()
+        return ''
+    except sqlite3.Error as e:
+        return str(e)
+    finally:
+        if conn:
+            conn.close()
+
+def _auto_backup_config():
+    cfg = dict(_AUTO_BACKUP_DEFAULTS)
+    try:
+        saved = json.loads(get_setting('auto_backup') or '{}')
+        if isinstance(saved, dict):
+            if isinstance(saved.get('enabled'), bool):
+                cfg['enabled'] = saved['enabled']
+            if saved.get('every_hours') in _AUTO_BACKUP_HOURS:
+                cfg['every_hours'] = saved['every_hours']
+            if saved.get('keep') in _AUTO_BACKUP_KEEP:
+                cfg['keep'] = saved['keep']
+    except (ValueError, TypeError):
+        pass
+    return cfg
+
+def _auto_backup_status_path():
+    return os.path.join(get_data_dir(), 'auto_backup_status.json')
+
+def _auto_backup_status():
+    try:
+        with open(_auto_backup_status_path(), encoding='utf-8') as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def _auto_backup_save_status(status):
+    path = _auto_backup_status_path()
+    with open(path + '.tmp', 'w', encoding='utf-8') as fh:
+        json.dump(status, fh)
+    os.replace(path + '.tmp', path)
+
+def _db_modified_at():
+    """Latest change time of the library file or its write-ahead log, as a timestamp."""
+    times = []
+    for p in (DATABASE, DATABASE + '-wal'):
+        try:
+            times.append(os.path.getmtime(p))
+        except OSError:
+            pass
+    return max(times) if times else 0
+
+def _auto_backup_prune(folder, keep):
+    """Delete the oldest automatic snapshots beyond keep, and stale temp files. Nothing else."""
+    names = sorted((f for f in os.listdir(folder) if _AUTO_BACKUP_RE.match(f)), reverse=True)
+    for old in names[keep:]:
+        try:
+            os.remove(os.path.join(folder, old))
+        except OSError:
+            pass
+    for f in os.listdir(folder):
+        if f.startswith('PromptLibrary_auto_') and f.endswith('.db.tmp'):
+            fp = os.path.join(folder, f)
+            try:
+                if time.time() - os.path.getmtime(fp) > 3600:
+                    os.remove(fp)
+            except OSError:
+                pass
+
+def run_auto_backup(force=False):
+    """Take one automatic snapshot if due. Never raises. Returns the saved status."""
+    if not _auto_backup_lock.acquire(blocking=False):
+        return _auto_backup_status()
+    tmp_path = None
+    status = {}
+    try:
+        cfg = _auto_backup_config()
+        status = _auto_backup_status()
+        if not force and not cfg['enabled']:
+            return status
+        now = datetime.now()
+        if not force:
+            last = max(status.get('last_ok_ts', 0), status.get('last_check_ts', 0))
+            if last and time.time() - last < cfg['every_hours'] * 3600:
+                return status
+        status['last_attempt_at'] = now.isoformat(timespec='seconds')
+        try:
+            folder = _backup_dir(strict=True)
+            if not force and status.get('last_ok_ts') and _db_modified_at() <= status['last_ok_ts']:
+                status['last_check_ts'] = time.time()
+                status['last_check_at'] = now.isoformat(timespec='seconds')
+                status['error'] = ''
+                return status
+            need = (os.path.getsize(DATABASE) if os.path.exists(DATABASE) else 0) * 2 + 1024 * 1024
+            if shutil.disk_usage(folder).free < need:
+                raise OSError('Not enough free space in the backup folder.')
+            taken_ts = time.time()
+            filename = f"PromptLibrary_auto_{now.strftime('%Y%m%d_%H%M%S')}.db"
+            final_path = os.path.join(folder, filename)
+            tmp_path = final_path + '.tmp'
+            src = sqlite3.connect(DATABASE, timeout=10)
+            dest = sqlite3.connect(tmp_path)
+            try:
+                with dest:
+                    src.backup(dest)
+            finally:
+                src.close()
+                dest.close()
+            problem = _snapshot_problem(tmp_path)
+            if problem:
+                raise OSError('The new snapshot failed its check: ' + problem)
+            os.replace(tmp_path, final_path)
+            tmp_path = None
+            _auto_backup_prune(folder, cfg['keep'])
+            status.update({'last_ok_ts': taken_ts, 'last_ok_at': now.isoformat(timespec='seconds'),
+                           'last_file': filename, 'last_folder': folder, 'error': '', 'error_at': ''})
+        except Exception as e:
+            status['error'] = str(e) or e.__class__.__name__
+            status['error_at'] = datetime.now().isoformat(timespec='seconds')
+        return status
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        try:
+            _auto_backup_save_status(status)
+        except Exception:
+            pass
+        _auto_backup_lock.release()
+
+def _auto_backup_loop():
+    time.sleep(20)  # let the app finish starting before the first check
+    while True:
+        try:
+            run_auto_backup()
+        except Exception:
+            pass
+        time.sleep(900)
+
+def auto_backup_start():
+    """Start the background checker once. Safe to call more than once."""
+    global _auto_backup_thread
+    if _auto_backup_thread and _auto_backup_thread.is_alive():
+        return
+    _auto_backup_thread = threading.Thread(target=_auto_backup_loop, name='auto-backup', daemon=True)
+    _auto_backup_thread.start()
+
+def _auto_backup_payload():
+    cfg = _auto_backup_config()
+    status = _auto_backup_status()
+    folder, folder_error = '', ''
+    try:
+        folder = _backup_dir(strict=True)
+        count = len([f for f in os.listdir(folder) if _AUTO_BACKUP_RE.match(f)])
+    except OSError as e:
+        count, folder_error = 0, str(e)
+    return {
+        'config': cfg,
+        'folder': (get_setting('backup_folder') or '').strip(),
+        'effective_folder': folder,
+        'default_folder': _default_backup_dir(),
+        'folder_error': folder_error,
+        'count': count,
+        'status': {k: status.get(k, '') for k in ('last_ok_at', 'last_check_at', 'last_attempt_at', 'last_file', 'error', 'error_at')},
+        'hours_options': list(_AUTO_BACKUP_HOURS),
+        'keep_options': list(_AUTO_BACKUP_KEEP),
+    }
+
+@app.route('/api/backup/auto', methods=['GET'])
+def get_auto_backup():
+    return jsonify(_auto_backup_payload())
+
+@app.route('/api/backup/auto', methods=['POST'])
+def set_auto_backup():
+    """Save the automatic backup choices. Folder is checked by writing a test file into it."""
+    body = request.get_json(silent=True) or {}
+    cfg = _auto_backup_config()
+    if 'enabled' in body:
+        cfg['enabled'] = bool(body['enabled'])
+    if 'every_hours' in body:
+        if body['every_hours'] not in _AUTO_BACKUP_HOURS:
+            return jsonify({'error': 'Pick one of the listed times.'}), 400
+        cfg['every_hours'] = body['every_hours']
+    if 'keep' in body:
+        if body['keep'] not in _AUTO_BACKUP_KEEP:
+            return jsonify({'error': 'Pick one of the listed counts.'}), 400
+        cfg['keep'] = body['keep']
+    if 'folder' in body:
+        folder = str(body['folder'] or '').strip()
+        if folder:
+            if not os.path.isabs(folder):
+                return jsonify({'error': 'Use a full folder path, for example D:\\Backups.'}), 400
+            data_real = os.path.realpath(get_data_dir())
+            if os.path.realpath(folder).startswith(data_real):
+                return jsonify({'error': 'Choose a folder outside the library folder, or a loss of that folder would take the backups too.'}), 400
+            try:
+                os.makedirs(folder, exist_ok=True)
+                probe = os.path.join(folder, '.plp_write_test')
+                with open(probe, 'w') as fh:
+                    fh.write('ok')
+                os.remove(probe)
+            except OSError as e:
+                return jsonify({'error': 'Cannot write to that folder: ' + str(e)}), 400
+        set_setting('backup_folder', folder)
+    set_setting('auto_backup', json.dumps(cfg))
+    return jsonify(_auto_backup_payload())
+
+@app.route('/api/backup/auto/run', methods=['POST'])
+def run_auto_backup_now():
+    """Take an automatic-style snapshot now, so the keep-count and status apply to it."""
+    run_auto_backup(force=True)
+    return jsonify(_auto_backup_payload())
 
 
 def _eval_cases_key(pid):
