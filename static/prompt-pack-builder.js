@@ -1,10 +1,11 @@
 /* Prompt Pack Builder workspace: bundle prompts into a pack and export it for your community.
-   Self contained: builds its own root element, owns every id and class (prefix ppb) and stores packs in localStorage only.
-   Prompts from the library are read through GET /api/prompts and are never changed. No database, no schema change. */
+   Self contained: builds its own root element, owns every id and class (prefix ppb) and stores packs in localStorage and in the database settings table (/api/prompt-packs), because WebView storage can reset.
+   Prompts from the library are read through GET /api/prompts and are never changed. No schema change. */
 (function () {
     'use strict';
 
     const STORE_KEY = 'prompt-pack-builder.v1';
+    const API = '/api/prompt-packs';
     const SCHEMA = 'prompt-pack';
     const SCHEMA_VERSION = 1;
     const MAX_PACKS = 50;
@@ -81,10 +82,10 @@
                 const d = JSON.parse(raw);
                 const packs = (Array.isArray(d.packs) ? d.packs : []).slice(0, MAX_PACKS).map(cleanPack);
                 const active = packs.some(p => p.id === d.activeId) ? d.activeId : (packs[0] ? packs[0].id : null);
-                return { v: 1, activeId: active, packs };
+                return { v: 1, activeId: active, packs, at: Number(d.at) || 0 };
             }
         } catch (e) { /* unreadable storage starts clean */ }
-        return { v: 1, activeId: null, packs: [] };
+        return { v: 1, activeId: null, packs: [], at: 0 };
     }
 
     /* ---------- export builders ---------- */
@@ -254,7 +255,7 @@
     let previewTimer = 0;
     let bannerTimer = 0;
     let storageOk = true;
-    let store = { v: 1, activeId: null, packs: [] };
+    let store = { v: 1, activeId: null, packs: [], at: 0 };
     const ui = {
         pane: 'edit', fmt: 'markdown', confirmPrompt: null, confirmPack: null, renaming: null, attempted: false,
         library: null, libState: 'idle', libQuery: '', dragUid: null, dropUid: null, dropAfter: false, saved: 'saved'
@@ -269,15 +270,40 @@
     function saveNow() {
         clearTimeout(saveTimer);
         saveTimer = 0;
-        try {
-            localStorage.setItem(STORE_KEY, JSON.stringify(store));
-            storageOk = true;
-            ui.saved = 'saved';
-        } catch (e) {
-            storageOk = false;
-            ui.saved = 'failed';
-        }
+        store.at = Date.now();
+        const json = JSON.stringify(store);
+        let localOk = true;
+        try { localStorage.setItem(STORE_KEY, json); } catch (e) { localOk = false; }
+        storageOk = localOk;
+        ui.saved = localOk ? 'saved' : 'failed';
         renderSaveState();
+        pushRemote(json, localOk);
+    }
+    // The database copy is the one that survives a reset WebView. A failed push keeps the local copy and says so.
+    function pushRemote(json, localOk) {
+        fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: json }) })
+            .then(r => { if (!r.ok) throw new Error('save failed'); })
+            .catch(() => { if (!localOk) { storageOk = false; ui.saved = 'failed'; renderSaveState(); } });
+    }
+    // The newer copy wins. A wiped browser store has no stamp, so the database copy comes back.
+    function hydrate() {
+        fetch(API).then(r => (r.ok ? r.json() : Promise.reject(new Error('load failed')))).then(d => {
+            let remote = null;
+            try {
+                const o = d && d.data ? JSON.parse(d.data) : null;
+                if (o && Array.isArray(o.packs)) {
+                    const packs = o.packs.slice(0, MAX_PACKS).map(cleanPack);
+                    remote = { v: 1, activeId: packs.some(p => p.id === o.activeId) ? o.activeId : (packs[0] ? packs[0].id : null), packs, at: Number(o.at) || 0 };
+                }
+            } catch (e) { remote = null; }
+            if (remote && remote.at > store.at) {
+                store = remote;
+                try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* the database copy still holds */ }
+                if (mounted) { if (isOpen()) renderAll(); }
+            } else if (remote ? remote.at < store.at : store.packs.length) {
+                saveNow();
+            }
+        }).catch(() => { /* keep the local copy */ });
     }
     function queueSave() {
         ui.saved = 'saving';
@@ -1122,7 +1148,6 @@
 
     function mount() {
         if (mounted) return;
-        store = loadStore();
         root.innerHTML = MARKUP;
         mounted = true;
         bind();
@@ -1177,7 +1202,7 @@
     window.addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
 
     // The root exists from load so index.html needs no markup. Its contents are built on first open.
-    function init() { try { ensureRoot(); } catch (e) { console.warn('Prompt Pack Builder could not create its root:', e); } }
+    function init() { try { store = loadStore(); hydrate(); ensureRoot(); } catch (e) { console.warn('Prompt Pack Builder could not create its root:', e); } }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();
