@@ -1117,3 +1117,5 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - Settings, Library data, "Playground sessions", Export writes every old Playground session to `playground-sessions.json`.
 - The inline Prompt IDE and Playground functions remain in `app.js` as unused code until the app has been run and checked by Eugene.
 - Picker count is now 40 launcher cards.
+
+- **Skill Foundry guide checked (2026-12-31):** dark theme and a 700 px window render correctly; at 390 px the guide overflowed sideways, fixed with a stacked layout under 900 px (`skill-foundry.css?v=20261231f`). The workspace header itself is still crowded at phone width (pre-existing, desktop app). Ideas noted from Anthropic's skill-creator, not built: test prompts list, description strength check, keep all "when to use" in the description.
