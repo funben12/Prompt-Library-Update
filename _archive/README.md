@@ -39,3 +39,22 @@ Things that are not part of the app as it is now. Nothing here is read by the ap
 | Now at | What it was |
 |---|---|
 | `rewrite-tools-2026-12-31/` | Model Adapter, Prompt Simplifier, Tone and Style Rewriter and Prompt Translator (panels, launcher cards, JS and CSS), merged into the Rewrite workspace. Swap back steps in its README |
+## Removed from the picker 2026-12-31: Prompt IDE, Prompt Testing, Playground
+
+Folder: `workspaces-removed-2026-12-31/`. Removed from the picker, the palette, the nav, the previews and the Gauntlet Suite loader. No database tables, routes or saved data were deleted.
+
+| Now at | What it was |
+|---|---|
+| `workspaces-removed-2026-12-31/static/prompt-testing-workspace.js` and `.css` | Prompt Testing Workspace (Surgeon, Red Team, Stress Lab routes). Was loaded by `gauntlet-suite.js` |
+| `workspaces-removed-2026-12-31/static/prompt-stress-lab.js` and `.css` | Prompt Stress Lab, used only by Prompt Testing. Its QA patterns stay in localStorage `promptlib.stresslab.patterns.v1` |
+| `workspaces-removed-2026-12-31/removed_promptide.html` | Prompt IDE panel markup (was `#promptIdeWorkspace` in `index.html`) |
+| `workspaces-removed-2026-12-31/removed_playground.html` | Playground panel markup (was `#playgroundWorkspace` in `index.html`) |
+| `workspaces-removed-2026-12-31/inline/prompt-ide-functions.js.txt` | Copy of the Prompt IDE functions from `app.js` (HEAD 917a203, lines 19597 to 19827) |
+| `workspaces-removed-2026-12-31/inline/playground-functions.js.txt` | Copy of the Playground functions from `app.js` (HEAD 917a203, lines 7916 to 8310, approximate) |
+
+The inline functions stay in `app.js` as unused code. Nothing calls them any more. Deleting them is a later step, once the app has been run.
+
+**To bring one back:** move the two `static/` files back to `static/`, paste the markup back into `index.html` (before the toast container, rule 7), restore the launcher card, restore the palette row, nav branch and `init` call from `git show 917a203:static/app.js` and `git show 917a203:static/index.html`, and restore the loader entries in `gauntlet-suite.js`. Then bump the hashes.
+
+**Playground sessions:** still in `PromptLibrary.db` (tables `playground_sessions` and `playground_panels`). Settings, Library data, Playground sessions, Export writes them all to one `playground-sessions.json` file.
+

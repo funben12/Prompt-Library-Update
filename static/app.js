@@ -5121,7 +5121,6 @@ Here are my prompts:
             ['Rewrite: Translate a prompt', 'translate', 'openRewriteWorkspace', 'rewrite translate translator language spanish french german portuguese italian japanese chinese korean arabic hindi russian localize', 'translate'],
             ['Rewrite: Adapt for another AI', 'sync_alt', 'openRewriteWorkspace', 'rewrite adapt adapter model provider convert openai anthropic gemini openrouter mistral groq deepseek xai cohere perplexity azure', 'adapt'],
             ['Gauntlet Loop', 'shield', 'openGauntletWorkspace', 'gauntlet stress test critic adversarial harsh review rounds pass fail refine'],
-            ['Prompt IDE', 'terminal', 'openPromptIdeWorkspace', 'prompt ide editor power user test critique gauntlet variables tokens run improve iterate'],
             ['Prompt Components', 'extension', 'openComponentsWorkspace', 'blocks drag drop builder frameworks'],
             ['Prompt Forge', 'construction', 'openForgeWorkspace', 'build structured framework rtf costar'],
             ['Prompt Lab', 'biotech', 'openLabWorkspace', 'ab test variants compare experiment'],
@@ -5138,7 +5137,6 @@ Here are my prompts:
             ['Prompt Splicer', 'call_merge', 'openSpliceWorkspace', 'merge combine two prompts'],
             ['Combine Prompts', 'compare_arrows', 'openCombineWorkspace', 'combine merge duplicates two similar prompts into one side by side'],
             ['Agents', 'smart_toy', 'openRolesWorkspace', 'agents roles personas ai'],
-            ['Playground', 'science', 'openPlaygroundWorkspace', 'playground sessions test freeform'],
             ['Taxonomy Studio', 'sell', 'openTaxonomyWorkspace', 'taxonomy domain use case organise tag'],
             ['Version Timeline', 'history', 'openVersionWorkspace', 'version history restore baseline diff'],
             ['Run History', 'manage_history', 'openHistoryWorkspace', 'run history log usage every time used runs list'],
@@ -5496,10 +5494,6 @@ Here are my prompts:
                     window.openRolesWorkspace();
                     return;
                 }
-                if (v === 'playground') {
-                    window.openPlaygroundWorkspace();
-                    return;
-                }
                 if (v === 'forge') {
                     window.openForgeWorkspace();
                     return;
@@ -5623,10 +5617,6 @@ Here are my prompts:
                 }
                 if (v === 'gauntlet') {
                     window.openGauntletWorkspace();
-                    return;
-                }
-                if (v === 'promptide') {
-                    window.openPromptIdeWorkspace();
                     return;
                 }
                 if (v === 'promptforking') {
@@ -21543,7 +21533,6 @@ Must avoid: [Anything sensitive or previously declined]`
         init();
         initTagInputs(); // create tag chip widgets before any modal opens
         initRolesWorkspace(); // wire up roles workspace events
-        initPlaygroundWorkspace(); // wire up playground workspace events
         initCategoryChips(); // phase 2: category chip grid
         initPromptBlockTabs(); // phase 2: system/conversation sub-tabs
         initConversationButtons(); // phase 2: add user/assistant message buttons
@@ -21556,7 +21545,6 @@ Must avoid: [Anything sensitive or previously declined]`
         initGenWorkspace(); // prompt generator workspace
         initExampleWorkspace(); // prompt from example workspace
         initGauntletWorkspace(); // gauntlet loop workspace
-        initPromptIdeWorkspace(); // prompt IDE workspace
         initPromptForkingWorkspace(); // prompt forking workspace
         initEvalWorkspace(); // eval runner workspace
         initCompareWorkspace(); // model compare workspace

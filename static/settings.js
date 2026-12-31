@@ -86,6 +86,22 @@
         return !!document.querySelector('.modal-overlay.active, .modal-overlay.open, [id$="Workspace"].open:not(#settingsWorkspace), #workspacePicker.open');
     }
 
+    // Saves every old Playground session to one JSON file. Read-only: the database rows stay.
+    async function exportPlaygroundSessions() {
+        const toastIt = (msg, kind) => { if (typeof window.PL_toast === 'function') window.PL_toast(msg, kind); };
+        try {
+            const list = await (await fetch('/api/playground/sessions')).json();
+            if (!Array.isArray(list) || !list.length) { toastIt('No Playground sessions to export', 'warning'); return; }
+            const sessions = [];
+            for (const s of list) {
+                const r = await fetch('/api/playground/sessions/' + s.id);
+                if (r.ok) sessions.push(await r.json());
+            }
+            const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), sessions }, null, 2)], { type: 'application/json' });
+            if (typeof window.PL_saveBlob === 'function') window.PL_saveBlob(blob, 'playground-sessions.json', 'Playground sessions exported');
+        } catch (e) { toastIt('Export failed: ' + e.message, 'error'); }
+    }
+
     function init() {
         root = document.getElementById('settingsWorkspace');
         if (!root) return;
@@ -120,6 +136,8 @@
         go('stAnalyticsBtn', 'PL_openAnalytics');
         const bk = document.getElementById('stBackupBtn');
         if (bk) bk.addEventListener('click', () => { if (typeof window.openBackupWorkspace === 'function') window.openBackupWorkspace(); });
+        const pgx = document.getElementById('stPlaygroundExportBtn');
+        if (pgx) pgx.addEventListener('click', exportPlaygroundSessions);
 
         // Going anywhere through the sidebar leaves Settings.
         const sb = document.getElementById('sidebar');
