@@ -1133,3 +1133,10 @@ The previous three panel version is in `_archive/context-pack-builder-2026-12-31
 - Styles are in `static/prompt-forge.css` (hand-set `?v=` in index.html, bump on change), scoped to `#forgeWorkspace`. All old element ids kept; custom frameworks still save through `/settings/forge-frameworks`.
 - Old version and swap-back steps: `_archive/prompt-forge-before/`.
 - Checked in headless Chromium at 1440 and 700 wide. Not tried in the Windows app.
+
+## Share Check (2026-12-31, branch claude/project-thread-19vhnd into newest-update)
+- Before a file is saved, `static/share-check.js` (engine plus dialog, `window.PLShareCheck`) scans it for API keys, passwords, tokens, private keys, emails, card numbers, NI numbers, phone numbers and Windows user names. Local only, nothing stored or logged. Rules are in `RULES`; run `node tests/share-check/scan.test.js` after changing them.
+- One gate: `plSaveFile` and the browser path of `triggerDownload` in `app.js` (both take a `skipCheck` flag). Every exporter that uses `PL_saveBlob` is covered: prompt exports, bulk JSON, Markdown and CSV, boards, Context Bank, Prompt Pack Builder, Skill Foundry and Project Setup Kit zips, Builder Pro, Meta Architect, Workflow Studio. Clean files get no dialog.
+- Hiding changes the saved copy only (JSON is walked string by string so it stays valid). Packed zips cannot be edited, so the dialog only warns; the bulk zip is checked through its Markdown form.
+- Not covered on purpose: automatic and manual backups (server side, own use), copy to clipboard, Nearby share to the person's own phone.
+- Styles: `static/share-check.css` (rules under `#shareCheckDialog`). Cache busting by hand: `?v=` on the loader line in `index.html`. Checked in cloud Chromium at 1280 and 390 wide; not tried in the Windows app (PyWebView save dialog path untested).
