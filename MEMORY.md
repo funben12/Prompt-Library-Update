@@ -1133,3 +1133,13 @@ The previous three panel version is in `_archive/context-pack-builder-2026-12-31
 - Styles are in `static/prompt-forge.css` (hand-set `?v=` in index.html, bump on change), scoped to `#forgeWorkspace`. All old element ids kept; custom frameworks still save through `/settings/forge-frameworks`.
 - Old version and swap-back steps: `_archive/prompt-forge-before/`.
 - Checked in headless Chromium at 1440 and 700 wide. Not tried in the Windows app.
+
+## Guided Paths and Send my prompt there (2026-12-31)
+
+- Files: `static/guided-paths.js` and `.css` (ids and classes `gp-`, rules under `#gpBar`, tokens only). Cache busting by hand: `?v=` in `index.html` (stylesheet link and its own loader line, currently `20261231b` css and `20261231c` js). `tests/guided-paths/paths.test.js` checks every path step and prompt box still exists.
+- `window.PL_carry`: `openPrompt()` (the prompt in the right hand panel, via `window.PL_openPrompt` in app.js), `deliver(workspaceId, text)` (fills the workspace's prompt box, never overwrites text already there: returns filled, same, kept or none), `read(id)` (finished result first, else the box). The `ADAPT` table in guided-paths.js lists workspace, input and result selectors. A workspace not in the table cannot take a prompt. Add a row there to support one.
+- Send my prompt there: the picker's "You have X open" strip now shows (it never did: `openPromptInfo` looked at `#promptViewer`, which `window.state` being undefined keeps closed. It now reads the right hand panel). Its pills carry the prompt (`data-carry`). Other picker routes do not carry.
+- Guided paths: four paths in `PATHS` (idea to finished prompt, check before use, shorter and cheaper, another AI), listed on the picker home above Your usuals. `PL_paths.start(id)` opens step one and docks `#gpBar` at the bottom: step chips (click any to jump, so skip and back are free), Back, Next, leave. Moving on reads the working text from the step being left (result if it has one, else its box), closes that step's screen, opens the next with the text in. While a path runs `body.gp-on` and `--gp-h` stop open workspaces above the bar so it never covers their buttons.
+- Locked step (no licence, `is-premium` missing): the step is skipped with a toast, a locked first step refuses to start.
+- A path survives closing a workspace (bar stays, click the step to come back). Nothing is saved, a restart ends it. No schema change.
+- Checked in headless Chromium only (wide 1280 and 420 wide), not in the Windows app. Gen to Optimizer carry reads `#genOutput` and `#optOutput`, tested with injected text, not a real AI run.

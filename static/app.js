@@ -1572,6 +1572,14 @@
         }
     }
 
+    // The prompt open in the right hand panel, for guided paths and the workspace picker.
+    window.PL_openPrompt = function() {
+        const dp = $('#detailPanel');
+        if (!state.detailId || !dp || !dp.classList.contains('open')) return null;
+        const p = state.prompts.find(x => x.id === state.detailId);
+        return p ? { id: p.id, title: p.title, content: p.content } : null;
+    };
+
     function closeDetailPanel() {
         $('#detailPanel').classList.remove('open');
         $('#detailPanel').setAttribute('aria-hidden', 'true');
