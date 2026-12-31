@@ -4407,6 +4407,34 @@ def set_prompt_packs():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/context-packs', methods=['GET'])
+def get_context_packs():
+    """Context Pack Builder packs as one JSON string, kept here because WebView localStorage can reset between launches."""
+    try:
+        with get_db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'context_packs'").fetchone()
+        return jsonify({'data': row['value'] if row else None})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/context-packs', methods=['POST'])
+def set_context_packs():
+    """Save the Context Pack Builder JSON string whole. It must parse as an object and stay under 16 MB."""
+    data = _json_body().get('data')
+    if not isinstance(data, str) or len(data) > 16 * 1024 * 1024:
+        return jsonify({'error': 'invalid or too large'}), 400
+    try:
+        if not isinstance(json.loads(data), dict):
+            raise ValueError('not an object')
+    except Exception:
+        return jsonify({'error': 'not valid JSON'}), 400
+    try:
+        with get_db() as con:
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", ('context_packs', data))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/settings/ai-baseurls', methods=['GET'])
 def get_ai_baseurls():
     """Return stored custom base URLs, keyed by provider slug."""

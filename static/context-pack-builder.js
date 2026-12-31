@@ -1,13 +1,16 @@
 /* Context Pack Builder workspace [PRO].
-   Assembles modular context packages for a whole AI project, with source tracking, token estimates
-   and platform specific output (files, structure and naming for each platform).
-   Self contained: creates #contextPackBuilderWorkspace, keeps everything in localStorage
-   (key context-pack-builder.v1), makes no network calls and needs no dependency.
+   A guided way to give an AI project everything it needs to know: pick where it is going (Claude project,
+   ChatGPT, Gemini, Cursor, Copilot or plain Markdown), write three short steps, get the files with plain
+   instructions for where each one goes. Advanced mode adds source tracking, size limits and splitting.
+   Self contained: creates #contextPackBuilderWorkspace, keeps packs in localStorage (key context-pack-builder.v1)
+   and in the database settings table through /api/context-packs, because WebView storage can reset.
+   Makes no other network calls and needs no dependency.
    Exposes window.openContextPackBuilderWorkspace, window.PL_closeContextPackBuilder and window.__cpb (tests). */
 (function () {
     'use strict';
 
     const KEY = 'context-pack-builder.v1';
+    const API = '/api/context-packs';
     const ROOT_ID = 'contextPackBuilderWorkspace';
     const SCHEMA = 'prompt-library-context-pack';
     const SCHEMA_VERSION = 1;
@@ -110,7 +113,7 @@
     }
     function newPack(name) {
         const now = new Date().toISOString();
-        return { id: uid('p'), name: name || 'Untitled pack', platform: 'claude', staleDays: 90, sourceNotes: true, prof: {}, modules: TYPE_ORDER.map(t => newModule(t)), created: now, updated: now };
+        return { id: uid('p'), name: name || 'Untitled pack', platform: 'claude', staleDays: 90, sourceNotes: false, prof: {}, modules: TYPE_ORDER.map(t => newModule(t)), created: now, updated: now };
     }
     const clampInt = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
 
@@ -173,38 +176,82 @@
         return pk;
     }
 
-    function loadStore() {
-        let raw = null;
-        try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
-        const s = { v: 1, active: null, packs: [], ui: { open: {}, collapsed: {}, preview: {} } };
+    const emptyUi = () => ({ open: {}, collapsed: {}, preview: {}, adv: false, step: 'about', view: '' });
+    // Coerce a stored object (browser or database) into a valid store.
+    function cleanStore(raw) {
+        const s = { v: 1, active: null, packs: [], ui: emptyUi(), at: 0 };
         if (raw && typeof raw === 'object') {
             (Array.isArray(raw.packs) ? raw.packs.slice(0, 100) : []).forEach(p => s.packs.push(normalisePack(p, false)));
             if (raw.ui && typeof raw.ui === 'object') {
                 ['open', 'collapsed', 'preview'].forEach(k => { if (raw.ui[k] && typeof raw.ui[k] === 'object') s.ui[k] = raw.ui[k]; });
+                s.ui.adv = raw.ui.adv === true;
+                s.ui.step = ['about', 'rules', 'docs', 'files'].includes(raw.ui.step) ? raw.ui.step : 'about';
+                s.ui.view = raw.ui.view === 'start' || raw.ui.view === 'steps' ? raw.ui.view : '';
             }
             s.active = typeof raw.active === 'string' ? raw.active : null;
+            s.at = Number(raw.at) > 0 ? Number(raw.at) : 0;
         }
         if (!s.packs.length) s.packs.push(newPack('My first pack'));
         if (!s.packs.some(p => p.id === s.active)) s.active = s.packs[0].id;
         return s;
     }
+    function loadStore() {
+        let raw = null;
+        try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
+        return cleanStore(raw);
+    }
+    const storeHasText = s => s.packs.some(p => p.modules.some(m => m.items.some(it => it.content && it.content.trim())));
 
     let warnedStorage = false;
+    let dbFailed = false;
+    function setSaved(label) {
+        savedLabel = label;
+        const el = root && $('#cpb-saved', root);
+        if (el) el.textContent = label;
+    }
     function writeStore() {
-        try {
-            localStorage.setItem(KEY, JSON.stringify(store));
-            savedLabel = 'Saved ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-            const el = $('#cpb-saved', root);
-            if (el) el.textContent = savedLabel;
-        } catch (e) {
-            if (!warnedStorage) { warnedStorage = true; toast('Context Pack Builder could not save to this device. Export the pack as JSON to keep it.', 'error'); }
-        }
+        store.at = Date.now();
+        const json = JSON.stringify(store);
+        let localOk = true;
+        try { localStorage.setItem(KEY, json); } catch (e) { localOk = false; }
+        const stamp = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        setSaved(localOk ? 'Saved ' + stamp : 'Saving to the app');
+        pushRemote(json, localOk, stamp);
+    }
+    // The database copy is the one that survives a reset WebView. If it fails the browser copy still holds.
+    function pushRemote(json, localOk, stamp) {
+        fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: json }) })
+            .then(r => { if (!r.ok) throw new Error('save failed'); dbFailed = false; setSaved('Saved ' + stamp); })
+            .catch(() => {
+                dbFailed = true;
+                if (localOk) { setSaved('Saved on this window only'); return; }
+                setSaved('Not saved');
+                if (!warnedStorage) { warnedStorage = true; toast('Context Pack Builder could not save. Save the pack as JSON to keep it.', 'error'); }
+            });
+    }
+    // The newer copy wins. A wiped browser store has no stamp, so the database copy comes back.
+    function hydrate() {
+        fetch(API).then(r => (r.ok ? r.json() : Promise.reject(new Error('load failed')))).then(d => {
+            let remote = null;
+            try { remote = d && d.data ? cleanStore(JSON.parse(d.data)) : null; } catch (e) { remote = null; }
+            if (remote && !storeHasText(remote)) remote = null;
+            if (remote && remote.at > store.at) {
+                const wasView = store.ui.view;
+                store = remote;
+                if (!store.ui.view) store.ui.view = wasView;
+                try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* the database copy still holds */ }
+                if (root && root.dataset.cpbMounted && isOpen()) renderMain(false);
+            } else if (storeHasText(store) && (!remote || remote.at < store.at || !remote.at)) {
+                writeStore();
+            }
+        }).catch(() => { /* keep the browser copy */ });
     }
     function save() {
         const pk = pack();
         if (pk) pk.updated = new Date().toISOString();
+        setSaved('Saving');
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(writeStore, 250);
+        saveTimer = setTimeout(() => { saveTimer = 0; writeStore(); }, 250);
     }
     function flushSave() {
         if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; writeStore(); }
@@ -522,6 +569,99 @@
         return Promise.resolve(fallback());
     }
 
+    /* ---------- guidance text ---------- */
+    // The path a beginner follows. Advanced mode adds the controls that used to sit on every screen.
+    const STEPS = [
+        {
+            id: 'about', label: 'About', icon: 'info', types: ['project'],
+            title: 'What is this project?',
+            lead: 'Tell the AI what it is helping with, in plain sentences. Short is fine.',
+            starters: [
+                ['What it is', 'Describe the project in two or three sentences.'],
+                ['Who it is for', 'Who will use the result, and what do they already know?'],
+                ['What good looks like', 'How will you tell that the AI did a good job?'],
+                ['Facts and limits', 'Names, dates, budgets, anything it must not get wrong.']
+            ]
+        },
+        {
+            id: 'rules', label: 'Rules', icon: 'gavel', types: ['rules'],
+            title: 'How should the AI behave?',
+            lead: 'Standing instructions it follows every time: tone, format, what to do and what to avoid.',
+            starters: [
+                ['Tone and voice', 'For example: friendly, plain, British English, no jargon.'],
+                ['Always do', 'Things it should do in every answer.'],
+                ['Never do', 'Things it must never do.'],
+                ['Answer format', 'Short answers first, then detail. Lists or paragraphs?']
+            ]
+        },
+        {
+            id: 'docs', label: 'Documents', icon: 'description', types: ['background', 'reference'], optional: true,
+            title: 'What should it be able to read?',
+            lead: 'Longer material it can look things up in: briefs, specs, style guides, examples. You can skip this step.',
+            starters: []
+        },
+        { id: 'files', label: 'Your files', icon: 'folder_zip', title: 'Your files', lead: '', starters: [] }
+    ];
+    const STEP = {};
+    STEPS.forEach(s => { STEP[s.id] = s; });
+    const HINT = {};
+    STEPS.forEach(s => s.starters.forEach(([t, h]) => { HINT[t] = h; }));
+    const TYPE_PLAIN = {
+        project: 'Notes about the project itself.',
+        rules: 'Instructions the AI follows every time.',
+        background: 'Longer documents it can read for context.',
+        reference: 'Facts to look up: glossaries, style guides, examples.'
+    };
+
+    // Per platform wording. The goal is the outcome, the steps say where each file goes.
+    const PLAT_UI = {
+        claude: {
+            short: 'Claude project', goal: 'Set up a Claude project', gets: 'One instructions file to paste in, plus documents to upload.',
+            instrUse: 'Paste into the project instructions', knowUse: 'Upload to the project knowledge',
+            steps: ['Open Claude and create a new project (Projects in the sidebar, then New project).', 'Open the project and choose to set project instructions. Copy the CLAUDE.md file below and paste it in.', 'Add the knowledge files under project knowledge, all at once or one by one.', 'Start a chat inside the project. Claude reads all of it before it answers.']
+        },
+        chatgpt: {
+            short: 'ChatGPT project', goal: 'Set up a ChatGPT project or Custom GPT', gets: 'One instructions file to paste in, plus files to upload.',
+            instrUse: 'Paste into Instructions', knowUse: 'Upload as a project file or GPT knowledge',
+            steps: ['In ChatGPT create a new project (Projects, New project), or start a Custom GPT (Explore GPTs, Create).', 'Copy instructions.md below and paste it into the Instructions box.', 'Upload the knowledge files to the project, or to the Knowledge section of the GPT.', 'Start a chat inside the project or open the GPT.']
+        },
+        gemini: {
+            short: 'Gemini Gem', goal: 'Set up a Gemini Gem', gets: 'One instructions file to paste in, plus files to attach.',
+            instrUse: 'Paste into the Gem instructions', knowUse: 'Attach as Gem knowledge',
+            steps: ['In Gemini open Gem manager and choose New Gem.', 'Copy gem-instructions.md below and paste it into the instructions box.', 'Attach the knowledge files.', 'Save the Gem, then start a chat with it.']
+        },
+        cursor: {
+            short: 'Cursor rules', goal: 'Add rules to Cursor', gets: 'A .cursor folder to drop into your repository.',
+            instrUse: 'Always applied rule', knowUse: 'Loaded when the agent decides it helps',
+            steps: ['Download the zip and unzip it.', 'Copy the .cursor folder into the root of your repository, next to your code.', 'Open the repository in Cursor. The first rule always applies and the others load when they are relevant.', 'Commit the folder if you want the rules shared with your team.']
+        },
+        copilot: {
+            short: 'Copilot instructions', goal: 'Add instructions to GitHub Copilot', gets: 'A .github file and a docs folder to drop into your repository.',
+            instrUse: 'Read by Copilot automatically', knowUse: 'Reference document in the repository',
+            steps: ['Download the zip and unzip it.', 'Copy the .github folder and the docs folder into the root of your repository.', 'Commit and push. Copilot reads .github/copilot-instructions.md for that repository.', 'The documents in docs/context are for people and for you to point Copilot at when a task needs them.']
+        },
+        generic: {
+            short: 'Markdown pack', goal: 'Make plain Markdown files for any tool', gets: 'A README plus one Markdown file for each document.',
+            instrUse: 'The overview and rules', knowUse: 'One document',
+            steps: ['Download the zip and unzip it.', 'Open README.md. It holds the project information and rules, and lists the other files.', 'Give the files to whichever AI tool you use: paste the README as instructions and upload or attach the rest.']
+        }
+    };
+    const GUIDE_NOTE = 'Menu names change from time to time. If a label looks different, follow the idea.';
+
+    /* ---------- state helpers ---------- */
+    const ui = () => store.ui;
+    const hasText = it => !!(it.content && it.content.trim());
+    const packHasContent = pk => pk.modules.some(m => m.items.some(hasText));
+    const stepMods = (pk, step) => pk.modules.filter(m => step.types.includes(m.type));
+    function ensureStepMods(pk, step) {
+        if (!stepMods(pk, step).length) pk.modules.push(newModule(step.types[0]));
+        return stepMods(pk, step);
+    }
+    const stepDone = (pk, step) => stepMods(pk, step).some(m => m.items.some(it => it.include && hasText(it)));
+    const firstModFor = (pk, type) => pk.modules.find(m => m.type === type) || (pk.modules.push(newModule(type)), pk.modules[pk.modules.length - 1]);
+    const isAdv = () => !!ui().adv;
+    const isOpenItem = it => (it.id in ui().open ? !!ui().open[it.id] : (!it.content && !it.title) || it.content.length <= 1500);
+
     /* ---------- markup ---------- */
     const MARKUP = `
 <div class="ws-header cpb-header">
@@ -529,23 +669,19 @@
     ${ms('folder_zip', 'ws-header-icon')}
     <div>
       <h2 class="ws-title">Context Pack Builder</h2>
-      <p class="ws-subtitle">Generate a complete context package for a specific AI platform</p>
+      <p class="ws-subtitle">Give an AI project everything it needs to know, then get the files to set it up</p>
     </div>
   </div>
   <div class="ws-header-actions">
-    <span class="cpb-saved cpb-mono" id="cpb-saved" aria-hidden="true"></span>
+    <span class="cpb-saved cpb-mono" id="cpb-saved" role="status"></span>
+    <label class="cpb-switch cpb-adv-switch" title="Show source tracking, size limits and other detail"><input type="checkbox" id="cpb-adv" data-f="adv" aria-label="Advanced mode"><span class="cpb-switch-track" aria-hidden="true"></span><span class="cpb-switch-text">Advanced</span></label>
     <button class="icon-btn" type="button" data-act="close" aria-label="Close Context Pack Builder">${ms('close')}</button>
   </div>
 </div>
-<div class="cpb-tabs" role="tablist" aria-label="Panels">
-  <button type="button" role="tab" class="cpb-tab" data-act="tab" data-tab="packs" aria-selected="false">${ms('inventory_2')}<span>Packs</span></button>
-  <button type="button" role="tab" class="cpb-tab" data-act="tab" data-tab="edit" aria-selected="true">${ms('edit_note')}<span>Editor</span></button>
-  <button type="button" role="tab" class="cpb-tab" data-act="tab" data-tab="output" aria-selected="false">${ms('output')}<span>Output</span></button>
-</div>
-<div class="cpb-body">
-  <aside class="cpb-rail" id="cpb-rail" aria-label="Saved packs"></aside>
-  <section class="cpb-editor" id="cpb-editor" aria-label="Pack editor"></section>
-  <section class="cpb-output" id="cpb-output" aria-label="Platform output"></section>
+<div class="cpb-shell">
+  <div class="cpb-topbar" id="cpb-top"></div>
+  <div class="cpb-scroll" id="cpb-scroll"><div class="cpb-page" id="cpb-page"></div></div>
+  <div class="cpb-foot" id="cpb-foot"></div>
 </div>
 <input type="file" id="cpb-file" class="cpb-hidden" accept=".txt,.md,.markdown,.text,text/plain,text/markdown" tabindex="-1" aria-hidden="true">
 <input type="file" id="cpb-import" class="cpb-hidden" accept=".json,application/json" tabindex="-1" aria-hidden="true">
@@ -561,50 +697,94 @@
 <dialog class="cpb-dialog cpb-dialog-wide" id="cpb-bank" aria-labelledby="cpb-bank-title">
   <div class="cpb-dlg-head"><span class="cpb-dlg-title" id="cpb-bank-title">Import from Context Bank</span><button class="icon-btn" type="button" data-act="bankClose" aria-label="Close">${ms('close')}</button></div>
   <div class="cpb-dlg-body">
-    <p class="cpb-hint">Pick blocks to copy into the module. The Context Bank itself is not changed.</p>
+    <p class="cpb-hint">Pick blocks to copy into the pack. The Context Bank itself is not changed.</p>
     <input type="search" class="form-input" id="cpb-bank-q" data-f="bankQ" placeholder="Search blocks" aria-label="Search Context Bank blocks" autocomplete="off">
     <div class="cpb-bank-list" id="cpb-bank-list"></div>
   </div>
   <div class="cpb-dlg-foot"><button class="btn btn-ghost" type="button" data-act="bankClose">Cancel</button><button class="btn btn-accent" type="button" data-act="bankAdd" id="cpb-bank-add" disabled>Add selected</button></div>
 </dialog>`;
 
-    const optionsHtml = (map, sel) => Object.keys(map).map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(typeof map[k] === 'string' ? map[k] : map[k].label)}</option>`).join('');
+    const optionsHtml = (map, sel, only) => Object.keys(map).filter(k => !only || only.includes(k)).map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(typeof map[k] === 'string' ? map[k] : map[k].label)}</option>`).join('');
+    const ago = iso => {
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    };
 
-    function railHtml() {
-        const items = store.packs.map(pk => {
-            const p = profile(pk, pk.platform);
-            const n = pk.modules.reduce((a, m) => a + m.items.length, 0);
-            const on = pk.id === store.active;
-            return `<button type="button" class="cpb-pack${on ? ' cpb-on' : ''}" data-act="selectPack" data-id="${esc(pk.id)}"${on ? ' aria-current="true"' : ''}>
-        <span class="cpb-pack-name">${esc(pk.name)}</span>
-        <span class="cpb-pack-plat">${esc(PLAT[pk.platform].name)}</span>
-        <span class="cpb-pack-meta"><span><span class="cpb-mono">${fmt(n)}</span> ${n === 1 ? 'item' : 'items'}</span><span><span class="cpb-mono">${fmt(packTokens(pk, p.ratio))}</span> est. tokens</span></span>
+    /* ---------- start screen ---------- */
+    function startHtml() {
+        const tiles = PLATFORMS.map(p => {
+            const U = PLAT_UI[p.id];
+            return `<button type="button" class="cpb-choice" data-act="newFor" data-id="${p.id}">
+        <span class="cpb-choice-icon" aria-hidden="true">${ms(p.icon)}</span>
+        <span class="cpb-choice-text"><b>${esc(U.goal)}</b><span>${esc(U.gets)}</span></span>
+        ${ms('arrow_forward', 'cpb-choice-go')}
       </button>`;
         }).join('');
-        return `<div class="cpb-pane-head"><span class="cpb-label">Packs <span class="cpb-mono cpb-count">${store.packs.length}</span></span></div>
-      <div class="cpb-pack-list">${items}</div>
-      <div class="cpb-rail-foot">
-        <button type="button" class="btn btn-primary" data-act="newPack">${ms('add')}<span>New pack</span></button>
-        <button type="button" class="btn btn-ghost" data-act="importPack">${ms('upload_file')}<span>Import pack JSON</span></button>
-      </div>`;
+        const mine = store.packs.filter(packHasContent);
+        const list = mine.length ? `<section class="cpb-mine" aria-label="Your packs">
+      <h4 class="cpb-label">Your packs <span class="cpb-mono cpb-count">${mine.length}</span></h4>
+      <ul class="cpb-mine-list">${mine.map(pk => {
+            const n = pk.modules.reduce((a, m) => a + m.items.filter(hasText).length, 0);
+            return `<li class="cpb-mine-row">
+          <button type="button" class="cpb-mine-open" data-act="openPack" data-id="${esc(pk.id)}">
+            <span class="cpb-mine-name">${esc(pk.name)}</span>
+            <span class="cpb-mine-meta">${esc(PLAT_UI[pk.platform].short)}, <span class="cpb-mono">${fmt(n)}</span> ${n === 1 ? 'item' : 'items'}${ago(pk.updated) ? ', updated ' + ago(pk.updated) : ''}</span>
+          </button>
+          <span class="cpb-tools">
+            <button type="button" class="icon-btn" data-act="duplicatePack" data-id="${esc(pk.id)}" aria-label="Duplicate ${esc(pk.name)}" title="Duplicate">${ms('content_copy')}</button>
+            <button type="button" class="icon-btn danger" data-act="deletePack" data-id="${esc(pk.id)}" aria-label="Delete ${esc(pk.name)}" title="Delete">${ms('delete')}</button>
+          </span>
+        </li>`;
+        }).join('')}</ul>
+    </section>` : '';
+        return `<div class="cpb-start">
+      <header class="cpb-start-head">
+        <h3>What are you setting up?</h3>
+        <p>A context pack is the set of files you give an AI so it already knows your project. You write down what it should know in three short steps, and this tool turns that into the right files for the place you choose, with plain instructions for where each one goes.</p>
+      </header>
+      <div class="cpb-choices" role="group" aria-label="Where are you setting up">${tiles}</div>
+      ${list}
+      <p class="cpb-start-foot"><button type="button" class="btn btn-ghost cpb-btn-xs" data-act="importPack">${ms('upload_file')}<span>Import a pack JSON file</span></button></p>
+    </div>`;
     }
 
-    const isOpenItem = it => (it.id in store.ui.open ? !!store.ui.open[it.id] : !it.content && !it.title);
+    /* ---------- steps ---------- */
+    function topHtml() {
+        const pk = pack();
+        if (ui().view === 'start') return `<div class="cpb-topbar-in"><span class="cpb-label">New pack</span></div>`;
+        const cur = ui().step;
+        const stepper = STEPS.map((s, i) => {
+            const on = s.id === cur;
+            const done = s.id !== 'files' && stepDone(pk, s);
+            return `<li><button type="button" class="cpb-st${on ? ' cpb-on' : ''}${done ? ' cpb-done' : ''}" data-act="goStep" data-step="${s.id}"${on ? ' aria-current="step"' : ''}>
+        <span class="cpb-st-n" aria-hidden="true">${done && !on ? ms('check') : i + 1}</span>
+        <span class="cpb-st-t">${esc(s.label)}${s.optional ? '<span class="cpb-st-opt"> optional</span>' : ''}</span>
+      </button></li>`;
+        }).join('');
+        return `<div class="cpb-topbar-in">
+      <button type="button" class="btn btn-ghost cpb-btn-xs cpb-home" data-act="goStart">${ms('arrow_back')}<span>All packs</span></button>
+      <label class="cpb-nameplate"><span class="cpb-sr">Pack name</span><input class="form-input cpb-pack-title" data-f="packName" value="${esc(pk.name)}" autocomplete="off" aria-label="Pack name"></label>
+      <span class="cpb-for">${ms(PLAT[pk.platform].icon)}<span>${esc(PLAT_UI[pk.platform].short)}</span></span>
+    </div>
+    <ol class="cpb-stepper" aria-label="Steps">${stepper}</ol>`;
+    }
 
     function itemHtml(m, it, i, n) {
+        const adv = isAdv();
         const open = isOpenItem(it);
-        const snippet = it.content.replace(/\s+/g, ' ').trim().slice(0, 110);
+        const snippet = it.content.replace(/\s+/g, ' ').trim().slice(0, 140);
+        const hint = HINT[it.title] || 'Type or paste the text here.';
         const body = open ? `
       <div class="cpb-item-body">
-        <textarea class="form-textarea cpb-content" data-f="content" rows="7" placeholder="Paste or type the text for this item" aria-label="Text of ${esc(it.title || 'this item')}">${esc(it.content)}</textarea>
+        <textarea class="form-textarea cpb-content" data-f="content" rows="5" placeholder="${esc(hint)}" aria-label="Text of ${esc(it.title || 'this item')}">${esc(it.content)}</textarea>
         <div class="cpb-content-bar">
-          <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="loadFile">${ms('upload_file')}<span>Load a text or Markdown file</span></button>
+          <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="loadFile">${ms('upload_file')}<span>Fill from a text file</span></button>
           <span class="cpb-count"><span class="cpb-mono" data-chars="${esc(it.id)}">${fmt(it.content.length)}</span> characters</span>
         </div>
-        <fieldset class="cpb-source">
+        ${adv ? `<fieldset class="cpb-source">
           <legend class="cpb-label">Source tracking</legend>
           <div class="cpb-src-grid">
-            <label class="cpb-field"><span>Source kind</span><select class="form-input" data-f="kind">${optionsHtml(KINDS, it.kind)}</select></label>
+            <label class="cpb-field"><span>Where it came from</span><select class="form-input" data-f="kind">${optionsHtml(KINDS, it.kind)}</select></label>
             <label class="cpb-field"><span>Source name</span><input class="form-input" data-f="srcName" value="${esc(it.srcName)}" placeholder="Document, page or prompt name" autocomplete="off"></label>
             <label class="cpb-field cpb-span2"><span>Location, as text only. It is never fetched.</span><input class="form-input" data-f="srcLoc" value="${esc(it.srcLoc)}" placeholder="Path or URL" autocomplete="off"></label>
             <label class="cpb-field"><span>Date added</span><input class="form-input cpb-mono" type="date" data-f="added" value="${esc(it.added)}"></label>
@@ -612,19 +792,17 @@
               <span class="cpb-inline"><input class="form-input cpb-mono" type="date" data-f="reviewed" value="${esc(it.reviewed)}"><button type="button" class="btn btn-ghost cpb-btn-xs" data-act="reviewedToday">Reviewed today</button></span>
             </label>
           </div>
-        </fieldset>
-      </div>` : (snippet ? `<p class="cpb-snip">${esc(snippet)}</p>` : '');
+        </fieldset>` : ''}
+      </div>` : `<div class="cpb-snip-row"><p class="cpb-snip">${esc(snippet)}</p><button type="button" class="btn btn-ghost cpb-btn-xs" data-act="toggleItem">${ms('edit')}<span>Edit</span></button></div>`;
         return `<div class="cpb-item" data-item="${esc(it.id)}" data-open="${open}">
       <div class="cpb-item-head">
-        <button type="button" class="cpb-chev" data-act="toggleItem" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(it.title || 'item')}">${ms(open ? 'expand_more' : 'chevron_right')}</button>
-        <input class="form-input cpb-item-title" data-f="title" value="${esc(it.title)}" placeholder="Item title" aria-label="Item title" autocomplete="off">
+        <input class="form-input cpb-item-title" data-f="title" value="${esc(it.title)}" placeholder="Short title" aria-label="Item title" autocomplete="off">
         <span class="cpb-item-meta">
-          <span class="cpb-stale-slot" data-stale-slot="${esc(it.id)}"></span>
-          <span class="cpb-tok" data-tok-item="${esc(it.id)}"></span>
-          <label class="cpb-switch" title="Include this item in the output"><input type="checkbox" data-f="include"${it.include ? ' checked' : ''} aria-label="Include ${esc(it.title || 'this item')} in the pack"><span class="cpb-switch-track" aria-hidden="true"></span><span class="cpb-switch-text">Include</span></label>
+          ${adv ? `<span class="cpb-stale-slot" data-stale-slot="${esc(it.id)}"></span><span class="cpb-tok" data-tok-item="${esc(it.id)}"></span>` : ''}
+          <label class="cpb-switch" title="Leave this out of the files without deleting it"><input type="checkbox" data-f="include"${it.include ? ' checked' : ''} aria-label="Include ${esc(it.title || 'this item')} in the files"><span class="cpb-switch-track" aria-hidden="true"></span><span class="cpb-switch-text">Include</span></label>
           <span class="cpb-tools">
-            <button type="button" class="icon-btn" data-act="itemUp" aria-label="Move item up"${i === 0 ? ' disabled' : ''}>${ms('arrow_upward')}</button>
-            <button type="button" class="icon-btn" data-act="itemDown" aria-label="Move item down"${i === n - 1 ? ' disabled' : ''}>${ms('arrow_downward')}</button>
+            ${adv ? `<button type="button" class="icon-btn" data-act="itemUp" aria-label="Move item up"${i === 0 ? ' disabled' : ''}>${ms('arrow_upward')}</button>
+            <button type="button" class="icon-btn" data-act="itemDown" aria-label="Move item down"${i === n - 1 ? ' disabled' : ''}>${ms('arrow_downward')}</button>` : ''}
             <button type="button" class="icon-btn danger" data-act="removeItem" aria-label="Remove item">${ms('delete')}</button>
           </span>
         </span>
@@ -632,73 +810,46 @@
     </div>`;
     }
 
-    function moduleHtml(m, i, n) {
-        const T = TYPES[m.type];
-        const collapsed = !!store.ui.collapsed[m.id];
-        const bankBtn = typeof window.PL_ctxList === 'function' ? `<button type="button" class="btn btn-ghost" data-act="fromBank">${ms('database')}<span>Import from Context Bank</span></button>` : '';
-        const items = m.items.length
-            ? m.items.map((it, k) => itemHtml(m, it, k, m.items.length)).join('')
-            : `<div class="cpb-empty"><b>No items yet</b><span>Add an item, load text or Markdown files, or import blocks from the Context Bank.</span></div>`;
-        return `<article class="cpb-mod" data-mod="${esc(m.id)}" data-type="${m.type}">
-      <header class="cpb-mod-head">
-        <button type="button" class="cpb-chev" data-act="toggleMod" aria-expanded="${!collapsed}" aria-label="${collapsed ? 'Expand' : 'Collapse'} ${esc(m.name)}">${ms(collapsed ? 'chevron_right' : 'expand_more')}</button>
-        <span class="cpb-glyph" aria-hidden="true">${ms(T.icon)}</span>
-        <input class="form-input cpb-mod-name" data-f="modName" value="${esc(m.name)}" aria-label="Module name" autocomplete="off">
-        <span class="cpb-mod-meta">
-          <span class="cpb-tok" data-tok-mod="${esc(m.id)}"></span>
-          <span class="cpb-tools">
-            <button type="button" class="icon-btn" data-act="modUp" aria-label="Move module up"${i === 0 ? ' disabled' : ''}>${ms('arrow_upward')}</button>
-            <button type="button" class="icon-btn" data-act="modDown" aria-label="Move module down"${i === n - 1 ? ' disabled' : ''}>${ms('arrow_downward')}</button>
-            <button type="button" class="icon-btn danger" data-act="removeModule" aria-label="Remove module">${ms('delete')}</button>
-          </span>
+    function sectionHtml(m, step, i, n, showName) {
+        const adv = isAdv();
+        const bankBtn = typeof window.PL_ctxList === 'function' ? `<button type="button" class="btn btn-ghost" data-act="fromBank">${ms('database')}<span>From the Context Bank</span></button>` : '';
+        const items = m.items.map((it, k) => itemHtml(m, it, k, m.items.length)).join('');
+        const head = adv ? `<header class="cpb-sec-head cpb-sec-adv">
+        <input class="form-input cpb-mod-name" data-f="modName" value="${esc(m.name)}" aria-label="Section name" autocomplete="off">
+        ${step.types.length > 1 ? `<select class="form-input cpb-mod-type" data-f="modType" aria-label="Section type">${optionsHtml(TYPES, m.type, step.types)}</select>` : ''}
+        <span class="cpb-tok" data-tok-mod="${esc(m.id)}"></span>
+        <span class="cpb-tools">
+          <button type="button" class="icon-btn" data-act="modUp" aria-label="Move section up"${i === 0 ? ' disabled' : ''}>${ms('arrow_upward')}</button>
+          <button type="button" class="icon-btn" data-act="modDown" aria-label="Move section down"${i === n - 1 ? ' disabled' : ''}>${ms('arrow_downward')}</button>
+          <button type="button" class="icon-btn danger" data-act="removeModule" aria-label="Remove section">${ms('delete')}</button>
         </span>
-      </header>
-      ${collapsed ? '' : `<div class="cpb-mod-body">
-        <div class="cpb-mod-sub">
-          <p class="cpb-hint">${esc(T.blurb)}</p>
-          <label class="cpb-type-pick"><span class="cpb-label">Type</span><select class="form-input cpb-mod-type" data-f="modType" aria-label="Module type">${optionsHtml(TYPES, m.type)}</select></label>
-        </div>
-        <div class="cpb-items">${items}</div>
-        <div class="cpb-mod-actions">
-          <button type="button" class="btn" data-act="addItem">${ms('add')}<span>Add item</span></button>
-          <button type="button" class="btn btn-ghost" data-act="addFiles">${ms('upload_file')}<span>Add text or Markdown files</span></button>
-          ${bankBtn}
-        </div>
-      </div>`}
-    </article>`;
+      </header>` : (showName ? `<header class="cpb-sec-head"><h4>${esc(m.name)}</h4><p>${esc(TYPE_PLAIN[m.type])}</p></header>` : '');
+        const empty = m.items.length ? '' : `<p class="cpb-empty-line">${showName ? 'Nothing here yet.' : 'Nothing here yet. Start from a question above, or add your own.'}</p>`;
+        return `<section class="cpb-sec" data-mod="${esc(m.id)}" data-type="${m.type}">
+      ${head}
+      <div class="cpb-items">${items}${empty}</div>
+      <div class="cpb-mod-actions">
+        <button type="button" class="btn" data-act="addItem">${ms('add')}<span>${step.id === 'docs' ? 'Add a document' : 'Add a note'}</span></button>
+        <button type="button" class="btn btn-ghost" data-act="addFiles">${ms('upload_file')}<span>Add text files</span></button>
+        ${bankBtn}
+      </div>
+    </section>`;
     }
 
-    function editorHtml() {
+    function stepHtml(step) {
         const pk = pack();
-        const P = profile(pk, pk.platform);
-        return `<div class="cpb-packbar">
-      <div class="cpb-packbar-row">
-        <label class="cpb-field cpb-grow"><span class="cpb-label">Pack name</span><input class="form-input cpb-pack-title" data-f="packName" value="${esc(pk.name)}" autocomplete="off" aria-label="Pack name"></label>
-        <button type="button" class="btn" data-act="duplicatePack">${ms('content_copy')}<span>Duplicate</span></button>
-        <button type="button" class="btn btn-danger" data-act="deletePack">${ms('delete')}<span>Delete</span></button>
-      </div>
-      <div class="cpb-packbar-row cpb-settings">
-        <label class="cpb-field"><span>Stale after, days</span><input class="form-input cpb-mono cpb-num" type="number" min="1" max="3650" step="1" data-f="staleDays" value="${pk.staleDays}"></label>
-        <label class="cpb-field"><span>Characters per token for <b data-plat-name>${esc(PLAT[pk.platform].name)}</b></span><input class="form-input cpb-mono cpb-num" type="number" min="1" max="20" step="0.1" data-f="ratio" value="${P.ratio}"></label>
-        <label class="cpb-check"><input type="checkbox" data-f="sourceNotes"${pk.sourceNotes ? ' checked' : ''}><span>Add source lines to knowledge files</span></label>
-      </div>
-      <div class="cpb-stats" aria-live="off">
-        <span class="cpb-stat"><span class="cpb-label">Items</span><span class="cpb-mono" data-stat="items"></span></span>
-        <span class="cpb-stat"><span class="cpb-label">Stale</span><span class="cpb-mono" data-stat="stale"></span></span>
-        <span class="cpb-stat cpb-stat-wide"><span class="cpb-label">Whole pack</span><span data-stat="tokens"></span></span>
-      </div>
-      <p class="cpb-method" data-method></p>
-    </div>
-    <div class="cpb-modules">${pk.modules.map((m, i) => moduleHtml(m, i, pk.modules.length)).join('')}</div>
-    <div class="cpb-addmod">
-      <span class="cpb-label">Add a module</span>
-      <div class="cpb-addmod-row">
-        <select class="form-input" id="cpb-newtype" aria-label="Type of the new module">${optionsHtml(TYPES, 'background')}</select>
-        <button type="button" class="btn" data-act="addModule">${ms('add')}<span>Add module</span></button>
-      </div>
-    </div>`;
+        const mods = ensureStepMods(pk, step);
+        const used = new Set();
+        mods.forEach(m => m.items.forEach(it => used.add(it.title)));
+        const starters = step.starters.filter(([t]) => !used.has(t));
+        const chips = starters.length ? `<div class="cpb-starters"><span class="cpb-label">Start from a question</span><div class="cpb-chips">${starters.map(([t]) => `<button type="button" class="cpb-chip" data-act="starter" data-title="${esc(t)}">${ms('add')}<span>${esc(t)}</span></button>`).join('')}</div></div>` : '';
+        const showName = mods.length > 1;
+        const secs = mods.map((m, i) => sectionHtml(m, step, i, mods.length, showName)).join('');
+        const addMod = isAdv() ? `<div class="cpb-addmod"><span class="cpb-label">Add a section</span><div class="cpb-addmod-row"><select class="form-input" id="cpb-newtype" aria-label="Type of the new section">${optionsHtml(TYPES, step.types[step.types.length - 1], step.types)}</select><button type="button" class="btn" data-act="addModule">${ms('add')}<span>Add section</span></button></div></div>` : '';
+        return `<header class="cpb-step-head"><h3>${esc(step.title)}</h3><p>${esc(step.lead)}</p></header>${chips}${secs}${addMod}`;
     }
 
+    /* ---------- the files step ---------- */
     function barHtml(label, demand, budget) {
         if (budget == null) return `<div class="cpb-bar-row"><div class="cpb-bar-head"><span class="cpb-label">${label}</span><span class="cpb-bar-status">No limit set</span><span class="cpb-mono cpb-bar-fig">${fmt(demand)}<span class="cpb-unit"> est. tokens</span></span></div></div>`;
         const pct = budget > 0 ? demand / budget : 0;
@@ -710,136 +861,146 @@
     </div>`;
     }
 
-    function outputHtml() {
+    function fitHtml(out) {
+        const { P } = out;
+        if (!out.files.length) return '';
+        const near = (P.instr != null && out.instrDemand / P.instr >= 0.8) || (P.know != null && out.knowDemand / P.know >= 0.8);
+        if (out.cut.length) return `<div class="cpb-fit" data-tone="over">${ms('content_cut')}<div><b>${out.cut.length} ${out.cut.length === 1 ? 'item does' : 'items do'} not fit</b><span>${out.cut.length === 1 ? 'It is' : 'They are'} left out of the files below. Shorten ${out.cut.length === 1 ? 'it' : 'them'} or switch ${out.cut.length === 1 ? 'it' : 'them'} off in the earlier steps.</span></div></div>`;
+        if (near) return `<div class="cpb-fit" data-tone="near">${ms('warning')}<div><b>It fits, but only just</b><span>Everything is in the files, close to the size ${esc(out.plat.name)} works well with.</span></div></div>`;
+        return `<div class="cpb-fit" data-tone="ok">${ms('check_circle')}<div><b>Everything fits</b><span>All of your included notes are in the files below.</span></div></div>`;
+    }
+
+    function filesHtml() {
         const pk = pack();
         const out = build(pk);
         lastOut = out;
         const { plat, P } = out;
-        const chips = PLATFORMS.map(p => `<button type="button" class="cpb-chip${p.id === pk.platform ? ' cpb-on' : ''}" data-act="selectPlatform" data-id="${p.id}" aria-pressed="${p.id === pk.platform}">${ms(p.icon)}<span>${esc(p.name)}</span></button>`).join('');
-        const bars = [];
-        bars.push(barHtml('Instructions', out.instrDemand, P.instr));
-        bars.push(barHtml('Knowledge', out.knowDemand, P.know));
-        if (P.instr != null && P.know != null) bars.push(barHtml('Whole package', out.instrDemand + out.knowDemand, P.instr + P.know));
+        const U = PLAT_UI[plat.id];
+        const adv = isAdv();
+        if (!out.files.length) {
+            return `<header class="cpb-step-head"><h3>${esc(STEP.files.title)}</h3><p>Nothing to generate yet.</p></header>
+        <div class="cpb-empty-block"><b>Add some text first</b><span>Write what the project is in step 1, and your files for ${esc(U.short)} appear here as you go.</span><button type="button" class="btn btn-primary" data-act="goStep" data-step="about">${ms('arrow_back')}<span>Go to step 1</span></button></div>`;
+        }
+        const chips = PLATFORMS.map(p => `<button type="button" class="cpb-chip${p.id === pk.platform ? ' cpb-on' : ''}" data-act="selectPlatform" data-id="${p.id}" aria-pressed="${p.id === pk.platform}">${ms(p.icon)}<span>${esc(PLAT_UI[p.id].short)}</span></button>`).join('');
+        const steps = U.steps.map(s => `<li>${esc(s)}</li>`).join('');
+        const files = out.files.map(f => {
+            const open = !!ui().preview[plat.id + ':' + f.name];
+            const slash = f.name.lastIndexOf('/');
+            const dir = slash > -1 ? f.name.slice(0, slash + 1) : '';
+            const base = f.name.slice(slash + 1);
+            const use = f.group === 'instr' ? U.instrUse : U.knowUse;
+            return `<article class="cpb-file" data-file="${esc(f.name)}" data-group="${f.group}">
+        <div class="cpb-file-head">
+          <span class="cpb-file-name cpb-mono" title="${esc(f.name)}"><span class="cpb-dir">${esc(dir)}</span>${esc(base)}</span>
+          ${f.part ? `<span class="cpb-tag cpb-tag-split">${esc(f.part)}</span>` : ''}
+        </div>
+        <p class="cpb-file-use">${ms(f.group === 'instr' ? 'edit_note' : 'upload_file')}<span>${esc(use)}${f.group === 'know' && f.module ? '. ' + esc(f.module) : ''}</span></p>
+        <div class="cpb-file-row">
+          ${adv ? `<span class="cpb-file-tok">${tokHtml(f.tokens)}</span>` : '<span></span>'}
+          <span class="cpb-tools">
+            <button type="button" class="btn ${f.group === 'instr' ? 'btn-primary' : ''} cpb-btn-xs" data-act="copyFile">${ms('content_copy')}<span>Copy text</span></button>
+            <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="downloadFile">${ms('download')}<span>Download</span></button>
+            <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="togglePreview" aria-expanded="${open}">${ms(open ? 'visibility_off' : 'visibility')}<span>${open ? 'Hide' : 'Preview'}</span></button>
+          </span>
+        </div>
+        ${open ? `<pre class="cpb-preview cpb-mono" tabindex="0" aria-label="Preview of ${esc(f.name)}">${esc(f.text)}</pre>` : ''}
+      </article>`;
+        }).join('');
+        const notes = [];
+        if (out.cut.length) {
+            notes.push(`<div class="cpb-note cpb-note-cut"><div class="cpb-note-title">${ms('content_cut')}<b>Left out to fit</b><span class="cpb-mono cpb-count">${out.cut.length}</span></div>
+        <ul>${out.cut.map(c => `<li><span class="cpb-cut-title">${esc(c.title)}</span><span class="cpb-cut-meta">${esc(c.module)}. ${esc(c.reason)}${adv ? `. <span class="cpb-mono">${fmt(c.tokens)}</span> est. tokens` : ''}</span></li>`).join('')}</ul></div>`);
+        }
+        if (out.split.length) {
+            notes.push(`<div class="cpb-note"><div class="cpb-note-title">${ms('call_split')}<b>Long documents split into parts</b><span class="cpb-mono cpb-count">${out.split.length}</span></div>
+        <ul>${out.split.map(s => `<li><span class="cpb-cut-title">${esc(s.module)}</span><span class="cpb-cut-meta"><span class="cpb-mono">${s.parts}</span> files, so each stays a comfortable size.</span></li>`).join('')}</ul></div>`);
+        }
         const num = (k, v, ph) => `<input class="form-input cpb-mono cpb-num" type="number" min="1" step="1" data-f="prof_${k}" value="${v == null ? '' : v}" placeholder="${ph}">`;
-        const settings = `<details class="cpb-details" id="cpb-limits"${store.ui.limitsOpen ? ' open' : ''}>
-      <summary><span class="cpb-label">Limits and splitting</span>${ms('expand_more')}</summary>
+        const advPanel = adv ? `<section class="cpb-adv-panel" aria-label="Size and limits">
+      <h4 class="cpb-label">Size and limits</h4>
+      ${barHtml('Instructions', out.instrDemand, P.instr)}
+      ${barHtml('Knowledge', out.knowDemand, P.know)}
+      ${P.instr != null && P.know != null ? barHtml('Whole package', out.instrDemand + out.knowDemand, P.instr + P.know) : ''}
+      <p class="cpb-approx">${ms('info')}<span>Every limit here is a planning figure, not an official one. Check the platform's current limits before you rely on them. Figures were last reviewed on 31 December 2026.</span></p>
       <p class="cpb-hint">${esc(plat.basis)}</p>
       <div class="cpb-limit-grid">
         <label class="cpb-field"><span>Instruction budget, est. tokens</span>${num('instr', P.instr, 'No limit')}</label>
         <label class="cpb-field"><span>Knowledge budget, est. tokens</span>${num('know', P.know, 'No limit')}</label>
         <label class="cpb-field"><span>Most knowledge files</span>${num('maxFiles', P.maxFiles, 'No limit')}</label>
         <label class="cpb-field"><span>Split a file above, est. tokens</span>${num('fileTok', P.fileTok, 'No splitting')}</label>
+        <label class="cpb-field"><span>Characters per token</span><input class="form-input cpb-mono cpb-num" type="number" min="1" max="20" step="0.1" data-f="ratio" value="${P.ratio}"></label>
+        <label class="cpb-field"><span>Flag items as stale after, days</span><input class="form-input cpb-mono cpb-num" type="number" min="1" max="3650" step="1" data-f="staleDays" value="${pk.staleDays}"></label>
       </div>
-      <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="resetProfile">Reset to platform defaults</button>
-    </details>`;
-        const files = out.files.length ? out.files.map(f => {
-            const open = !!store.ui.preview[plat.id + ':' + f.name];
-            const slash = f.name.lastIndexOf('/');
-            const dir = slash > -1 ? f.name.slice(0, slash + 1) : '';
-            const base = f.name.slice(slash + 1);
-            return `<article class="cpb-file" data-file="${esc(f.name)}">
-        <div class="cpb-file-head">
-          <span class="cpb-file-name cpb-mono" title="${esc(f.name)}"><span class="cpb-dir">${esc(dir)}</span>${esc(base)}</span>
-          <span class="cpb-tag" data-group="${f.group}">${f.group === 'instr' ? 'Instructions' : 'Knowledge'}</span>${f.part ? `<span class="cpb-tag cpb-tag-split">${esc(f.part)}</span>` : ''}
-        </div>
-        <div class="cpb-file-row">
-          <span class="cpb-file-tok">${tokHtml(f.tokens)}</span>
-          <span class="cpb-tools">
-            <button type="button" class="btn cpb-btn-xs" data-act="copyFile">${ms('content_copy')}<span>Copy</span></button>
-            <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="downloadFile">${ms('download')}<span>Download</span></button>
-            <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="togglePreview" aria-expanded="${open}">${ms(open ? 'visibility_off' : 'visibility')}<span>${open ? 'Hide preview' : 'Preview'}</span></button>
-          </span>
-        </div>
-        ${open ? `<pre class="cpb-preview cpb-mono" tabindex="0" aria-label="Preview of ${esc(f.name)}">${esc(f.text)}</pre>` : ''}
-      </article>`;
-        }).join('') : `<div class="cpb-empty"><b>Nothing to generate yet</b><span>Add items with text and keep them included. The files for ${esc(plat.name)} appear here as you type.</span></div>`;
-        const notes = [];
-        if (out.cut.length) {
-            notes.push(`<div class="cpb-note cpb-note-cut"><div class="cpb-note-title">${ms('content_cut')}<b>Would be cut</b><span class="cpb-mono cpb-count">${out.cut.length}</span></div>
-        <p class="cpb-hint">Items are kept in pack order until a limit is reached, so reorder or shorten to change what fits. These are left out of the files.</p>
-        <ul>${out.cut.map(c => `<li><span class="cpb-cut-title">${esc(c.title)}</span><span class="cpb-cut-meta">${esc(c.module)}. ${esc(c.reason)}. <span class="cpb-mono">${fmt(c.tokens)}</span> est. tokens</span></li>`).join('')}</ul></div>`);
-        }
-        if (out.split.length) {
-            notes.push(`<div class="cpb-note"><div class="cpb-note-title">${ms('call_split')}<b>Split into parts</b><span class="cpb-mono cpb-count">${out.split.length}</span></div>
-        <ul>${out.split.map(s => `<li><span class="cpb-cut-title">${esc(s.module)}</span><span class="cpb-cut-meta"><span class="cpb-mono">${s.parts}</span> files. ${esc(s.reason)}</span></li>`).join('')}</ul></div>`);
-        }
-        return `<div class="cpb-pane-head cpb-out-head">
-      <span class="cpb-label">Platform output</span>
-      <div class="cpb-chips" role="group" aria-label="Target platform">${chips}</div>
-      <p class="cpb-where"><b>Where it goes.</b> ${esc(plat.where)}</p>
+      <label class="cpb-check"><input type="checkbox" data-f="sourceNotes"${pk.sourceNotes ? ' checked' : ''}><span>Add a source line under each item in the knowledge files</span></label>
+      <p class="cpb-hint">Estimate method: characters divided by ${P.ratio}. Rough guides, not exact token counts, and counts differ between models.</p>
+      <button type="button" class="btn btn-ghost cpb-btn-xs" data-act="resetProfile">Reset limits to platform defaults</button>
+    </section>` : '';
+        return `<header class="cpb-step-head"><h3>${esc(STEP.files.title)}</h3><p>These are the files for <b>${esc(U.short)}</b>. Follow the steps below, then you are done.</p></header>
+    <div class="cpb-chips cpb-plat-chips" role="group" aria-label="Where the files will go">${chips}</div>
+    ${fitHtml(out)}
+    <section class="cpb-howto" aria-label="Where each file goes">
+      <h4 class="cpb-label">Put it in place</h4>
+      <ol>${steps}</ol>
+      <p class="cpb-hint">${esc(GUIDE_NOTE)}</p>
+    </section>
+    ${notes.join('')}
+    <section class="cpb-files" aria-label="Generated files">
+      <div class="cpb-files-head"><h4 class="cpb-label">Files <span class="cpb-mono cpb-count">${out.files.length}</span></h4></div>
+      ${files}
+    </section>
+    <div class="cpb-save-row">
+      <button type="button" class="btn btn-accent" data-act="downloadZip">${ms('folder_zip')}<span>Download all as a zip</span></button>
+      <button type="button" class="btn" data-act="downloadCombined">${ms('markdown')}<span>One Markdown file</span></button>
+      <button type="button" class="btn btn-ghost" data-act="exportJson">${ms('data_object')}<span>Save this pack as JSON</span></button>
     </div>
-    <div class="cpb-out-scroll">
-      <section class="cpb-budget" aria-label="Budget">
-        ${bars.join('')}
-        <p class="cpb-approx">${ms('info')}<span>Every limit here is approximate. Check the platform's current limits before you rely on them.</span></p>
-        ${settings}
-      </section>
-      ${notes.join('')}
-      <section class="cpb-files" aria-label="Generated files">
-        <div class="cpb-files-head"><span class="cpb-label">Files <span class="cpb-mono cpb-count">${out.files.length}</span></span><span class="cpb-count">Kept <span class="cpb-mono">${fmt(out.instrKept + out.knowKept)}</span> est. tokens</span></div>
-        ${files}
-      </section>
-    </div>
-    <div class="cpb-out-foot">
-      <button type="button" class="btn btn-accent" data-act="downloadZip"${out.files.length ? '' : ' disabled'}>${ms('folder_zip')}<span>Download .zip</span></button>
-      <button type="button" class="btn" data-act="downloadCombined">${ms('markdown')}<span>Combined Markdown</span></button>
-      <button type="button" class="btn" data-act="exportJson">${ms('data_object')}<span>Pack JSON</span></button>
-    </div>`;
+    ${advPanel}`;
     }
 
     /* ---------- rendering ---------- */
-    function renderRail() { $('#cpb-rail', root).innerHTML = railHtml(); }
-    function renderEditor() {
-        const el = $('#cpb-editor', root);
-        const top = el.scrollTop;
-        el.innerHTML = editorHtml();
-        el.scrollTop = top;
-        refreshStats();
-    }
-    function renderOutput() {
-        const el = $('#cpb-output', root);
-        const scroller = $('.cpb-out-scroll', el);
-        const top = scroller ? scroller.scrollTop : 0;
-        const topOuter = el.scrollTop;
-        const active = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
-        const focusAct = active ? active.dataset.act : null;
-        // The limits fields keep their own element while the rest is redrawn, so typing is never interrupted.
-        const keep = active && active.dataset.f && active.dataset.f.startsWith('prof_') ? $('#cpb-limits', el) : null;
-        el.innerHTML = outputHtml();
-        if (keep) {
-            const fresh = $('#cpb-limits', el);
-            if (fresh) fresh.replaceWith(keep);
-            keep.querySelector(`[data-f="${active.dataset.f}"]`).focus({ preventScroll: true });
-        }
-        const s = $('.cpb-out-scroll', el);
-        if (s) s.scrollTop = top;
-        el.scrollTop = topOuter;
-        if (focusAct) { const f = $(`[data-act="${focusAct}"]`, el); if (f) f.focus({ preventScroll: true }); }
-    }
-    function renderAll() { renderRail(); renderEditor(); renderOutput(); }
-    function scheduleOutput() {
-        clearTimeout(outTimer);
-        outTimer = setTimeout(() => { if (isOpen()) renderOutput(); }, 120);
+    function footHtml() {
+        if (ui().view === 'start') return '';
+        const i = STEPS.findIndex(s => s.id === ui().step);
+        const prev = STEPS[i - 1];
+        const next = STEPS[i + 1];
+        return `<div class="cpb-foot-in">
+      ${prev ? `<button type="button" class="btn btn-ghost" data-act="goStep" data-step="${prev.id}">${ms('arrow_back')}<span>${esc(prev.label)}</span></button>` : '<span></span>'}
+      ${next ? `<button type="button" class="btn btn-primary" data-act="goStep" data-step="${next.id}"><span>Next: ${esc(next.label)}</span>${ms('arrow_forward')}</button>` : '<span></span>'}
+    </div>`;
     }
 
-    // Update every estimate and stale flag in place, so typing never loses focus.
-    function refreshStats() {
+    function renderMain(animate) {
         const pk = pack();
-        if (!pk || !root) return;
+        if (!pk) return;
+        const sc = $('#cpb-scroll', root);
+        const keep = animate ? 0 : sc.scrollTop;
+        const page = $('#cpb-page', root);
+        page.innerHTML = ui().view === 'start' ? startHtml() : (ui().step === 'files' ? filesHtml() : stepHtml(STEP[ui().step] || STEPS[0]));
+        $('#cpb-top', root).innerHTML = topHtml();
+        $('#cpb-foot', root).innerHTML = footHtml();
+        $('#cpb-adv', root).checked = isAdv();
+        root.dataset.view = ui().view;
+        sc.scrollTop = keep;
+        if (animate) {
+            page.classList.remove('cpb-enter');
+            void page.offsetWidth;
+            page.classList.add('cpb-enter');
+        }
+        refreshLive();
+    }
+    function renderAll() { renderMain(false); }
+
+    // Update estimates, stale flags and step ticks in place, so typing never loses focus.
+    function refreshLive() {
+        const pk = pack();
+        if (!pk || !root || ui().view === 'start') return;
         const P = profile(pk, pk.platform);
-        let items = 0;
-        let incl = 0;
-        let stale = 0;
         pk.modules.forEach(m => {
             m.items.forEach(it => {
-                items += 1;
-                if (it.include) incl += 1;
-                const sd = staleDaysOf(pk, it);
-                if (sd && it.include) stale += 1;
                 const row = $(`[data-item="${CSS.escape(it.id)}"]`, root);
                 if (!row) return;
                 row.classList.toggle('cpb-off', !it.include);
-                row.classList.toggle('cpb-is-stale', !!sd);
+                const sd = staleDaysOf(pk, it);
+                row.classList.toggle('cpb-is-stale', !!sd && isAdv());
                 const tk = $('[data-tok-item]', row);
                 if (tk) tk.innerHTML = tokHtml(itemTokens(it, P.ratio));
                 const sl = $('[data-stale-slot]', row);
@@ -850,14 +1011,14 @@
             const mt = $(`[data-tok-mod="${CSS.escape(m.id)}"]`, root);
             if (mt) mt.innerHTML = tokHtml(moduleTokens(m, P.ratio));
         });
-        const set = (k, html) => { const e = $(`[data-stat="${k}"]`, root); if (e) e.innerHTML = html; };
-        set('items', `${fmt(incl)}<span class="cpb-unit"> of ${fmt(items)} included</span>`);
-        set('stale', stale ? `<span class="cpb-warn-text">${fmt(stale)}</span>` : '0');
-        set('tokens', tokHtml(packTokens(pk, P.ratio)));
-        const me = $('[data-method]', root);
-        if (me) me.textContent = `Estimate method: characters divided by ${P.ratio} for ${PLAT[pk.platform].name}. These are rough guides to size things up, not exact token counts, and counts differ between models.`;
-        const pn = $('[data-plat-name]', root);
-        if (pn) pn.textContent = PLAT[pk.platform].name;
+        $$('.cpb-st', root).forEach(b => {
+            const s = STEP[b.dataset.step];
+            if (!s || s.id === 'files') return;
+            const done = stepDone(pk, s);
+            b.classList.toggle('cpb-done', done);
+            const n = $('.cpb-st-n', b);
+            if (n) n.innerHTML = done && !b.classList.contains('cpb-on') ? ms('check') : String(STEPS.indexOf(s) + 1);
+        });
     }
 
     /* ---------- dialogs ---------- */
@@ -898,13 +1059,7 @@
 
     /* ---------- actions ---------- */
     function isOpen() { return !!root && root.classList.contains('open'); }
-    const isNarrow = () => window.matchMedia('(max-width: 1000px)').matches;
-    function setTab(tab) {
-        root.dataset.tab = tab;
-        $$('.cpb-tab', root).forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    }
-
-    function touch() { save(); refreshStats(); scheduleOutput(); }
+    function touch() { save(); refreshLive(); }
 
     function addItem(modId, extra) {
         const pk = pack();
@@ -912,9 +1067,10 @@
         if (!m) return null;
         const it = newItem(extra);
         m.items.push(it);
-        store.ui.open[it.id] = true;
+        ui().open[it.id] = true;
         return it;
     }
+    const modIdOf = el => { const s = el.closest('[data-mod]'); return s ? s.dataset.mod : null; };
 
     async function readTextFile(file) {
         if (file.size > MAX_FILE_BYTES) { toast(`${file.name} is larger than 2 MB, so it was skipped.`, 'warning'); return null; }
@@ -937,14 +1093,14 @@
             f.it.content = text;
             if (!f.it.title.trim()) f.it.title = file.name.replace(/\.[^.]+$/, '');
             Object.assign(f.it, { kind: 'file', srcName: file.name, srcLoc: file.name, added: f.it.added || today() });
-            store.ui.open[f.it.id] = true;
+            ui().open[f.it.id] = true;
             added = 1;
         } else {
             for (const file of Array.from(files)) {
                 const text = await readTextFile(file);
                 if (text == null) continue;
                 const it = addItem(mode.id, { title: file.name.replace(/\.[^.]+$/, ''), content: text, kind: 'file', srcName: file.name, srcLoc: file.name });
-                if (it) { store.ui.open[it.id] = false; added += 1; }
+                if (it) { ui().open[it.id] = false; added += 1; }
             }
         }
         if (added) { save(); renderAll(); toast(added === 1 ? 'File loaded' : `${added} files added`, 'success'); }
@@ -964,9 +1120,10 @@
         if (store.packs.some(p => p.name === pk.name)) pk.name += ' (imported)';
         store.packs.push(pk);
         store.active = pk.id;
+        ui().view = 'steps';
+        ui().step = 'about';
         save();
-        renderAll();
-        if (isNarrow()) setTab('edit');
+        renderMain(true);
         toast(`Imported ${pk.name}`, 'success');
     }
 
@@ -976,86 +1133,112 @@
         [arr[i], arr[j]] = [arr[j], arr[i]];
         return true;
     }
+    function goStep(id, focus) {
+        if (!STEP[id]) return;
+        ui().step = id;
+        ui().view = 'steps';
+        save();
+        renderMain(true);
+        if (focus !== false) { const h = $('.cpb-step-head h3', root); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+    }
+    function focusNew(modId, itemId) {
+        const row = $(`[data-item="${CSS.escape(itemId)}"]`, root);
+        if (!row) return;
+        row.classList.add('cpb-new');
+        const t = $('[data-f="content"]', row) || $('[data-f="title"]', row);
+        if (t) t.focus({ preventScroll: false });
+        row.scrollIntoView({ block: 'nearest' });
+    }
 
     const actions = {
         close: () => closeWorkspace(),
-        tab: el => setTab(el.dataset.tab),
-        selectPack: el => {
+        goStart: () => { ui().view = 'start'; save(); renderMain(true); },
+        goStep: el => goStep(el.dataset.step),
+        openPack: el => {
+            if (!store.packs.some(p => p.id === el.dataset.id)) return;
             store.active = el.dataset.id;
+            ui().view = 'steps';
+            ui().step = 'about';
             save();
-            renderAll();
-            if (isNarrow()) setTab('edit');
+            renderMain(true);
         },
-        newPack: () => {
-            const pk = newPack(`Pack ${store.packs.length + 1}`);
-            store.packs.push(pk);
+        newFor: el => {
+            const id = el.dataset.id;
+            if (!PLAT[id]) return;
+            // An untouched pack is reused so backing out of a start never leaves empty packs behind.
+            let pk = store.packs.find(p => !packHasContent(p) && p.modules.every(m => !m.items.length));
+            if (!pk) { pk = newPack(); store.packs.push(pk); }
+            pk.platform = id;
+            pk.name = `My ${PLAT_UI[id].short}`;
+            pk.updated = new Date().toISOString();
             store.active = pk.id;
+            ui().view = 'steps';
+            ui().step = 'about';
             save();
-            renderAll();
-            if (isNarrow()) setTab('edit');
-            const inp = $('[data-f="packName"]', root);
-            if (inp) { inp.focus(); inp.select(); }
+            renderMain(true);
         },
         importPack: () => $('#cpb-import', root).click(),
-        duplicatePack: () => {
-            const pk = pack();
+        duplicatePack: el => {
+            const pk = store.packs.find(p => p.id === el.dataset.id);
+            if (!pk) return;
             const copy = normalisePack(JSON.parse(JSON.stringify(pk)), true);
             copy.name = `${pk.name} copy`;
             store.packs.splice(store.packs.indexOf(pk) + 1, 0, copy);
-            store.active = copy.id;
             save();
-            renderAll();
+            renderMain(false);
             toast('Pack duplicated', 'success');
         },
-        deletePack: async () => {
-            const pk = pack();
-            if (!(await confirmDialog('Delete this pack?', `"${pk.name}" and everything in it is removed from this device. Export it as JSON first if you want to keep it.`, 'Delete pack'))) return;
+        deletePack: async el => {
+            const pk = store.packs.find(p => p.id === el.dataset.id);
+            if (!pk) return;
+            if (!(await confirmDialog('Delete this pack?', `"${pk.name}" and everything in it is removed from this device. Save it as JSON first if you want to keep it.`, 'Delete pack'))) return;
             store.packs = store.packs.filter(p => p.id !== pk.id);
             if (!store.packs.length) store.packs.push(newPack('My first pack'));
-            store.active = store.packs[0].id;
+            if (!store.packs.some(p => p.id === store.active)) store.active = store.packs[0].id;
             save();
-            renderAll();
+            renderMain(false);
             toast('Pack deleted');
+        },
+        starter: el => {
+            const pk = pack();
+            const step = STEP[ui().step];
+            const m = ensureStepMods(pk, step)[0];
+            const it = addItem(m.id, { title: el.dataset.title });
+            save();
+            renderMain(false);
+            focusNew(m.id, it.id);
         },
         addModule: () => {
             const type = $('#cpb-newtype', root).value;
             const m = newModule(TYPES[type] ? type : 'reference');
             pack().modules.push(m);
             save();
-            renderAll();
+            renderMain(false);
             const el = $(`[data-mod="${CSS.escape(m.id)}"]`, root);
             if (el) { el.scrollIntoView({ block: 'nearest' }); const n = $('.cpb-mod-name', el); if (n) { n.focus(); n.select(); } }
         },
         removeModule: async el => {
             const pk = pack();
-            const m = pk.modules.find(x => x.id === el.closest('[data-mod]').dataset.mod);
+            const m = pk.modules.find(x => x.id === modIdOf(el));
             if (!m) return;
             const msg = m.items.length ? `"${m.name}" and its ${m.items.length} item${m.items.length === 1 ? '' : 's'} are removed from this pack.` : `"${m.name}" is removed from this pack.`;
-            if (!(await confirmDialog('Remove this module?', msg, 'Remove module'))) return;
+            if (!(await confirmDialog('Remove this section?', msg, 'Remove section'))) return;
             pk.modules = pk.modules.filter(x => x !== m);
             save();
-            renderAll();
+            renderMain(false);
         },
         modUp: el => moduleMove(el, -1),
         modDown: el => moduleMove(el, 1),
-        toggleMod: el => {
-            const id = el.closest('[data-mod]').dataset.mod;
-            store.ui.collapsed[id] = !store.ui.collapsed[id];
-            save();
-            renderEditor();
-            const b = $(`[data-mod="${CSS.escape(id)}"] [data-act="toggleMod"]`, root);
-            if (b) b.focus();
-        },
         addItem: el => {
-            const it = addItem(el.closest('[data-mod]').dataset.mod);
+            const id = modIdOf(el);
+            const it = addItem(id);
             if (!it) return;
             save();
-            renderAll();
-            const t = $(`[data-item="${CSS.escape(it.id)}"] [data-f="title"]`, root);
-            if (t) { t.focus(); t.scrollIntoView({ block: 'nearest' }); }
+            renderMain(false);
+            focusNew(id, it.id);
         },
         addFiles: el => {
-            fileMode = { kind: 'module', id: el.closest('[data-mod]').dataset.mod };
+            fileMode = { kind: 'module', id: modIdOf(el) };
             const inp = $('#cpb-file', root);
             inp.multiple = true;
             inp.value = '';
@@ -1068,29 +1251,29 @@
             inp.value = '';
             inp.click();
         },
-        fromBank: el => openBank(el.closest('[data-mod]').dataset.mod),
+        fromBank: el => openBank(modIdOf(el)),
         bankClose: () => $('#cpb-bank', root).close(),
         bankAdd: () => {
             if (!bank || !bank.sel.size) return;
             let n = 0;
             bank.blocks.filter(b => bank.sel.has(b.id)).forEach(b => {
                 const it = addItem(bank.modId, { title: b.title, content: b.content, kind: 'library', srcName: `Context Bank: ${b.title}`, srcLoc: `Context Bank block, ${b.category}` });
-                if (it) { store.ui.open[it.id] = false; n += 1; }
+                if (it) { ui().open[it.id] = false; n += 1; }
             });
             $('#cpb-bank', root).close();
             bank = null;
             save();
-            renderAll();
+            renderMain(false);
             toast(`${n} block${n === 1 ? '' : 's'} imported`, 'success');
         },
         toggleItem: el => {
-            const it = findItem(pack(), el.closest('[data-item]').dataset.item);
-            if (!it) return;
-            store.ui.open[it.it.id] = !isOpenItem(it.it);
+            const f = findItem(pack(), el.closest('[data-item]').dataset.item);
+            if (!f) return;
+            ui().open[f.it.id] = !isOpenItem(f.it);
             save();
-            renderEditor();
-            const b = $(`[data-item="${CSS.escape(it.it.id)}"] [data-act="toggleItem"]`, root);
-            if (b) b.focus();
+            renderMain(false);
+            const t = $(`[data-item="${CSS.escape(f.it.id)}"] [data-f="content"]`, root);
+            if (t) t.focus();
         },
         itemUp: el => itemMove(el, -1),
         itemDown: el => itemMove(el, 1),
@@ -1098,10 +1281,10 @@
             const pk = pack();
             const f = findItem(pk, el.closest('[data-item]').dataset.item);
             if (!f) return;
-            if ((f.it.content.trim() || f.it.title.trim()) && !(await confirmDialog('Remove this item?', `"${f.it.title.trim() || 'Untitled item'}" is removed from this module.`, 'Remove item'))) return;
+            if ((f.it.content.trim() || f.it.title.trim()) && !(await confirmDialog('Remove this item?', `"${f.it.title.trim() || 'Untitled item'}" is removed from this pack.`, 'Remove item'))) return;
             f.m.items.splice(f.i, 1);
             save();
-            renderAll();
+            renderMain(false);
         },
         reviewedToday: el => {
             const f = findItem(pack(), el.closest('[data-item]').dataset.item);
@@ -1114,15 +1297,14 @@
         selectPlatform: el => {
             pack().platform = el.dataset.id;
             save();
-            renderEditor();
-            renderOutput();
+            renderMain(false);
+            renderTop();
         },
         resetProfile: () => {
             const pk = pack();
             delete pk.prof[pk.platform];
             save();
-            renderEditor();
-            renderOutput();
+            renderMain(false);
         },
         copyFile: async el => {
             const f = outFile(el);
@@ -1139,9 +1321,9 @@
             const f = outFile(el);
             if (!f) return;
             const k = lastOut.plat.id + ':' + f.name;
-            store.ui.preview[k] = !store.ui.preview[k];
+            ui().preview[k] = !ui().preview[k];
             save();
-            renderOutput();
+            renderMain(false);
         },
         downloadZip: () => {
             const pk = pack();
@@ -1155,6 +1337,7 @@
         },
         exportJson: () => exportPackJson()
     };
+    function renderTop() { $('#cpb-top', root).innerHTML = topHtml(); }
 
     function outFile(el) {
         const name = el.closest('[data-file]').dataset.file;
@@ -1162,12 +1345,11 @@
     }
     function moduleMove(el, d) {
         const pk = pack();
-        const id = el.closest('[data-mod]').dataset.mod;
+        const id = modIdOf(el);
         const i = pk.modules.findIndex(m => m.id === id);
         if (!moveIn(pk.modules, i, d)) return;
         save();
-        renderEditor();
-        scheduleOutput();
+        renderMain(false);
         const b = $(`[data-mod="${CSS.escape(id)}"] [data-act="${d < 0 ? 'modUp' : 'modDown'}"]`, root);
         if (b && !b.disabled) b.focus();
     }
@@ -1176,8 +1358,7 @@
         const f = findItem(pack(), id);
         if (!f || !moveIn(f.m.items, f.i, d)) return;
         save();
-        renderEditor();
-        scheduleOutput();
+        renderMain(false);
         const b = $(`[data-item="${CSS.escape(id)}"] [data-act="${d < 0 ? 'itemUp' : 'itemDown'}"]`, root);
         if (b && !b.disabled) b.focus();
     }
@@ -1185,39 +1366,16 @@
     function onInput(e) {
         const t = e.target;
         const f = t.dataset && t.dataset.f;
-        if (!f) return;
+        if (!f || f === 'adv') return;
         const pk = pack();
         if (f === 'bankQ') { if (bank) { bank.q = t.value; $('#cpb-bank-list', root).innerHTML = bankListHtml(); } return; }
         if (f === 'packName') {
             pk.name = t.value.slice(0, 120) || 'Untitled pack';
-            renderRail();
             touch();
             return;
         }
-        if (f === 'staleDays') {
-            const n = Math.round(Number(t.value));
-            if (n >= 1 && n <= 3650) { pk.staleDays = n; touch(); }
-            return;
-        }
-        if (f === 'ratio') {
-            const n = Number(t.value);
-            if (n > 0 && n <= 20) {
-                pk.prof[pk.platform] = Object.assign(pk.prof[pk.platform] || {}, { ratio: n });
-                renderRail();
-                touch();
-            }
-            return;
-        }
-        if (f === 'sourceNotes') { pk.sourceNotes = t.checked; touch(); return; }
-        if (f.startsWith('prof_')) {
-            const k = f.slice(5);
-            const v = t.value.trim() === '' ? null : Math.round(Number(t.value));
-            if (v !== null && !(v > 0)) return;
-            pk.prof[pk.platform] = Object.assign(pk.prof[pk.platform] || {}, { [k]: v });
-            save();
-            scheduleOutput();
-            return;
-        }
+        // Numbers and ticks in the files step apply on change, so the page is not redrawn while typing.
+        if (f.startsWith('prof_') || f === 'ratio' || f === 'staleDays' || f === 'sourceNotes') return;
         const modEl = t.closest('[data-mod]');
         const itemEl = t.closest('[data-item]');
         if (f === 'modName' && modEl) {
@@ -1227,7 +1385,7 @@
         }
         if (f === 'modType' && modEl) {
             const m = pk.modules.find(x => x.id === modEl.dataset.mod);
-            if (m && TYPES[t.value]) { m.type = t.value; save(); renderEditor(); scheduleOutput(); }
+            if (m && TYPES[t.value]) { m.type = t.value; save(); renderMain(false); }
             return;
         }
         if (itemEl) {
@@ -1270,6 +1428,29 @@
             const btn = $('#cpb-bank-add', root);
             btn.disabled = !bank.sel.size;
             btn.textContent = bank.sel.size ? `Add ${bank.sel.size} selected` : 'Add selected';
+            return;
+        }
+        const f = t.dataset && t.dataset.f;
+        if (f === 'adv') { ui().adv = t.checked; save(); renderMain(false); return; }
+        const pk = pack();
+        if (!pk || !f) return;
+        if (f === 'staleDays') {
+            const n = Math.round(Number(t.value));
+            if (n >= 1 && n <= 3650) { pk.staleDays = n; save(); renderMain(false); }
+        } else if (f === 'ratio') {
+            const n = Number(t.value);
+            if (n > 0 && n <= 20) { pk.prof[pk.platform] = Object.assign(pk.prof[pk.platform] || {}, { ratio: n }); save(); renderMain(false); }
+        } else if (f === 'sourceNotes') {
+            pk.sourceNotes = t.checked;
+            save();
+            renderMain(false);
+        } else if (f.startsWith('prof_')) {
+            const k = f.slice(5);
+            const v = t.value.trim() === '' ? null : Math.round(Number(t.value));
+            if (v !== null && !(v > 0)) return;
+            pk.prof[pk.platform] = Object.assign(pk.prof[pk.platform] || {}, { [k]: v });
+            save();
+            renderMain(false);
         }
     }
 
@@ -1302,11 +1483,7 @@
         root.addEventListener('input', onInput);
         root.addEventListener('change', onChange);
         root.addEventListener('keydown', onKeydown);
-        // The toggle event does not bubble, so it is caught on the way down.
-        root.addEventListener('toggle', e => { if (e.target.id === 'cpb-limits') { store.ui.limitsOpen = e.target.open; save(); } }, true);
         window.addEventListener('pagehide', flushSave);
-        setTab('edit');
-        renderAll();
         if (savedLabel) $('#cpb-saved', root).textContent = savedLabel;
     }
     function ensure() {
@@ -1330,7 +1507,13 @@
         const wasOpen = isOpen();
         if (!wasOpen) opener = document.activeElement;
         ensure();
-        renderAll();
+        if (!wasOpen) {
+            // A pack with text opens where the person left off. Anything else opens on the choice screen.
+            const pk = pack();
+            if (!packHasContent(pk)) ui().view = 'start';
+            else if (!ui().view) ui().view = 'steps';
+        }
+        renderMain(!wasOpen);
         root.classList.add('open');
         document.querySelectorAll('.nav-item[data-view]').forEach(el => el.classList.remove('active'));
         root.focus({ preventScroll: true });
@@ -1338,11 +1521,13 @@
     window.PL_closeContextPackBuilder = closeWorkspace;
     Object.defineProperty(window, '__cpb', {
         configurable: true,
-        get: () => ({ store, build, zipBytes, crc32, combinedMarkdown, estimate, profile, normalisePack, pack, newItem, render: renderAll, last: () => lastOut })
+        get: () => ({ store, build, zipBytes, crc32, combinedMarkdown, estimate, profile, normalisePack, pack, newItem, render: renderAll, last: () => lastOut, loadStore, hydrate, flush: flushSave })
     });
 
-    // Make sure the root element exists at load. The markup is built on first open.
-    function init() { try { ensureRoot(); } catch (e) { console.warn('Context Pack Builder root failed:', e); } }
+    // Make sure the root exists at load and bring back the database copy. The markup is built on first open.
+    function init() {
+        try { store = loadStore(); hydrate(); ensureRoot(); } catch (e) { console.warn('Context Pack Builder root failed:', e); }
+    }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();
