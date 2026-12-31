@@ -2432,7 +2432,7 @@ def cleanup_scan():
         rows = conn.execute('SELECT * FROM prompts').fetchall()
     finally:
         conn.close()
-    protected = _locked_prompt_ids()
+    protected = _locked_prompt_ids() | _recipe_prompt_ids()
     now = datetime.utcnow()
     def age_days(value):
         try:
@@ -2503,7 +2503,7 @@ def cleanup_delete():
     ids = [int(i) for i in (_json_body().get('ids') or []) if str(i).isdigit()]
     if not ids:
         return jsonify({'error': 'ids is required'}), 400
-    locked = _locked_prompt_ids()
+    locked = _locked_prompt_ids() | _recipe_prompt_ids()
     conn = get_db()
     try:
         marks = ','.join('?' * len(ids))
@@ -4705,6 +4705,137 @@ def set_skill_foundry():
         return jsonify({'ok': True})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+# Recipes: a prompt plus its ingredients. Kept in the settings table (key recipes), so no schema change and backups carry them.
+RECIPES_KEY = 'recipes'
+RECIPE_TYPES = ('context', 'example', 'style', 'rules', 'format', 'prompt', 'code', 'other')
+RECIPE_MAX_ING = 60
+RECIPE_MAX_TEXT = 200000
+
+def _recipes_read(conn):
+    row = conn.execute('SELECT value FROM settings WHERE key=?', (RECIPES_KEY,)).fetchone()
+    try:
+        items = json.loads(row['value']) if row and row['value'] else []
+    except (ValueError, TypeError):
+        items = []
+    return items if isinstance(items, list) else []
+
+def _recipes_write(conn, items):
+    conn.execute(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        (RECIPES_KEY, json.dumps(items, default=str))
+    )
+
+def _recipe_prompt_ids():
+    conn = get_db()
+    try:
+        return {int(r.get('prompt_id')) for r in _recipes_read(conn) if str(r.get('prompt_id', '')).isdigit()}
+    finally:
+        conn.close()
+
+def _recipe_clean_ingredients(raw):
+    out = []
+    for ing in (raw if isinstance(raw, list) else [])[:RECIPE_MAX_ING]:
+        if not isinstance(ing, dict):
+            continue
+        kind = ing.get('type') if ing.get('type') in RECIPE_TYPES else 'other'
+        item = {
+            'id': str(ing.get('id') or uuid.uuid4().hex[:10])[:24],
+            'name': str(ing.get('name') or '').strip()[:120],
+            'type': kind,
+            'content': str(ing.get('content') or '')[:RECIPE_MAX_TEXT],
+        }
+        if kind == 'code':
+            item['language'] = str(ing.get('language') or '').strip()[:30]
+        if kind == 'prompt' and str(ing.get('source_id') or '').isdigit():
+            item['source_id'] = int(ing['source_id'])
+        out.append(item)
+    return out
+
+@app.route('/api/recipes', methods=['GET'])
+def recipes_list():
+    conn = get_db()
+    try:
+        return jsonify(_recipes_read(conn))
+    finally:
+        conn.close()
+
+@app.route('/api/recipes', methods=['POST'])
+def recipes_create():
+    """Make a recipe from a saved prompt. One recipe per prompt: asking again returns the existing one."""
+    body = _json_body()
+    pid = body.get('prompt_id')
+    if not str(pid).isdigit():
+        return jsonify({'error': 'prompt_id is required'}), 400
+    pid = int(pid)
+    conn = get_db()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT id, title, content FROM prompts WHERE id=?', (pid,)).fetchone()
+        if not row:
+            conn.rollback()
+            return jsonify({'error': 'Prompt not found'}), 404
+        items = _recipes_read(conn)
+        for r in items:
+            if r.get('prompt_id') == pid:
+                conn.rollback()
+                return jsonify(r)
+        now = datetime.utcnow().isoformat()
+        rec = {'id': uuid.uuid4().hex[:12], 'prompt_id': pid, 'title': row['title'] or 'Untitled',
+               'snapshot': row['content'] or '', 'ingredients': [], 'created_at': now, 'updated_at': now}
+        items.append(rec)
+        _recipes_write(conn, items)
+        conn.commit()
+        return jsonify(rec), 201
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/recipes/<rid>', methods=['PUT'])
+def recipes_update(rid):
+    """Replace a recipe's ingredients (and refresh its saved copy of the prompt while the prompt still exists)."""
+    body = _json_body()
+    conn = get_db()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        items = _recipes_read(conn)
+        rec = next((r for r in items if r.get('id') == rid), None)
+        if not rec:
+            conn.rollback()
+            return jsonify({'error': 'Recipe not found'}), 404
+        if 'ingredients' in body:
+            rec['ingredients'] = _recipe_clean_ingredients(body.get('ingredients'))
+        row = conn.execute('SELECT title, content FROM prompts WHERE id=?', (rec.get('prompt_id'),)).fetchone()
+        if row:
+            rec['title'] = row['title'] or rec.get('title') or 'Untitled'
+            rec['snapshot'] = row['content'] or ''
+        rec['updated_at'] = datetime.utcnow().isoformat()
+        _recipes_write(conn, items)
+        conn.commit()
+        return jsonify(rec)
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/recipes/<rid>', methods=['DELETE'])
+def recipes_delete(rid):
+    conn = get_db()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        items = _recipes_read(conn)
+        keep = [r for r in items if r.get('id') != rid]
+        _recipes_write(conn, keep)
+        conn.commit()
+        return jsonify({'ok': True, 'removed': len(items) - len(keep)})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        conn.close()
 
 @app.route('/api/prompt-packs', methods=['GET'])
 def get_prompt_packs():
