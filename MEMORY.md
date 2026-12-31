@@ -1095,3 +1095,10 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - **Export fixes in `skill-foundry.js`:** names containing claude or anthropic and angle bracket tags in name or description now block export (checked against Claude platform docs); the ZIP folder is synced to the SKILL.md name at export; an install card shows after export (Claude app Settings, Capabilities, Skills; Claude Code `~/.claude/skills/`).
 - Cache: `skill-foundry.css?v=20261231e` and the shared loader line `?v=20261231e` in `index.html`; `skill-foundry-guide.js` added to that loader list. Backups: `_rollbacks/skill-foundry.31-12-2026-pre-guide.{js,css}`, `index.31-12-2026-pre-sf-guide.html`.
 - Verified with scripted Playwright (headless Chromium, disposable data): guide opens, live document, example, reserved name blocks export, library prompt path, ZIP downloads with matching folder and valid SKILL.md, install card, no console errors. Not tested: PyWebView save, dark theme, narrow window, a real AI call.
+## Removed from the picker, 2026-12-31
+
+- Prompt IDE, Prompt Testing (Surgeon, Red Team, Stress Lab) and Playground are no longer in the Workspaces picker, palette, nav or previews. Their files are in `_archive/workspaces-removed-2026-12-31/` (index in `_archive/README.md`, restore steps there). No database tables, routes or saved data were removed.
+- Prompt Lab is the one place to try and compare prompts.
+- Settings, Library data, "Playground sessions", Export writes every old Playground session to `playground-sessions.json`.
+- The inline Prompt IDE and Playground functions remain in `app.js` as unused code until the app has been run and checked by Eugene.
+- Picker count is now 40 launcher cards.
