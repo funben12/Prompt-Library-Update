@@ -1,0 +1,31 @@
+/* PHONE LINK -- "computer not answering" screen and Home Screen tip; colours from app.css tokens only */
+.plk-away { position: fixed; inset: 0; z-index: 99990; display: flex; align-items: center; justify-content: center; padding: var(--sp-5); background: var(--bg); color: var(--ink); }
+.plk-away[hidden] { display: none; }
+.plk-away-box { max-width: 340px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: var(--sp-3); align-items: center; }
+.plk-away-ic { font-size: 44px; color: var(--accent); }
+.plk-away h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+.plk-away p { margin: 0; color: var(--ink-3); font-size: var(--fs-base); line-height: 1.5; }
+.plk-away .plk-away-wait { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.plk-away .btn { min-height: 48px; width: 100%; justify-content: center; text-align: center; }
+.plk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: plk-pulse 1.4s ease-in-out infinite; }
+.plk-away.plk-in { animation: plk-fade-in 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+.plk-away.plk-in .plk-away-box { animation: plk-rise 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+.plk-away.plk-leave { opacity: 0; transition: opacity 150ms cubic-bezier(0.55, 0, 1, 0.45); pointer-events: none; }
+.plk-tip { position: fixed; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: 99980; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 6px 22px rgba(0, 0, 0, .14); animation: plk-rise 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+.plk-tip-ic { color: var(--accent); font-size: 26px; }
+.plk-tip-text { flex: 1; display: flex; flex-direction: column; font-size: var(--fs-sm); color: var(--ink-3); line-height: 1.4; }
+.plk-tip-text strong { color: var(--ink); font-size: var(--fs-base); }
+.plk-tip-x { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ink-3); border-radius: var(--r-md); }
+.plk-tip.plk-tip-out { opacity: 0; transform: translateY(8px); transition: opacity 150ms cubic-bezier(0.55, 0, 1, 0.45), transform 150ms cubic-bezier(0.55, 0, 1, 0.45); }
+@keyframes plk-fade-in { from { opacity: 0; } }
+@keyframes plk-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes plk-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .plk-away.plk-in, .plk-away.plk-in .plk-away-box, .plk-tip { animation: none; }
+    .plk-dot { animation: none; }
+    .plk-away.plk-leave, .plk-tip.plk-tip-out { transition: none; }
+}
+/* Home Screen app: keep content clear of the notch and home bar */
+@media (display-mode: standalone) {
+    body { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+}

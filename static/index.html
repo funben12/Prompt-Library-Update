@@ -2,21 +2,28 @@
 <html lang="en-GB" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Prompt Library Pro</title>
   <link rel="icon" href="/static/icon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="manifest" href="/phone.webmanifest" crossorigin="use-credentials">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Prompt Library">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#ece7df">
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=3a447a9d-plx">
+<link rel="stylesheet" href="/static/app.css?v=5c568a94-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261230e">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261230e">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261230k">
 <link rel="stylesheet" href="/static/workspace-sidebar.css?v=20261230a">
 <link rel="stylesheet" href="/static/settings.css?v=20261231a">
+<link rel="stylesheet" href="/static/phone-link.css?v=20261231b">
 <link rel="stylesheet" href="/static/workspace-previews.css?v=20261116m">
 <link rel="stylesheet" href="/static/prompt-pack-builder.css?v=20261116m">
 <link rel="stylesheet" href="/static/skill-foundry.css?v=20261124a">
@@ -5146,7 +5153,7 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=dc605089"></script>
+<script defer src="/static/app.js?v=310af3f9"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
@@ -5162,6 +5169,7 @@
   if (typeof window.clearAllFilters    !== 'function') window.clearAllFilters    = function () {};
   (function(){ var s=document.createElement("script"); s.src="/static/gauntlet-suite.js?v=20261122a"; s.defer=true; document.head.appendChild(s); })();
   ["library-workspace.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230e"; s.async=false; document.head.appendChild(s); });
+  ["phone-link.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261231a"; s.async=true; document.head.appendChild(s); });
   ["builder-pro-engine.js", "builder-pro-custom-blocks.js", "builder-pro.js", "builder-pro-showcases.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261230e"; s.async=false; document.head.appendChild(s); });
   ["settings.js", "workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js", "auto-backup.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261231a"; s.async=false; document.head.appendChild(s); });
   ["meta-architect-engine.js", "meta-architect-data.js", "meta-architect.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261203a"; s.async=false; document.head.appendChild(s); });
