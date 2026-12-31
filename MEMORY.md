@@ -1087,3 +1087,10 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - Save as template posts to `/prompts` with tag `template`; with "Turn [blanks] into fill-in boxes" ticked (default when there are blanks) `[x]` becomes `{{x}}`, the library's own blank syntax.
 - AI Build runs on the free canvas (it animates there), so its button switches to the canvas first; it asks for a licence when none is active.
 - Old screen kept in `_archive/components-screen-2026-12-31/` with swap back steps. Checked in a browser against a disposable data folder: add, move, drag, edit, copy, fold, remove, search, frameworks, reload, canvas round trip, save as template, start again. Not tried in the Windows app, not with a licence (AI Build), not with a real Context Bank.
+
+## Builder Pro readable start view (2026-12-31, `newest-update`)
+
+- `fit()` in `builder-pro.js` now keeps the default view readable: zoom never goes below 80 percent, and a build too big for the canvas starts at its first block with a "N more blocks out of view, Show all" pill (`#pbp-offscreen`). The old behaviour (shrink to 35 percent to fit) is the "Show all" button and the `fitAll` action. Zoom is not saved between visits; saved builds load unchanged.
+- Top bar now: title, template, Retarget (menu holding the AI input, Review changes and Undo, ids unchanged), Help menu (Quick tour, Guide), Workflow menu, Copy prompt, close. The retarget menu stays open while typing (`.pbp-menu-form`).
+- Empty Workshop panel reworded as "A tray for blocks you plan to use".
+- Builder Pro stylesheet and loader `?v=20261231a`. Checked: all 19 showcases validate, Prompt Components Free canvas opens, no console errors. Not tried in the Windows app.
