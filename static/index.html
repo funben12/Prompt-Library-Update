@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="/static/meta-architect.css?v=20261203a">
 <link rel="stylesheet" href="/static/library-browser.css?v=20261117b">
 <link rel="stylesheet" href="/static/combine-prompts.css?v=20261230e">
+<link rel="stylesheet" href="/static/cleanup.css?v=20261231a">
 </head>
 <body>
 
@@ -240,6 +241,9 @@
               <span class="material-symbols-outlined">grid_view</span>
             </button>
           </div>
+          <button class="icon-btn" id="cleanupBtn" title="Clean up: find copies and unused prompts" aria-label="Clean up library">
+            <span class="material-symbols-outlined">cleaning_services</span>
+          </button>
           <button class="icon-btn" id="groupFolderBtn" title="Group by folder" aria-label="Group by folder">
             <span class="material-symbols-outlined">folder_special</span>
           </button>
@@ -4782,7 +4786,8 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/app.js?v=8d90fd53"></script>
+<script defer src="/static/cleanup.js?v=44f7d600"></script>
+<script defer src="/static/app.js?v=9774f056"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
@@ -4803,6 +4808,7 @@
   ["settings.js", "workspace-registry.js", "workspace-previews.js", "workspace-picker.js", "workspace-sidebar.js", "prompt-pack-builder.js", "prompt-workflow-studio.js", "context-pack-builder.js", "library-browser.js", "agent-workspace-refresh.js", "skill-foundry-review.js", "skill-foundry.js", "skill-foundry-guide.js", "auto-backup.js", "components-simple.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261231k"; s.async=false; document.head.appendChild(s); });
   ["rewrite-workspace.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261231b"; s.async=false; document.head.appendChild(s); });
   ["guided-paths.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261231c"; s.async=false; document.head.appendChild(s); });
+  (function(){ var l=document.createElement("link"); l.rel="stylesheet"; l.href="/static/share-check.css?v=20261231b"; document.head.appendChild(l); var s=document.createElement("script"); s.src="/static/share-check.js?v=20261231b"; s.async=false; document.head.appendChild(s); })();
   ["meta-architect-engine.js", "meta-architect-data.js", "meta-architect.js"].forEach(function(f){ var s=document.createElement("script"); s.src="/static/"+f+"?v=20261203a"; s.async=false; document.head.appendChild(s); });
 </script>
 

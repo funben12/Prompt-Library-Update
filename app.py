@@ -2062,6 +2062,7 @@ def delete_prompt(pid):
         return jsonify({'error': 'This prompt is locked. Unlock it in Version Lock before deleting.'}), 423
     conn = get_db()
     _snapshot_parent_into_forks(conn, pid)
+    _trash_prompts(conn, [pid])
     conn.execute('DELETE FROM prompts WHERE id=?', (pid,))
     conn.commit()
     conn.close()
@@ -2249,6 +2250,7 @@ def bulk_delete_prompts():
     conn = get_db()
     success, failed = 0, 0
     try:
+        _trash_prompts(conn, ids)
         for pid in ids:
             _snapshot_parent_into_forks(conn, pid)
             cur = conn.execute('DELETE FROM prompts WHERE id=?', (pid,))
@@ -2260,6 +2262,228 @@ def bulk_delete_prompts():
     finally:
         conn.close()
     return jsonify({'success': success, 'failed': failed, 'skipped_locked': skipped_locked})
+
+# Library clean-up: groups of likely clutter, plus a recoverable bin so no delete is final for 30 days.
+# The bin lives in the settings table (key prompt_trash), so there is no schema change.
+TRASH_KEY = 'prompt_trash'
+TRASH_MAX = 500
+TRASH_DAYS = 30
+
+def _trash_read(conn):
+    row = conn.execute('SELECT value FROM settings WHERE key=?', (TRASH_KEY,)).fetchone()
+    try:
+        items = json.loads(row['value']) if row and row['value'] else []
+    except (ValueError, TypeError):
+        items = []
+    return items if isinstance(items, list) else []
+
+def _trash_write(conn, items):
+    conn.execute(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        (TRASH_KEY, json.dumps(items, default=str))
+    )
+
+def _trash_prompts(conn, ids, batch=None):
+    """Copy prompts (and their saved versions) into the bin. Runs inside the caller's transaction."""
+    ids = [int(i) for i in ids if str(i).lstrip('-').isdigit()]
+    if not ids:
+        return None
+    batch = batch or uuid.uuid4().hex[:12]
+    now = datetime.utcnow()
+    cutoff = (now - timedelta(days=TRASH_DAYS)).isoformat()
+    items = [i for i in _trash_read(conn) if str(i.get('at', '')) >= cutoff]
+    for pid in ids:
+        row = conn.execute('SELECT * FROM prompts WHERE id=?', (pid,)).fetchone()
+        if not row:
+            continue
+        versions = [dict(v) for v in conn.execute('SELECT * FROM prompt_versions WHERE prompt_id=?', (pid,)).fetchall()]
+        items = [i for i in items if (i.get('prompt') or {}).get('id') != pid]
+        items.append({'batch': batch, 'at': now.isoformat(), 'prompt': dict(row), 'versions': versions})
+    _trash_write(conn, items[-TRASH_MAX:])
+    return batch
+
+def _cleanup_item(r, protected):
+    text = (r['content'] or '').strip()
+    return {
+        'id': r['id'], 'title': r['title'] or 'Untitled',
+        'snippet': ' '.join(text.split())[:140],
+        'chars': len(text),
+        'updated_at': r['updated_at'], 'created_at': r['created_at'], 'last_used': r['last_used'],
+        'use_count': r['use_count'] or 0, 'favourite': bool(r['is_favorite']),
+        'locked': r['id'] in protected,
+    }
+
+def _cleanup_norm(text):
+    return ' '.join((text or '').lower().split())
+
+def _cleanup_near_clusters(rows, threshold=0.85, limit=2500, budget=4.0):
+    """Cluster near-identical prompts by word overlap. Compares only prompts of similar length, with a time budget."""
+    import time as _time
+    started = _time.time()
+    sets = []
+    for r in rows[:limit]:
+        words = set(re.findall(r'\w+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower()))
+        if len(words) >= 5:
+            sets.append((len(words), r['id'], words))
+    sets.sort(key=lambda t: t[0])
+    parent = {}
+    def find(x):
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    complete = True
+    for i in range(len(sets)):
+        if _time.time() - started > budget:
+            complete = False
+            break
+        li, ii, si = sets[i]
+        for j in range(i + 1, len(sets)):
+            lj, ij, sj = sets[j]
+            if li / lj < threshold:
+                break
+            inter = len(si & sj)
+            if inter / (li + lj - inter) >= threshold:
+                parent[find(ii)] = find(ij)
+    clusters = {}
+    for key in list(parent):
+        clusters.setdefault(find(key), []).append(key)
+    return [sorted(c) for c in clusters.values() if len(c) > 1], complete and len(rows) <= limit
+
+@app.route('/api/cleanup/scan', methods=['GET'])
+def cleanup_scan():
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            'SELECT id, title, content, created_at, updated_at, last_used, use_count, is_favorite FROM prompts'
+        ).fetchall()
+    finally:
+        conn.close()
+    protected = _locked_prompt_ids()
+    now = datetime.utcnow()
+    def age_days(value):
+        try:
+            return (now - datetime.fromisoformat(str(value).replace('Z', '')[:19])).days
+        except (ValueError, TypeError):
+            return None
+    items = {r['id']: _cleanup_item(r, protected) for r in rows}
+    # exact copies: identical text after tidying case and spacing
+    by_text = {}
+    for r in rows:
+        key = _cleanup_norm(r['content'])
+        if len(key) >= 5:
+            by_text.setdefault(key, []).append(r['id'])
+    exact = [sorted(v) for v in by_text.values() if len(v) > 1]
+    near_all, near_complete = _cleanup_near_clusters(rows)
+    near = []
+    for c in near_all:
+        # drop clusters that are fully explained by one exact group
+        if not any(set(c) <= set(e) for e in exact):
+            near.append(c)
+    unused = [r['id'] for r in rows if not (r['use_count'] or 0) and not r['last_used'] and (age_days(r['created_at']) or 0) >= 14]
+    dormant = [r['id'] for r in rows if r['last_used'] and (age_days(r['last_used']) or 0) >= 180]
+    unfinished = [r['id'] for r in rows if len((r['content'] or '').strip()) < 25 or (r['title'] or '').strip().lower() in ('', 'untitled', 'untitled prompt', 'new prompt')]
+    def flat(ids):
+        return sorted(ids, key=lambda i: (items[i]['use_count'], items[i]['updated_at'] or ''))
+    groups = [
+        {'key': 'exact', 'label': 'Exact copies', 'hint': 'Same text, filed more than once. Keep one in each set.', 'clusters': exact, 'count': sum(len(c) for c in exact)},
+        {'key': 'near', 'label': 'Near copies', 'hint': 'Almost the same wording. Look before you delete.', 'clusters': near, 'count': sum(len(c) for c in near), 'partial': not near_complete},
+        {'key': 'unused', 'label': 'Never used', 'hint': 'Saved over two weeks ago and never copied or run.', 'ids': flat(unused), 'count': len(unused)},
+        {'key': 'dormant', 'label': 'Not used for 6 months', 'hint': 'Used before, but not in the last 180 days.', 'ids': sorted(dormant, key=lambda i: items[i]['last_used'] or ''), 'count': len(dormant)},
+        {'key': 'unfinished', 'label': 'Empty or unfinished', 'hint': 'No real text yet, or still called Untitled.', 'ids': flat(unfinished), 'count': len(unfinished)},
+    ]
+    used = {i for g in groups for i in (g.get('ids') or [x for c in g.get('clusters', []) for x in c])}
+    return jsonify({'total': len(rows), 'groups': groups, 'prompts': {str(i): items[i] for i in used}})
+
+@app.route('/api/cleanup/delete', methods=['POST'])
+def cleanup_delete():
+    ids = [int(i) for i in (_json_body().get('ids') or []) if str(i).isdigit()]
+    if not ids:
+        return jsonify({'error': 'ids is required'}), 400
+    locked = _locked_prompt_ids()
+    conn = get_db()
+    try:
+        marks = ','.join('?' * len(ids))
+        fav = {r['id'] for r in conn.execute('SELECT id FROM prompts WHERE is_favorite=1 AND id IN (%s)' % marks, ids)}
+        skipped_locked = [i for i in ids if i in locked]
+        skipped_fav = [i for i in ids if i in fav and i not in locked]
+        todo = [i for i in ids if i not in locked and i not in fav]
+        batch = _trash_prompts(conn, todo) if todo else None
+        deleted = []
+        for pid in todo:
+            _snapshot_parent_into_forks(conn, pid)
+            if conn.execute('DELETE FROM prompts WHERE id=?', (pid,)).rowcount:
+                deleted.append(pid)
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': 'Could not delete: %s' % e}), 500
+    finally:
+        conn.close()
+    return jsonify({'deleted': deleted, 'batch': batch, 'skipped_locked': skipped_locked, 'skipped_favourite': skipped_fav})
+
+@app.route('/api/cleanup/trash', methods=['GET'])
+def cleanup_trash_list():
+    conn = get_db()
+    try:
+        items = _trash_read(conn)
+    finally:
+        conn.close()
+    cutoff = (datetime.utcnow() - timedelta(days=TRASH_DAYS)).isoformat()
+    out = []
+    for i in reversed(items):
+        p = i.get('prompt') or {}
+        if str(i.get('at', '')) < cutoff:
+            continue
+        out.append({'id': p.get('id'), 'batch': i.get('batch'), 'at': i.get('at'), 'title': p.get('title') or 'Untitled',
+                    'snippet': ' '.join((p.get('content') or '').split())[:140]})
+    return jsonify({'items': out, 'days': TRASH_DAYS})
+
+@app.route('/api/cleanup/restore', methods=['POST'])
+def cleanup_restore():
+    body = _json_body()
+    ids = {int(i) for i in (body.get('ids') or []) if str(i).isdigit()}
+    batch = body.get('batch')
+    if not ids and not batch:
+        return jsonify({'error': 'ids or batch is required'}), 400
+    conn = get_db()
+    restored, keep = [], []
+    try:
+        folders = {r['id'] for r in conn.execute('SELECT id FROM folders')}
+        for item in _trash_read(conn):
+            p = item.get('prompt') or {}
+            if (batch and item.get('batch') == batch) or p.get('id') in ids:
+                if conn.execute('SELECT 1 FROM prompts WHERE id=?', (p.get('id'),)).fetchone():
+                    continue
+                if p.get('folder_id') not in folders:
+                    p['folder_id'] = None
+                _insert_row(conn, 'prompts', p)
+                for v in item.get('versions') or []:
+                    _insert_row(conn, 'prompt_versions', v)
+                restored.append(p.get('id'))
+            else:
+                keep.append(item)
+        _trash_write(conn, keep)
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': 'Could not restore: %s' % e}), 500
+    finally:
+        conn.close()
+    return jsonify({'restored': restored})
+
+@app.route('/api/cleanup/trash', methods=['DELETE'])
+def cleanup_trash_empty():
+    ids = {int(i) for i in (_json_body().get('ids') or []) if str(i).isdigit()}
+    conn = get_db()
+    try:
+        items = _trash_read(conn)
+        keep = [i for i in items if ids and (i.get('prompt') or {}).get('id') not in ids]
+        _trash_write(conn, keep)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'removed': len(items) - len(keep)})
 
 @app.route('/api/prompts/<int:pid>/fork', methods=['POST'])
 def fork_prompt(pid):

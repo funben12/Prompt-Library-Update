@@ -4548,6 +4548,16 @@ Here are my prompts:
             } else {
                 const res = await fetch(API_BASE + path);
                 if (!res.ok) throw new Error();
+                if (mime === 'application/zip' && window.PLShareCheck) {
+                    // The zip is packed, so check the same prompts as Markdown (warn only).
+                    try {
+                        const mdRes = await fetch(API_BASE + '/export/markdown');
+                        if (mdRes.ok) {
+                            const chk = await window.PLShareCheck.checkText(await mdRes.text(), { name: filename, canHide: false });
+                            if (!chk.ok) return;
+                        }
+                    } catch (e) { /* carry on without the check */ }
+                }
                 if (mime === 'application/zip') {
                     // Encode binary as base64 for JSON transport
                     const buf = await res.arrayBuffer();
@@ -4562,7 +4572,7 @@ Here are my prompts:
                 }
             }
 
-            const result = await plSaveFile(filename, content, mime, mime === 'application/zip');
+            const result = await plSaveFile(filename, content, mime, mime === 'application/zip', mime === 'application/zip' && !isVault);
             if (result.saved) {
                 toast(`Saved to ${result.path}`, 'success');
                 closeExportModal();
@@ -4575,7 +4585,13 @@ Here are my prompts:
     }
 
     // Native save: the desktop window uses the Python bridge (a real Save As dialog); a plain browser uses the server route.
-    async function plSaveFile(filename, content, mime, isBase64) {
+    async function plSaveFile(filename, content, mime, isBase64, skipCheck) {
+        // Share Check: look for keys and personal details first (local only).
+        if (!skipCheck && window.PLShareCheck) {
+            const chk = await window.PLShareCheck.checkContent(filename, content, mime, isBase64);
+            if (!chk.ok) return { saved: false, cancelled: true };
+            content = chk.content;
+        }
         const bridge = window.pywebview && window.pywebview.api && window.pywebview.api.save_file;
         if (bridge) {
             try {
@@ -4594,12 +4610,12 @@ Here are my prompts:
         } else {
             blob = new Blob([content], { type: mime || 'text/plain' });
         }
-        await triggerDownload(blob, filename);
+        await triggerDownload(blob, filename, undefined, true);
         return { saved: true, path: filename };
     }
 
     // Save a Blob. Desktop window: Save As dialog through the bridge. Browser: a download link kept in the page until the download has started.
-    function triggerDownload(blob, filename, okMsg) {
+    async function triggerDownload(blob, filename, okMsg, skipCheck) {
         const bridge = window.pywebview && window.pywebview.api && window.pywebview.api.save_file;
         if (bridge) {
             return new Promise(resolve => {
@@ -4608,12 +4624,18 @@ Here are my prompts:
                 fr.onload = async () => {
                     const b64 = String(fr.result).split(',')[1] || '';
                     const r = await plSaveFile(filename, b64, blob.type, true);
+                    if (r && r.cancelled) { resolve(r); return; }
                     if (r && r.saved) toast('Saved to ' + r.path, 'success');
                     else if (r && r.error) toast('Save failed: ' + r.error, 'error');
                     resolve(r || { saved: false });
                 };
                 fr.readAsDataURL(blob);
             });
+        }
+        if (!skipCheck && window.PLShareCheck) {
+            const chk = await window.PLShareCheck.checkBlob(blob, filename);
+            if (!chk.ok) return { saved: false, cancelled: true };
+            blob = chk.blob;
         }
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -4624,7 +4646,7 @@ Here are my prompts:
         a.click();
         setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 30000);
         if (okMsg) toast(okMsg, 'success');
-        return Promise.resolve({ saved: true });
+        return { saved: true };
     }
     window.PL_saveBlob = triggerDownload;
 
