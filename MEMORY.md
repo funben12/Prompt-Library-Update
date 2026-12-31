@@ -1058,3 +1058,10 @@ PR 109 (branch claude/project-thread-4w8laj) is in newest-update: the original-s
 
 ## Workspace picker round two merged (2026-12-30)
 `newest-update` now holds the full picker redesign from `claude/project-thread-4w8laj`: search always covers all 43 workspaces, quick views for All, Favourites and Recent, a slim Recent strip, and drag to star, reorder or file into folders. Fix on top: tiles are draggable with no folders too (dragging to star used to need a folder). Checked in headless Chromium: search, views, drag to star, drag into folder, pins, folders and recents survive a fresh profile, beige and teal intact. Not tested in the Windows app.
+
+## Continue on phone, pairing and Home Screen (2026-12-31)
+
+- A phone scans the QR, types the six digit code shown on the computer once, and is then a paired device. Paired device keys, the link token and the on/off state are kept in `settings` (`phone_devices`, `phone_token`, `phone_enabled`, no schema change), so pairing survives a restart. Code lasts 10 minutes, five wrong tries issue a new one. New code, Disconnect all and Turn off are in the Continue on phone dialog. Routes: `/pair`, `/phone/ping`, `/phone.webmanifest`, `/api/phone/{status,enable,disable,newcode,forget}` (the last five loopback only).
+- A paired phone carries its key as `?k=` in the address and as cookie `plp_dev`. The `?k=` is deliberate: an iPhone Home Screen app does not share Safari's cookies, so the saved icon opens `/?k=...` through the manifest `start_url`.
+- `static/phone-link.js` and `phone-link.css` (loaded from the inline bootstrap, `?v=20261231b`) run only off loopback: a "computer is not answering" screen from a ping every 8 seconds, and a one-time Add to Home Screen tip.
+- Limits: a Home Screen icon opened while the PC sleeps shows the browser's own error page (no service worker on plain http). If the PC's address changes the icon breaks; the dialog shows a `hostname.local` link as a fallback (untested). Nothing is cached offline. Not yet tried on a real phone.
