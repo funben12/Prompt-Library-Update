@@ -50,8 +50,8 @@
             ['the blanks, fast', 'Quick Fill', ['Prompt Board'], 'One blank at a time, then copy.'],
             ['from a board of pinned prompts', 'Prompt Board', ['Quick Fill'], 'Curated boards of the prompts you use most.']] },
         { v: 'Share', i: 'ios_share', o: [
-            ['as a pack for others', 'Prompt Pack Builder', ['Context Pack Builder'], 'Bundle prompts and export them.'],
-            ['as context for an AI', 'Context Pack Builder', ['Context Bank'], 'Set up an AI project with the files it needs.'],
+            ['as a pack for others', 'Prompt Pack Builder', ['Project Setup Kit'], 'Bundle prompts and export them.'],
+            ['as context for an AI', 'Project Setup Kit', ['Context Bank'], 'Set up an AI project with the files it needs.'],
             ['as a Claude skill', 'Skill Foundry', ['Prompt Workflow Studio'], 'Build, review and export a skill.'],
             ['as a documented workflow', 'Prompt Workflow Studio', ['Prompt Chain'], 'Turn prompts into a reusable workflow.']] },
         { v: 'Protect', i: 'shield', o: [
@@ -74,7 +74,7 @@
         compare: ['Model Compare', 'Diff Lens'], versus: ['Model Compare', 'Diff Lens'], diff: ['Diff Lens'], difference: ['Diff Lens'], changed: ['Diff Lens'],
         tone: ['Rewrite'], style: ['Rewrite'], formal: ['Rewrite'], casual: ['Rewrite'], friendly: ['Rewrite'], voice: ['Rewrite'],
         blank: ['Quick Fill'], blanks: ['Quick Fill'], fill: ['Quick Fill'], variable: ['Quick Fill'], variables: ['Quick Fill'], placeholder: ['Quick Fill'],
-        share: ['Pack Builder'], export: ['Pack Builder', 'Context Pack'], pack: ['Pack Builder', 'Context Pack'], bundle: ['Pack Builder'],
+        share: ['Pack Builder'], export: ['Pack Builder', 'Project Setup Kit'], pack: ['Pack Builder', 'Project Setup Kit'], bundle: ['Pack Builder'],
         skill: ['Skill Foundry'], agent: ['Agents', 'Teammate'], agents: ['Agents'], teammate: ['Teammate'], bot: ['Teammate', 'Agents'], assistant: ['Teammate'],
         tidy: ['Organizer'], duplicate: ['Organizer'], duplicates: ['Organizer'], clean: ['Organizer'], organise: ['Organizer', 'Browser'], organize: ['Organizer', 'Browser'],
         history: ['Run History'], past: ['Run History'], runs: ['Run History'], earlier: ['Run History'],
@@ -92,7 +92,7 @@
         better: ['Optimizer'], improve: ['Optimizer'], optimise: ['Optimizer'], optimize: ['Optimizer'], stronger: ['Optimizer'], fix: ['Optimizer', 'Integrity'],
         test: ['Testing Workspace', 'Playground', 'Gauntlet'], stress: ['Testing Workspace', 'Gauntlet'], loop: ['Gauntlet'],
         board: ['Prompt Board'], pin: ['Prompt Board'], favourite: ['Prompt Board'],
-        context: ['Context Bank', 'Context Pack'], memory: ['Context Bank'],
+        context: ['Context Bank', 'Project Setup Kit'], setup: ['Project Setup Kit'], project: ['Project Setup Kit'], memory: ['Context Bank'],
         code: ['Prompt IDE'], edit: ['Prompt IDE'], ide: ['Prompt IDE'],
         framework: ['Prompt Forge'], template: ['Prompt Forge', 'Prompt Components'], block: ['Components', 'Builder Pro'], blocks: ['Components', 'Builder Pro'], canvas: ['Builder Pro', 'Components'], node: ['Builder Pro'],
         meta: ['Meta Prompt'], example: ['from Example'], provider: ['Rewrite', 'Model Compare'], model: ['Rewrite', 'Model Compare'], adapt: ['Rewrite'], chatgpt: ['Rewrite'], claude: ['Rewrite'], gemini: ['Rewrite'],
