@@ -1,0 +1,93 @@
+/* Prompt Forge redesign. Loads after app.css, scoped to #forgeWorkspace. Old version: _archive/prompt-forge-before/ */
+#forgeWorkspace .forge-select-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* Start strip: framework picker + quick starts */
+#forgeWorkspace .forge-start {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5);
+  padding: var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--line); background: var(--surface-2); flex-shrink: 0;
+}
+#forgeWorkspace .forge-start-pick, #forgeWorkspace .forge-start-tpl { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+#forgeWorkspace .forge-start-tpl { flex: 1 1 280px; }
+#forgeWorkspace .forge-template-chips { flex-wrap: wrap; overflow: visible; }
+#forgeWorkspace .forge-pick-wrap { position: relative; min-width: 0; }
+#forgeWorkspace .forge-pick-btn {
+  display: flex; align-items: center; gap: var(--sp-2); height: 38px; max-width: min(460px, 70vw); padding: 0 var(--sp-3);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; color: var(--ink);
+  box-shadow: var(--btn-rest); transition: border-color var(--t-fast), transform var(--btn-spring);
+}
+#forgeWorkspace .forge-pick-btn:hover { border-color: var(--accent); }
+#forgeWorkspace .forge-pick-btn:active { transform: translateY(var(--btn-sink)); }
+#forgeWorkspace .forge-pick-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+#forgeWorkspace .forge-pick-name { font-weight: 700; color: var(--accent); white-space: nowrap; }
+#forgeWorkspace .forge-pick-parts { font-size: var(--fs-xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#forgeWorkspace .forge-pick-btn .material-symbols-outlined { font-size: 18px; color: var(--ink-4); flex-shrink: 0; }
+#forgeWorkspace .forge-fw-tools { display: inline-flex; gap: var(--sp-1); }
+
+#forgeWorkspace .forge-picker {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: min(520px, 88vw);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: 0 12px 32px oklch(18% 0.04 260 / 0.16); overflow: hidden;
+  transform-origin: top left; animation: forgePickIn 150ms cubic-bezier(.2,.8,.3,1);
+}
+#forgeWorkspace .forge-picker[hidden] { display: none; }
+@keyframes forgePickIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+#forgeWorkspace .forge-picker-search { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+#forgeWorkspace .forge-picker-search .material-symbols-outlined { color: var(--ink-4); font-size: 18px; }
+#forgeWorkspace .forge-picker-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); outline: none; padding: 4px 0; }
+#forgeWorkspace .forge-picker-list { max-height: min(380px, 52vh); overflow-y: auto; padding: var(--sp-1); }
+#forgeWorkspace .forge-picker-group { padding: var(--sp-2) var(--sp-3) 2px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-4); }
+#forgeWorkspace .forge-pick-item {
+  display: flex; align-items: baseline; gap: var(--sp-3); width: 100%; padding: 7px var(--sp-3); text-align: left;
+  background: transparent; border: 0; border-radius: var(--r-sm); cursor: pointer; color: var(--ink);
+}
+#forgeWorkspace .forge-pick-item b { flex: 0 0 76px; font-size: var(--fs-sm); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#forgeWorkspace .forge-pick-item span { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#forgeWorkspace .forge-pick-item:hover, #forgeWorkspace .forge-pick-item.is-focus { background: var(--accent-bg); }
+#forgeWorkspace .forge-pick-item.is-current b { color: var(--accent); }
+#forgeWorkspace .forge-pick-item.is-current::after { content: "check"; font-family: 'Material Symbols Outlined'; color: var(--accent); font-size: 16px; align-self: center; }
+#forgeWorkspace .forge-pick-empty { padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--ink-3); }
+
+/* Fields: numbered parts, quieter labels */
+#forgeWorkspace .forge-form { gap: var(--sp-5); padding: var(--sp-5) var(--sp-6, 28px); }
+#forgeWorkspace .forge-section { gap: 6px; animation: forgeFieldIn 220ms cubic-bezier(.2,.8,.3,1) both; animation-delay: calc(var(--i, 0) * 28ms); }
+@keyframes forgeFieldIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#forgeWorkspace .forge-label { text-transform: none; letter-spacing: 0; font-size: var(--fs-base, 14px); flex-wrap: wrap; row-gap: 2px; }
+#forgeWorkspace .forge-step-num {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+  font-size: 11px; font-weight: 700; font-family: var(--ff-mono); color: var(--ink-3); background: var(--surface-sunk); border: 1px solid var(--line);
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+#forgeWorkspace .forge-section.is-filled .forge-step-num { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+#forgeWorkspace .forge-hint { flex: 1 1 100%; margin-left: 30px; }
+#forgeWorkspace .forge-section .forge-input { margin-left: 30px; width: calc(100% - 30px); font-family: var(--ff-sans); font-size: 14px; }
+
+/* Preview: a paper-like result with the finish controls underneath */
+#forgeWorkspace .forge-preview { background: var(--surface); }
+#forgeWorkspace .forge-preview-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-base, 14px); color: var(--ink); }
+#forgeWorkspace .forge-finish { flex-shrink: 0; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--line); background: var(--surface-2); }
+#forgeWorkspace .forge-finish-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+#forgeWorkspace .forge-finish-row .form-input { min-width: 0; }
+#forgeWorkspace .forge-finish-row #forgeTitleInput { flex: 1 1 200px; }
+#forgeWorkspace .forge-finish-row #forgeToneSelect { flex: 0 1 160px; }
+#forgeWorkspace .forge-meta-label { font-size: var(--fs-xs); color: var(--ink-3); margin-left: auto; }
+#forgeWorkspace .forge-quality-bar--mid { background: var(--warn, #f59e0b); }
+
+@media (max-width: 900px) {
+  #forgeWorkspace .forge-body { grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr); }
+  #forgeWorkspace .forge-start { padding: var(--sp-2) var(--sp-4); }
+  #forgeWorkspace .forge-pick-parts { display: none; }
+}
+@media (max-width: 560px) {
+  #forgeWorkspace .forge-form { padding: var(--sp-4); }
+  #forgeWorkspace .forge-start-pick, #forgeWorkspace .forge-start-tpl { flex-wrap: wrap; }
+  #forgeWorkspace .forge-meta-label { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #forgeWorkspace .forge-section, #forgeWorkspace .forge-picker { animation: none; }
+}
+#forgeWorkspace #forgeFields { display: flex; flex-direction: column; gap: var(--sp-5); }
+#forgeWorkspace .forge-finish .form-input, #forgeWorkspace .forge-finish .btn { height: 36px; }
+@media (max-width: 900px) {
+  #forgeWorkspace .forge-template-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #forgeWorkspace .forge-start-tpl { flex: 1 1 100%; }
+}
