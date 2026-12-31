@@ -105,7 +105,7 @@
         ['Make it shorter', 'compress', 'Rewrite', 'shorten'], ['Try it on every AI', 'compare_arrows', 'Model Compare'], ['Share it as a pack', 'ios_share', 'Prompt Pack Builder']
     ];
 
-    const st = { open: false, view: 'home', verb: null, how: null, q: '', sel: 0, opener: null, layer: null, menuOpen: null, browseQ: '', browseShelf: 'all', peek: null, dragFav: null };
+    const st = { open: false, view: 'home', verb: null, how: null, q: '', sel: 0, opener: null, layer: null, menuOpen: null, carryOn: false, browseQ: '', browseShelf: 'all', peek: null, dragFav: null };
     let root, shell, mainEl, titleSub, layerEl, browseBtn, searchSetup = false;
 
     /* ---------- catalogue helpers ---------- */
@@ -121,11 +121,8 @@
     }
     function openPromptInfo() {
         try {
-            const v = document.getElementById('promptViewer');
-            if (v && v.classList.contains('active')) {
-                const t = (document.getElementById('pvTitle') || {}).textContent;
-                if (t && t.trim()) return { title: t.trim() };
-            }
+            const p = window.PL_carry && window.PL_carry.openPrompt();
+            if (p && p.title && String(p.title).trim()) return { title: String(p.title).trim() };
         } catch (e) { /* no open prompt */ }
         return null;
     }
@@ -227,13 +224,15 @@
         const w = P().get(id);
         if (!w) return;
         if (P().current() === id) { closePicker({ restore: false }); return; }
+        // The open prompt is read now. Only the "ideas for your prompt" buttons carry it.
+        const C = window.PL_carry, bring = st.carryOn && C && C.can(id) ? C.openPrompt() : null;
+        st.carryOn = false;
         growFrom(from, () => {
-            // The full screen prompt viewer sits above workspaces, so it steps aside first.
-            if (openPromptInfo() && typeof window.PL_closeViewer === 'function') { try { window.PL_closeViewer(); } catch (e) { /* viewer is optional */ } }
             let ok = false;
             applyRewriteHint(w);
             try { ok = P().open(id); } catch (e) { console.warn('Workspace picker open failed', e); }
             if (!ok && !(w.pro && !premium())) toast('That workspace could not be opened', 'error');
+            if (ok && bring) C.say(id, C.deliver(id, bring.content));
             closePicker({ restore: !ok });
         });
     }
@@ -347,15 +346,40 @@
         const p = openPromptInfo();
         if (!p) return '';
         const acts = OPEN_ACTS.map(a => ({ a, w: byName(a[2]) })).filter(x => x.w);
-        return '<div class="wsp-strip"><div class="wsp-strip-t">' + ms('description') + '<span>You have <b>\u201c' + esc(p.title.length > 48 ? p.title.slice(0, 47) + '\u2026' : p.title) + '\u201d</b> open. Ideas for it, or ignore this and carry on:</span></div>' +
-            '<div class="wsp-pills">' + acts.map(x => '<button type="button" class="wsp-pill" data-act="open" data-id="' + esc(x.w.id) + '"' + (x.a[3] ? ' data-mode="' + esc(x.a[3]) + '"' : '') + '>' + ms(x.a[1]) + esc(x.a[0]) + '<span class="wsp-when">' + esc(x.w.name) + '</span></button>').join('') + '</div></div>';
+        return '<div class="wsp-strip"><div class="wsp-strip-t">' + ms('description') + '<span>You have <b>\u201c' + esc(p.title.length > 48 ? p.title.slice(0, 47) + '\u2026' : p.title) + '\u201d</b> open. Pick one and it opens with your prompt already in it, or ignore this and carry on:</span></div>' +
+            '<div class="wsp-pills">' + acts.map(x => '<button type="button" class="wsp-pill" data-act="open" data-carry="1" data-id="' + esc(x.w.id) + '"' + (x.a[3] ? ' data-mode="' + esc(x.a[3]) + '"' : '') + '>' + ms(x.a[1]) + esc(x.a[0]) + '<span class="wsp-when">' + esc(x.w.name) + '</span></button>').join('') + '</div></div>';
+    }
+    /* ---------- guided paths (steps and bar live in guided-paths.js) ---------- */
+    function pathsHtml() {
+        const G = window.PL_paths;
+        if (!G) return '';
+        const list = G.list();
+        if (!list.length) return '';
+        const hasOpen = !!openPromptInfo();
+        const act = G.active();
+        return '<section class="wsp-sec" aria-labelledby="wspPathsH"><div class="wsp-sec-h"><h3 id="wspPathsH" class="wsp-label">Guided paths</h3></div>' +
+            '<p class="wsp-quiet">A job from start to finish. You are taken through the right tools in order, and your prompt goes with you.</p>' +
+            '<ul class="wsp-paths">' + list.map(p => {
+                const needs = p.start === 'prompt';
+                return '<li><button type="button" class="wsp-path' + (act && act.id === p.id ? ' on' : '') + '" data-act="path" data-id="' + esc(p.id) + '" data-fk="path:' + esc(p.id) + '">' + ms(p.icon) +
+                    '<span class="wsp-path-t"><b>' + esc(p.name) + '</b><small>' + p.steps.map(s => esc(s.label)).join(' \u2192 ') + (needs ? (hasOpen ? ' \u00b7 starts with your open prompt' : ' \u00b7 open a prompt first, or paste one') : '') + '</small></span>' +
+                    '<span class="wsp-path-go">' + ms('arrow_forward') + '</span></button></li>';
+            }).join('') + '</ul></section>';
+    }
+    function startPath(id, from) {
+        const G = window.PL_paths;
+        if (!G || !G.get(id)) return;
+        growFrom(from, () => {
+            const ok = G.start(id);
+            closePicker({ restore: !ok });
+        });
     }
     function renderHome() {
         const typing = !!norm(st.q);
         let h = '<div class="wsp-center">' + (typing ? '' : promptStripHtml()) + sentenceHtml();
         if (typing) h += '<div class="wsp-results" id="wspResults">' + typedResultHtml() + '</div>';
         else if (st.verb != null) h += '<div class="wsp-results" id="wspResults">' + verbResultHtml() + '</div>';
-        else h += '<div class="wsp-below">' + usualsHtml() + shelvesHtml() + '<p class="wsp-quiet wsp-allhint">Not sure what is there? <button type="button" class="wsp-link" data-act="browse">Browse all ' + cat().length + ' workspaces</button>, grouped by what they do.</p></div>';
+        else h += '<div class="wsp-below">' + pathsHtml() + usualsHtml() + shelvesHtml() + '<p class="wsp-quiet wsp-allhint">Not sure what is there? <button type="button" class="wsp-link" data-act="browse">Browse all ' + cat().length + ' workspaces</button>, grouped by what they do.</p></div>';
         h += '</div>';
         return h;
     }
@@ -487,7 +511,8 @@
         const act = t.dataset.act, id = t.dataset.id;
         if (act === 'close') { closePicker(); return; }
         if (act === 'layer-dismiss') { closeLayer(); return; }
-        if (act === 'open') { st.hintMode = t.dataset.mode || null; openWorkspace(id, t); return; }
+        if (act === 'open') { st.hintMode = t.dataset.mode || null; st.carryOn = t.dataset.carry === '1'; openWorkspace(id, t); return; }
+        if (act === 'path') { startPath(id, t); return; }
         if (act === 'star') { const on = P().toggleFav(id); announce((P().get(id) || {}).name + (on ? ' added to favourites' : ' removed from favourites')); render(true); return; }
         if (act === 'verb') {
             const i = +t.dataset.i;

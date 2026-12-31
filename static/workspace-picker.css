@@ -187,3 +187,15 @@
   #wsPickerOverlay .wsp-brow { grid-template-columns: 36px minmax(0, 1fr); }
   #wsPickerOverlay .wsp-shelfsel { grid-column: 2; max-width: none; }
 }
+
+/* ---------- guided paths list ---------- */
+#wsPickerOverlay .wsp-paths { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+#wsPickerOverlay .wsp-paths li + li { border-top: 1px solid var(--line); }
+#wsPickerOverlay .wsp-path { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-3) var(--sp-4); border: 0; background: none; text-align: left; transition: background 150ms; }
+#wsPickerOverlay .wsp-path:hover { background: var(--accent-soft); }
+#wsPickerOverlay .wsp-path.on { background: var(--accent-soft); }
+#wsPickerOverlay .wsp-path > .material-symbols-outlined { color: var(--accent); }
+#wsPickerOverlay .wsp-path-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+#wsPickerOverlay .wsp-path-t small { color: var(--ink-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+#wsPickerOverlay .wsp-path-go { color: var(--ink-3); transition: transform 200ms var(--ease-out-expo, ease-out); }
+#wsPickerOverlay .wsp-path:hover .wsp-path-go { transform: translateX(3px); color: var(--accent); }
