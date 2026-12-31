@@ -1088,6 +1088,28 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - AI Build runs on the free canvas (it animates there), so its button switches to the canvas first; it asks for a licence when none is active.
 - Old screen kept in `_archive/components-screen-2026-12-31/` with swap back steps. Checked in a browser against a disposable data folder: add, move, drag, edit, copy, fold, remove, search, frameworks, reload, canvas round trip, save as template, start again. Not tried in the Windows app, not with a licence (AI Build), not with a real Context Bank.
 
+## Rewrite workspace (2026-12-31)
+
+- Model Adapter, Prompt Simplifier, Tone and Style Rewriter and Prompt Translator are now one Pro workspace, **Rewrite**, with four tabs: Shorten, Change tone, Translate, Adapt for an AI. Same AI prompts, levels (3), tones (7), languages (11), providers (15) and save format as before, copied from the old code. The launcher shows 40 workspaces (was 43).
+- Files: `static/rewrite-workspace.js` and `.css` (ids and classes `rw-`, every rule under `#rewriteWorkspace`, tokens only, `?v=20261231b` set by hand in `index.html`, link in the head and one loader line). Not in `app.js`; it reaches the AI through `window.PLBridge.callAI` and the library through `window.PL_libraryBridge`. Last tab and choices live in localStorage `pl.rewrite.v1`.
+- Layout: tabs with a sliding ink line, prompt and options on the left, result on the right (before and after word counts, notes, Copy, Save to Library, Use as my prompt to chain jobs). One result slot per tab. No AI key shows a plain banner with Open Settings; the prompt is kept. Ctrl+Enter runs, arrows move between tabs.
+- Old ways in still work: `openAdapterWorkspace`, `openSimplifyWorkspace`, `openToneWorkspace`, `openTranslateWorkspace` and the `data-view` routes open the matching tab; the command palette has four "Rewrite: ..." rows; `workspace-registry.js` migrates favourites, recents and organiser data from the old ids to `openRewriteWorkspace` (and seeds the tab once); `_launcherRecentList` does the same for launcher recents. The workspace finder (`workspace-picker.js`) keeps the four jobs by their own words and opens the right tab (`PL_rewrite.hint` and `.guess`).
+- Old panels, cards, JS and CSS: `_archive/rewrite-tools-2026-12-31/` with swap back steps. `MA_PROVIDER_LABELS` stayed in `app.js` for Model Compare.
+- Checked in headless Chromium against a disposable data folder with the AI call mocked: all four tabs, no key state, save format, old openers, palette, picker, favourites migration, narrow width. Not tried with a real AI key, not in the Windows app.
+- Older entries above that say 43 workspaces are out of date: 40 now.
+## Skill Foundry guided builder (2026-12-31, branch claude/project-thread-x0t684, draft PR into newest-update)
+
+- **New Skill now opens a guided builder** (`static/skill-foundry-guide.js`, `window.PLSkillGuide`, ids and classes `sfg-`, rules appended to `skill-foundry.css`). Left: plain questions (name, what it does, when to use, steps, inputs, rules, output). Right: SKILL.md writing itself live, the line being edited highlighted, plus a validity strip. Two starts: From an idea, From a library prompt (reads `/api/prompts`, blanks become "What to ask for"). "Load an example" fills a worked skill. "Open in editor" or "Save and export ZIP" create the skill through `guideApi` in `skill-foundry.js`. The old editor is unchanged and one click away. Existing saved skills and the old new-skill dialog code are untouched (dialog stays as fallback if the guide file fails to load).
+- **No key needed.** The optional AI button (`PL_ai.ask`, asks first, fills only empty answers) is disabled with no key.
+- **Export fixes in `skill-foundry.js`:** names containing claude or anthropic and angle bracket tags in name or description now block export (checked against Claude platform docs); the ZIP folder is synced to the SKILL.md name at export; an install card shows after export (Claude app Settings, Capabilities, Skills; Claude Code `~/.claude/skills/`).
+- Cache: `skill-foundry.css?v=20261231e` and the shared loader line `?v=20261231e` in `index.html`; `skill-foundry-guide.js` added to that loader list. Backups: `_rollbacks/skill-foundry.31-12-2026-pre-guide.{js,css}`, `index.31-12-2026-pre-sf-guide.html`.
+- Verified with scripted Playwright (headless Chromium, disposable data): guide opens, live document, example, reserved name blocks export, library prompt path, ZIP downloads with matching folder and valid SKILL.md, install card, no console errors. Not tested: PyWebView save, dark theme, narrow window, a real AI call.
+## Builder Pro readable start view (2026-12-31, `newest-update`)
+
+- `fit()` in `builder-pro.js` now keeps the default view readable: zoom never goes below 80 percent, and a build too big for the canvas starts at its first block with a "N more blocks out of view, Show all" pill (`#pbp-offscreen`). The old behaviour (shrink to 35 percent to fit) is the "Show all" button and the `fitAll` action. Zoom is not saved between visits; saved builds load unchanged.
+- Top bar now: title, template, Retarget (menu holding the AI input, Review changes and Undo, ids unchanged), Help menu (Quick tour, Guide), Workflow menu, Copy prompt, close. The retarget menu stays open while typing (`.pbp-menu-form`).
+- Empty Workshop panel reworded as "A tray for blocks you plan to use".
+- Builder Pro stylesheet and loader `?v=20261231a`. Checked: all 19 showcases validate, Prompt Components Free canvas opens, no console errors. Not tried in the Windows app.
 ## Removed from the picker, 2026-12-31
 
 - Prompt IDE, Prompt Testing (Surgeon, Red Team, Stress Lab) and Playground are no longer in the Workspaces picker, palette, nav or previews. Their files are in `_archive/workspaces-removed-2026-12-31/` (index in `_archive/README.md`, restore steps there). No database tables, routes or saved data were removed.
@@ -1095,6 +1117,10 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - Settings, Library data, "Playground sessions", Export writes every old Playground session to `playground-sessions.json`.
 - The inline Prompt IDE and Playground functions remain in `app.js` as unused code until the app has been run and checked by Eugene.
 - Picker count is now 40 launcher cards.
+
+- **Skill Foundry guide checked (2026-12-31):** dark theme and a 700 px window render correctly; at 390 px the guide overflowed sideways, fixed with a stacked layout under 900 px (`skill-foundry.css?v=20261231f`). The workspace header itself is still crowded at phone width (pre-existing, desktop app). Ideas noted from Anthropic's skill-creator, not built: test prompts list, description strength check, keep all "when to use" in the description.
+
+- **Skill Foundry narrow fix 2 (2026-12-31):** the earlier stacked layout still overlapped (grid rows stayed half height, the preview sat over the questions). Under 900 px the guide is now a plain flex column (questions, then preview, sticky action bar), and the header keeps labelled buttons on a second row with the subtitle hidden. Checked at 1440, 1000, 700 and 390 px, light and dark, scrolled top, middle and bottom, with a measured overlap test (none). `skill-foundry.css?v=20261231g`, backup `_rollbacks/skill-foundry.31-12-2026-pre-narrow-fix.css`. Lesson: a sideways overflow check is not an overlap check, look at the pictures.
 
 ## Context Pack Builder, guided redesign (2026-12-31)
 

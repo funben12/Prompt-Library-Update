@@ -196,9 +196,12 @@
         else {
             if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) e.push('The skill name should use lowercase letters, numbers and single hyphens.');
             if (name.length > 64) e.push('The skill name must be 64 characters or fewer.');
+            if (/claude|anthropic/i.test(name)) e.push('Claude does not accept a name containing "claude" or "anthropic".');
+            if (/<[a-z\/][^>]*>/i.test(name)) e.push('The name cannot contain tags in angle brackets.');
         }
         if (!desc) e.push('The description field is required.');
         else if (desc.length > 1024) e.push('The description must be 1024 characters or fewer.');
+        else if (/<[a-z\/][^>]*>/i.test(desc)) e.push('The description cannot contain tags in angle brackets.');
         return e;
     }
 
@@ -342,10 +345,20 @@
             else entries.push({ path: s.slug + '/' + x.path, content: x.node.content });
         });
         saveOut(makeZip(entries), s.slug + '.zip', 'Skill exported as ' + s.slug + '.zip');
+        setTimeout(() => installCard(s), 300);
+    }
+    // The folder must match the name in SKILL.md, so the ZIP folder follows the frontmatter name.
+    function syncSlug(s) {
+        const node = find(s.tree, 'SKILL.md'), fm = node && R().parseFrontmatter(node.content), n = fm && fm.ok && fm.fields.name;
+        if (n && n !== s.slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n) && n.length <= 64) { s.slug = n; touch(); }
+    }
+    function installCard(s) {
+        openModal({ eyebrow: 'Exported', title: s.slug + '.zip is ready', cancelLabel: 'Done',
+            body: '<p>Where it goes:</p><ol class="sf-list"><li><b>Claude app:</b> Settings, Capabilities, Skills, then upload the ZIP.</li><li><b>Claude Code:</b> unzip it into <code>~/.claude/skills/</code> so the folder <code>' + esc(s.slug) + '</code> sits inside.</li></ol><p class="sf-dim">Start a new chat afterwards. Claude picks the skill when a request matches its description.</p>' });
     }
     function startExport() {
         const s = cur(); if (!s) return;
-        flushSave();
+        flushSave(); syncSlug(s);
         const errs = metaErrors(s);
         if (errs.length) {
             openModal({ eyebrow: 'Validation required', title: 'Fix the skill details first', confirmLabel: 'Open SKILL.md',
@@ -575,7 +588,7 @@
         const act = t.dataset.act;
         switch (act) {
             case 'close': closeWorkspace(); break;
-            case 'newSkill': dlgNewSkill(); break;
+            case 'newSkill': if (window.PLSkillGuide) window.PLSkillGuide.open(root, guideApi); else dlgNewSkill(); break;
             case 'import': root.querySelector('#sf-import').click(); break;
             case 'backup': doBackup(); break;
             case 'export': startExport(); break;
@@ -631,6 +644,7 @@
     }
     function onKey(e) {
         if (!ui.open || e.key !== 'Escape') return;
+        if (window.PLSkillGuide && window.PLSkillGuide.isOpen() && !ui.modal) { e.preventDefault(); if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) e.target.blur(); else window.PLSkillGuide.close(); return; }
         if (ui.modal) { e.preventDefault(); e.stopPropagation(); const m = ui.modal; if (m.onCancel) m.onCancel(); else closeModal(); return; }
         if (e.target !== document.body && !root.contains(e.target)) return;
         if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.target.blur(); return; }
@@ -640,7 +654,7 @@
     /* ---------- open and close ---------- */
     const MARKUP = '' +
         '<div class="ws-header sf-header"><div class="ws-header-left">' + ms('handyman', 'ws-header-icon') +
-        '<div><h2 class="ws-title">Skill Foundry</h2><p class="ws-subtitle">Build a skill by hand, review it, export it ready to use.</p></div></div>' +
+        '<div><h2 class="ws-title">Skill Foundry</h2><p class="ws-subtitle">Answer a few questions, review the skill, export it ready to use.</p></div></div>' +
         '<div class="ws-header-actions"><span class="sf-save" id="sf-save" role="status"></span>' +
         '<select id="sf-skill-select" class="form-input sf-skill-select" aria-label="Choose a skill"></select>' +
         '<button class="btn" data-act="newSkill">' + ms('add') + '<span>New skill</span></button>' +
@@ -664,6 +678,25 @@
         '<aside class="sf-review" id="sf-review" tabindex="-1" aria-label="Skill review"></aside>' +
         '</div></div></div>' +
         '<div id="sf-modal" hidden></div><input type="file" id="sf-import" accept=".zip,.md,.markdown,.txt,.json" hidden>';
+
+    // What the guided builder may call. It never touches the store directly.
+    const guideApi = {
+        add(o) {
+            if (store.skills.length >= MAX_SKILLS) { toast('You have reached the limit of ' + MAX_SKILLS + ' skills', 'warning'); return false; }
+            try {
+                const tree = treeFromEntries(o.files.map(f => ({ path: f.path, content: f.content })).concat((o.folders || []).map(p => ({ path: p, dir: true }))));
+                const sk = cleanSkill({ name: o.name, slug: o.slug, description: o.description, tree });
+                sk.slug = uniqueSlug(sk.slug);
+                if (sk.slug !== o.slug) { const n = find(sk.tree, 'SKILL.md'); n.content = n.content.replace(/^name: .*$/m, 'name: ' + sk.slug); }
+                store.skills.push(sk); store.currentId = sk.id;
+                touch(); openFirstFile(); renderAll();
+                toast('Skill created. Review it on the right.', 'success');
+                return true;
+            } catch (err) { toast('Could not create the skill: ' + (err && err.message ? err.message : 'unknown error'), 'warning'); return false; }
+        },
+        exportCurrent() { startExport(); },
+        refresh() { renderAll(); }
+    };
 
     function ensureRoot() {
         root = document.getElementById('skillFoundryWorkspace');

@@ -71,7 +71,7 @@
         { target: '#pbp-canvas', side: 'inside', title: 'Wire the flow', text: 'Drag from the dot on one block to another block to connect them. Select a block to edit its text. Blocks that are not wired in are left out of the prompt.' },
         { target: '#pbp-pane-right', side: 'left', title: 'Read the live prompt', text: 'The prompt compiles as you build. Checks lists anything to fix. When the badge says Ready to copy, copy it or use Export.' },
         { target: '#pbp-right-tabs [data-tab="learn"]', side: 'left', title: 'Learn by doing', text: 'The Learn tab has hands-on lessons on the agent blocks, and Showcases: whole workflows built chapter by chapter while you watch. Do each lesson step yourself, or press Show me. Your own blocks are never touched.' },
-        { target: '#pbp-template-select', side: 'below', title: 'Start from a template', text: 'Templates load a working flow, including ready-made agent teams. Guide explains teams and loops. The tour button beside it replays these steps.' }
+        { target: '#pbp-template-select', side: 'below', title: 'Start from a template', text: 'Templates load a working flow, including ready-made agent teams. The help button explains teams and loops and replays these steps.' }
     ];
     /* ---------- more multi-agent blocks ----------
        Added here, the compile engine is left as it was: it treats any block in the "agents" category as a team member. */
@@ -373,15 +373,26 @@
     </div>
   </div>
   <div class="ws-header-actions">
-    <div class="pbp-retarget">
-      <input id="pbp-retarget-input" class="form-input pbp-retarget-input" aria-label="Retarget the blocks with AI" placeholder="Retarget with AI: say what it should become" autocomplete="off" maxlength="400">
-      <button class="icon-btn" data-act="retargetOpen" aria-label="Retarget the blocks with AI" title="Rewrite the block text for a new focus. You review every change first.">${ms('auto_fix_high')}</button>
-      <button class="icon-btn" data-act="retargetUndo" id="pbp-retarget-undo" aria-label="Undo the last AI rewrite" title="Undo the last AI rewrite" hidden>${ms('undo')}</button>
-    </div>
     <input id="pbp-workflow-title" class="form-input pbp-title-input" aria-label="Workflow title" placeholder="Untitled prompt" autocomplete="off">
     <select id="pbp-template-select" class="form-input pbp-template-select" aria-label="Load a template"></select>
-    <button class="icon-btn" data-act="startTour" aria-label="Show the quick tour" title="Quick tour">${ms('tour')}</button>
-    <button class="btn btn-ghost" data-act="openGuide" title="Agent blocks, team shapes and how loops work">${ms('help')}<span>Guide</span></button>
+    <details class="pbp-menu" id="pbp-ai-menu">
+      <summary class="btn" title="Rewrite the blocks for a new focus with AI. You review every change first.">${ms('auto_fix_high')}<span>Retarget</span></summary>
+      <div class="pbp-menu-list pbp-menu-form" role="group" aria-label="Retarget with AI">
+        <label class="pbp-menu-note" for="pbp-retarget-input">Say what the blocks should become. You review every change before it is applied.</label>
+        <input id="pbp-retarget-input" class="form-input pbp-retarget-input" aria-label="Retarget the blocks with AI" placeholder="For example: a weekly sales email" autocomplete="off" maxlength="400">
+        <div class="pbp-menu-form-row">
+          <button class="btn btn-accent pbp-btn-xs" data-act="retargetOpen">${ms('auto_fix_high')}<span>Review changes</span></button>
+          <button class="btn pbp-btn-xs" data-act="retargetUndo" id="pbp-retarget-undo" title="Undo the last AI rewrite" hidden>${ms('undo')}<span>Undo last rewrite</span></button>
+        </div>
+      </div>
+    </details>
+    <details class="pbp-menu" id="pbp-help-menu">
+      <summary class="icon-btn" aria-label="Help" title="Help">${ms('help')}</summary>
+      <div class="pbp-menu-list" role="menu">
+        <button class="pbp-menu-item" role="menuitem" data-act="startTour">${ms('tour')}<span>Quick tour</span></button>
+        <button class="pbp-menu-item" role="menuitem" data-act="openGuide">${ms('menu_book')}<span>Guide to agent teams and loops</span></button>
+      </div>
+    </details>
     <details class="pbp-menu" id="pbp-workflow-menu">
       <summary class="btn"><span>Workflow</span>${ms('expand_more')}</summary>
       <div class="pbp-menu-list" role="menu">
@@ -436,8 +447,9 @@
       <button class="icon-btn" data-act="zoomOut" aria-label="Zoom out">${ms('remove')}</button>
       <span class="pbp-mono" id="pbp-zoom-level">100%</span>
       <button class="icon-btn" data-act="zoomIn" aria-label="Zoom in">${ms('add')}</button>
-      <button class="btn btn-ghost pbp-btn-xs" data-act="fit">Fit</button>
+      <button class="btn btn-ghost pbp-btn-xs" data-act="fitAll" title="Zoom out to see every block">Show all</button>
     </div>
+    <button class="pbp-offscreen" id="pbp-offscreen" data-act="fitAll" hidden>${ms('zoom_out_map')}<span class="pbp-offscreen-text"></span><b>Show all</b></button>
     <section class="pbp-inspector" id="pbp-inspector" aria-label="Block settings" hidden></section>
   </div>
 
@@ -1080,6 +1092,7 @@
         function applyView() {
             els.viewport.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
             $('#pbp-zoom-level').textContent = Math.round(state.zoom * 100) + '%';
+            updateOffscreen();
         }
         function select(id, { reveal = false } = {}) {
             state.selected = id;
@@ -1144,8 +1157,8 @@
                     <button class="pbp-ws-btn pbp-ws-remove" data-ws-remove="${i}" aria-label="Remove ${esc(it.label)} from Workshop" title="Remove from Workshop">${ms('close')}</button>
                 </div>`).join('') : `
                 <div class="pbp-ws-empty">
-                    <b>Your Workshop is empty</b>
-                    <ol><li><span class="pbp-mono">1</span>Browse the Component Library.</li><li><span class="pbp-mono">2</span>Select the components you want.</li><li><span class="pbp-mono">3</span>Add them here, then drag each one onto the canvas.</li></ol>
+                    <b>A tray for blocks you plan to use</b>
+                    <p>Pick blocks in the Component Library and send them here. Add each one to the canvas with its plus button, or drag it across. You can build without it.</p>
                 </div>`;
         }
         function addToWorkshop(kit) {
@@ -1361,7 +1374,9 @@
             render({ inspector: false });
             fit();
         }
-        function fit() {
+        // The default view stays readable and starts at the first block. Show all zooms out to see everything.
+        const READABLE = .8;
+        function fit(all) {
             if (!state.nodes.length) {
                 state.pan = { x: 24, y: 72 };
                 state.zoom = 1;
@@ -1373,13 +1388,25 @@
             const minX = Math.min(...xs), minY = Math.min(...ys);
             const w = Math.max(...xs) + NODE_W - minX;
             const h = Math.max(...state.nodes.map(n => n.y + heightOf(n))) - minY;
-            state.zoom = Math.min(1, Math.max(.35, Math.min((r.width - pad * 2) / w, (r.height - top - pad) / h)));
+            const whole = Math.min(1, (r.width - pad * 2) / w, (r.height - top - pad) / h);
+            state.zoom = all ? Math.max(.35, whole) : Math.max(READABLE, whole);
             const fw = w * state.zoom, fh = h * state.zoom;
             state.pan = {
                 x: (fw > r.width - pad * 2 ? pad : (r.width - fw) / 2) - minX * state.zoom,
                 y: (fh > r.height - top - pad ? top : top + (r.height - top - pad - fh) / 2) - minY * state.zoom
             };
             applyView();
+        }
+        function updateOffscreen() {
+            const el = $('#pbp-offscreen');
+            if (!el) return;
+            const r = els.canvas.getBoundingClientRect();
+            const hidden = state.nodes.filter(n => {
+                const x = n.x * state.zoom + state.pan.x, y = n.y * state.zoom + state.pan.y;
+                return x + NODE_W * state.zoom < 0 || y + heightOf(n) * state.zoom < 0 || x > r.width || y > r.height;
+            }).length;
+            el.hidden = !hidden;
+            if (hidden) $('.pbp-offscreen-text', el).textContent = hidden + ' more block' + (hidden === 1 ? '' : 's') + ' out of view';
         }
         function zoomBy(delta, cx, cy) {
             const r = els.canvas.getBoundingClientRect();
@@ -2090,7 +2117,7 @@
         }
         function retargetOpen() {
             const typed = $('#pbp-retarget-input').value.trim();
-            if (!typed) { $('#pbp-retarget-input').focus(); return toast('Type what the workflow should become first', 'info'); }
+            if (!typed) { $('#pbp-ai-menu').open = true; $('#pbp-retarget-input').focus(); return toast('Type what the workflow should become first', 'info'); }
             if (!state.nodes.length) return toast('Build or load some blocks first', 'warning');
             Object.assign(RT, { instruction: typed, stage: 'check', error: '', scope: state.selected && RT.scope === 'selected' ? 'selected' : 'all' });
             rtRender();
@@ -2347,7 +2374,7 @@
 
         /* ---------- delegated UI events, all on the workspace root ---------- */
         const actions = {
-            autoLayout: () => autoLayout(), autoWire, fit, trace: runTrace, addAgents,
+            autoLayout: () => autoLayout(), autoWire, fit: () => fit(), fitAll: () => fit(true), trace: runTrace, addAgents,
             close: () => closeWorkspace(),
             openLibrary,
             importJson: () => openJson('import'),
@@ -2434,7 +2461,7 @@
             else if (t.matches && t.matches('[data-rt-title]')) { RT.title.on = t.checked; rtRender(); }
         });
         root.addEventListener('click', e => {
-            $$('.pbp-menu[open]').forEach(m => { if (!m.querySelector('summary').contains(e.target)) m.open = false; });
+            $$('.pbp-menu[open]').forEach(m => { if (!m.querySelector('summary').contains(e.target) && !e.target.closest('.pbp-menu-form input, .pbp-menu-note')) m.open = false; });
             if (libraryOpen() && e.target.closest('#pcwGallery')) return;
             const t = e.target.closest('[data-count], [data-tracks], [data-export], [data-ws-add], [data-ws-remove], [data-template], [data-act], [data-add], [data-del], [data-goto], [data-edge], [data-tab], [data-format], [data-cat-chip], [data-close], .pbp-part, .pbp-node-body');
             if (!t) return;
