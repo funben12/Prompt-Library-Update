@@ -81,6 +81,26 @@ conn.close()
 check('restore keeps saved versions', res['restored'] == [a] and nv >= 1)
 check('restore of folder-less prompt ok', c.get(f'/api/prompts/{a}').status_code == 200)
 
+# one-click suggestions: best copy stays, favourites and locked are never offered
+fresh_text = 'Draft a launch email to [[client]] about the pricing change, keep it warm and short, add a clear next step and a deadline'
+s1 = mk('Launch email', fresh_text); s2 = mk('Launch email copy', fresh_text); s3 = mk('Launch email copy 2', fresh_text)
+post(f'/api/prompts/{s1}/use'); post(f'/api/prompts/{s1}/use')
+code_p = mk('Python helper', 'Review this python function for bugs and suggest a cleaner refactor with tests for each edge case')
+scan = c.get('/api/cleanup/scan').get_json()
+safe = {x['id']: x for x in scan['safe']}
+check('extra copies suggested, most used copy stays', s2 in safe and s3 in safe and s1 not in safe and safe[s2]['ref'] == s1)
+check('favourite and locked never suggested', fav not in safe and locked not in safe and fav not in {x['id'] for x in scan['review']})
+check('unfinished is a safe suggestion', any(x['kind'] == 'unfinished' for x in scan['safe']))
+sug = {x['id']: x for x in scan['sort']}
+check('keyword category suggestion without AI', code_p in sug and sug[code_p]['category'] == 'Code')
+check('uncategorised only', all(c.get(f"/api/prompts/{i}").get_json()['categories'] == [] for i in sug))
+code, res = post('/api/cleanup/categorise', {'assignments': [{'id': code_p, 'categories': ['Code']}]})
+check('categorise applies', code == 200 and res['applied'] == [{'id': code_p, 'before': []}] and c.get(f'/api/prompts/{code_p}').get_json()['categories'] == ['Code'])
+code, res2 = post('/api/cleanup/categorise', {'assignments': [{'id': code_p, 'categories': ['Other']}]})
+check('already categorised prompts are left alone', res2['applied'] == [])
+post('/api/cleanup/categorise', {'only_empty': False, 'assignments': [{'id': code_p, 'categories': []}]})
+check('categorise undo', c.get(f'/api/prompts/{code_p}').get_json()['categories'] == [])
+
 # empty the bin
 r = c.delete('/api/cleanup/trash', json={})
 check('empty bin', c.get('/api/cleanup/trash').get_json()['items'] == [])

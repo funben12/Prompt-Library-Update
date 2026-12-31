@@ -1,10 +1,13 @@
 /* ============================================================================
    LIBRARY CLEAN-UP
-   One screen to find clutter (copies, never used, not used for 6 months,
-   unfinished), tick what to remove, delete in one go, and get anything back
-   from Recently deleted for 30 days. Nothing is ticked for you. Favourites and
-   locked prompts cannot be ticked. Server side: /api/cleanup/* in app.py.
-   Entry point: window.PL_openCleanup() (library header button).
+   Overview first: "N of your 400 look safe to remove" with one review and one
+   confirm (extra copies keep the best copy, empty and unfinished prompts). Then
+   "worth a look" prompts one at a time with keys (K keep, D delete, Z back),
+   plus category suggestions for uncategorised prompts (no AI key). Lists for
+   copies, never used, not used for 6 months and unfinished stay for browsing.
+   Safety: you see what will go before it goes, favourites and locked prompts are
+   never offered, Undo for 15 seconds, Recently deleted keeps prompts 30 days.
+   Server side: /api/cleanup/* in app.py. Entry point: window.PL_openCleanup().
    ============================================================================ */
 (function () {
     'use strict';
@@ -12,6 +15,8 @@
     const bridge = () => window.PL_libraryBridge || null;
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const PAGE = 100;
+    const KEPT_KEY = 'pl.cleanupKept';
+    const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
 
     async function call(path, opts) {
         const init = Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {});
@@ -36,10 +41,17 @@
         const y = Math.floor(d / 365); return y + ' year' + (y === 1 ? '' : 's') + ' ago';
     }
 
-    const S = { open: false, scan: null, bin: null, view: 'exact', picked: new Set(), shown: PAGE, last: null, undo: null, confirm: false, busy: false, expanded: new Set(), full: {} };
+    function keptGet() { try { return new Set(JSON.parse(localStorage.getItem(KEPT_KEY) || '[]')); } catch (e) { return new Set(); } }
+    function keptSet(set) { try { localStorage.setItem(KEPT_KEY, JSON.stringify(Array.from(set))); } catch (e) { /* storage can be off */ } }
+
+    const S = { open: false, scan: null, bin: null, view: 'overview', picked: new Set(), shown: PAGE, last: null, shift: false, undo: null, undoSort: null,
+        confirm: false, busy: false, expanded: new Set(), full: {}, q: null, sortCat: {}, rv: 'safe', kept: keptGet() };
     let root = null;
     let undoTimer = null;
 
+    const LISTS = ['exact', 'near', 'unused', 'dormant', 'unfinished'];
+
+    /* ---------- build, open, close ---------- */
     function build() {
         root = document.createElement('div');
         root.id = 'cleanupWorkspace';
@@ -52,18 +64,19 @@
             '<header class="clp-head"><div><div class="clp-eyebrow">Library</div><h2 class="clp-title">Clean up</h2>' +
             '<p class="clp-sub" id="clpSub"></p></div>' +
             '<button type="button" class="icon-btn" id="clpClose" aria-label="Close clean up"><span class="material-symbols-outlined">close</span></button></header>' +
-            '<div class="clp-main"><nav class="clp-rail" id="clpRail" aria-label="Clean-up lists"></nav>' +
+            '<div class="clp-main"><nav class="clp-rail" id="clpRail" aria-label="Clean-up sections"></nav>' +
             '<section class="clp-pane"><div class="clp-pane-head" id="clpPaneHead"></div><div class="clp-list" id="clpList"></div></section></div>' +
             '<footer class="clp-foot" id="clpFoot"></footer></div>';
         document.body.appendChild(root);
         root.addEventListener('click', onClick);
         root.addEventListener('change', onChange);
-        document.addEventListener('keydown', e => { if (S.open && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
+        document.addEventListener('keydown', onKey, true);
     }
 
     async function open() {
         if (!root) build();
-        S.open = true; S.view = 'exact'; S.picked.clear(); S.confirm = false; S.expanded.clear(); S.shown = PAGE; S.last = null;
+        S.open = true; S.view = 'overview'; S.q = null; S.picked.clear(); S.confirm = false; S.expanded.clear(); S.shown = PAGE; S.last = null;
+        S.kept = keptGet();
         document.body.classList.add('clp-lock');
         root.classList.add('open');
         root.querySelector('.clp-box').focus({ preventScroll: true });
@@ -83,9 +96,6 @@
         try {
             const [scan, bin] = await Promise.all([call('/cleanup/scan'), call('/cleanup/trash')]);
             S.scan = scan; S.bin = bin;
-            // land on the first list that has something in it
-            const first = scan.groups.find(g => g.count > 0);
-            if (first && !(S.scan.groups.find(g => g.key === S.view) || {}).count && S.view !== 'bin') S.view = first.key;
         } catch (e) {
             S.scan = null;
             toast(e.message || 'Could not scan the library', 'error');
@@ -94,12 +104,33 @@
         render();
     }
 
+    /* ---------- data helpers ---------- */
     function group(key) { return S.scan && S.scan.groups.find(g => g.key === key); }
     function item(id) { return S.scan && S.scan.prompts[String(id)]; }
+    function tickable(id) { const p = item(id); return !!p && !p.favourite && !p.locked; }
+    const notKept = x => !S.kept.has(x.id);
+    const safeList = () => (S.scan ? S.scan.safe : []).filter(notKept);
+    const reviewList = () => (S.scan ? S.scan.review : []).filter(notKept);
+    const sortList = () => (S.scan ? S.scan.sort : []);
+    const reviewSet = () => (S.rv === 'safe' ? safeList() : reviewList().filter(x => x.kind === S.rv));
+    const REVIEW_KINDS = { near: 'Near copies', dormant: 'Not used for 6 months', unused: 'Never used' };
 
-    // rows for the current view: [{kind:'set', n, size} | {kind:'row', id}] or bin entries
+    function whyText(x) {
+        const ref = x.ref && item(x.ref);
+        if (x.kind === 'copy') return 'Same text as \u201c' + (ref ? ref.title : 'another prompt') + '\u201d. That one stays.';
+        if (x.kind === 'unfinished') return 'Empty or unfinished';
+        if (x.kind === 'near') return 'Almost the same as \u201c' + (ref ? ref.title : 'another prompt') + '\u201d';
+        const p = item(x.id) || {};
+        if (x.kind === 'dormant') return 'Last used ' + ago(p.last_used);
+        return 'Never used, saved ' + ago(p.created_at);
+    }
+
     function rowsFor() {
         if (S.view === 'bin') return (S.bin ? S.bin.items : []).map(i => ({ kind: 'bin', e: i }));
+        if (S.view === 'review') return reviewSet().map(x => ({ kind: 'row', id: x.id, why: whyText(x) }));
+        if (S.view === 'sort') {
+            return sortList().slice().sort((a, b) => (S.sortCat[a.id] || a.category).localeCompare(S.sortCat[b.id] || b.category) || a.id - b.id).map(x => ({ kind: 'sort', x }));
+        }
         const g = group(S.view);
         if (!g) return [];
         if (g.clusters) {
@@ -110,24 +141,26 @@
         return (g.ids || []).map(id => ({ kind: 'row', id }));
     }
 
-    function tickable(id) { const p = item(id); return !!p && !p.favourite && !p.locked; }
+    function rowId(r) { return r.kind === 'row' ? r.id : r.kind === 'bin' ? r.e.id : r.kind === 'sort' ? r.x.id : null; }
+    function canTick(id) { return S.view === 'bin' || S.view === 'sort' || tickable(id); }
 
+    /* ---------- render ---------- */
     function render() {
         if (!root) return;
         const total = S.scan ? S.scan.total : 0;
         root.querySelector('#clpSub').textContent = S.scan
-            ? total.toLocaleString() + ' prompts checked. Nothing is ticked for you, and deleted prompts stay in Recently deleted for ' + ((S.bin && S.bin.days) || 30) + ' days.'
-            : (S.busy ? 'Checking your library…' : 'Could not check the library.');
-        // rail
+            ? total.toLocaleString() + ' prompts checked. Deleted prompts stay in Recently deleted for ' + ((S.bin && S.bin.days) || 30) + ' days.'
+            : (S.busy ? 'Checking your library\u2026' : 'Could not check the library.');
         let rail = '';
         if (S.scan) {
-            S.scan.groups.forEach(g => {
-                rail += '<button type="button" class="clp-rail-item' + (S.view === g.key ? ' is-active' : '') + (g.count ? '' : ' is-empty') + '" data-view="' + g.key + '">' +
-                    '<span class="clp-rail-label">' + esc(g.label) + '</span><span class="clp-count">' + g.count + '</span></button>';
-            });
-            const bn = S.bin ? S.bin.items.length : 0;
-            rail += '<span class="clp-rail-gap"></span><button type="button" class="clp-rail-item' + (S.view === 'bin' ? ' is-active' : '') + '" data-view="bin">' +
-                '<span class="clp-rail-label"><span class="material-symbols-outlined" aria-hidden="true">history</span>Recently deleted</span><span class="clp-count">' + bn + '</span></button>';
+            const nav = (key, label, count, icon) => '<button type="button" class="clp-rail-item' + (S.view === key ? ' is-active' : '') + (count === 0 ? ' is-empty' : '') + '" data-view="' + key + '">' +
+                '<span class="clp-rail-label">' + (icon ? '<span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' : '') + esc(label) + '</span>' +
+                (count == null ? '' : '<span class="clp-count">' + count + '</span>') + '</button>';
+            rail += nav('overview', 'Overview', null, 'dashboard');
+            rail += '<span class="clp-rail-sec">Browse</span>';
+            S.scan.groups.forEach(g => { rail += nav(g.key, g.label, g.count); });
+            rail += '<span class="clp-rail-sec">Tidy what stays</span>' + nav('sort', 'Suggested categories', sortList().length);
+            rail += '<span class="clp-rail-gap"></span>' + nav('bin', 'Recently deleted', S.bin ? S.bin.items.length : 0, 'history');
         }
         root.querySelector('#clpRail').innerHTML = rail;
         renderPane();
@@ -137,41 +170,124 @@
     function renderPane() {
         const head = root.querySelector('#clpPaneHead');
         const list = root.querySelector('#clpList');
-        if (!S.scan) { head.innerHTML = ''; list.innerHTML = '<div class="clp-empty">' + (S.busy ? 'Checking…' : 'Nothing to show.') + '</div>'; return; }
-        const rows = rowsFor();
-        if (S.view === 'bin') {
+        root.classList.toggle('is-quick', S.view === 'quick');
+        if (!S.scan) { head.innerHTML = ''; list.innerHTML = '<div class="clp-empty">' + (S.busy ? 'Checking\u2026' : 'Nothing to show.') + '</div>'; return; }
+        if (S.view === 'overview') { head.innerHTML = ''; list.innerHTML = overviewHtml(); return; }
+        if (S.view === 'quick') { head.innerHTML = ''; list.innerHTML = quickHtml(); return; }
+        const tools = (extra) => '<div class="clp-tools">' + extra + '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-none">Untick all</button></div>';
+        if (S.view === 'review') {
+            const n = reviewSet().length;
+            head.innerHTML = '<div><h3 class="clp-pane-title">' + (S.rv === 'safe' ? 'Review before deleting' : esc(REVIEW_KINDS[S.rv])) + '</h3><p class="clp-hint">All ' + plural(n, 'prompt') + ' start ticked so you can decide on the whole group. Untick any you want to keep, then delete. Favourites and locked prompts are never here.</p></div>' +
+                tools('<button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all</button>');
+        } else if (S.view === 'sort') {
+            head.innerHTML = '<div><h3 class="clp-pane-title">Suggested categories</h3><p class="clp-hint">Worked out from your other prompts and plain keywords, no AI key needed. Change any category, untick any you do not want.</p></div>' +
+                tools('<button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all</button>');
+        } else if (S.view === 'bin') {
             head.innerHTML = '<div><h3 class="clp-pane-title">Recently deleted</h3><p class="clp-hint">Tick prompts to put them back. They are removed for good after ' + S.bin.days + ' days.</p></div>' +
-                '<div class="clp-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all</button><button type="button" class="btn btn-ghost btn-sm" data-act="pick-none">Clear</button></div>';
+                tools('<button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all</button>');
         } else {
             const g = group(S.view);
             const dup = !!(g && g.clusters);
             head.innerHTML = '<div><h3 class="clp-pane-title">' + esc(g.label) + '</h3><p class="clp-hint">' + esc(g.hint) + (g.partial ? ' Large library: only the first part was compared.' : '') + '</p></div>' +
-                '<div class="clp-tools">' + (dup ? '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-extras" title="In every set, tick all but the one worth keeping">Tick extra copies</button>' : '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all ' + g.count + '</button>') +
-                '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-none">Clear</button></div>';
+                tools(dup ? '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-extras" title="In every set, tick all but the one worth keeping">Tick extra copies</button>' : '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all ' + g.count + '</button>');
         }
+        const rows = rowsFor();
         if (!rows.length) {
             list.innerHTML = '<div class="clp-empty"><span class="material-symbols-outlined" aria-hidden="true">' + (S.view === 'bin' ? 'inventory_2' : 'check_circle') + '</span>' +
-                '<p>' + (S.view === 'bin' ? 'Nothing deleted recently.' : 'Nothing here. This list is clean.') + '</p></div>';
+                '<p>' + (S.view === 'bin' ? 'Nothing deleted recently.' : S.view === 'sort' ? 'No suggestions. Every prompt already has a category, or nothing matched.' : 'Nothing here. This list is clean.') + '</p></div>';
             return;
         }
         const slice = rows.slice(0, S.shown);
-        let html = '';
+        let html = '', lastCat = null;
         slice.forEach(r => {
-            if (r.kind === 'set') { html += '<div class="clp-set">Set ' + r.n + ' <span>' + r.size + ' prompts</span></div>'; return; }
+            if (r.kind === 'set') { html += '<div class="clp-set">Set ' + r.n + ' <span>' + plural(r.size, 'prompt') + '</span></div>'; return; }
             if (r.kind === 'bin') { html += binRow(r.e); return; }
-            html += promptRow(r.id);
+            if (r.kind === 'sort') {
+                const cat = S.sortCat[r.x.id] || r.x.category;
+                if (cat !== lastCat) { lastCat = cat; html += '<div class="clp-set">' + esc(cat) + ' <span>' + sortList().filter(y => (S.sortCat[y.id] || y.category) === cat).length + '</span></div>'; }
+                html += sortRow(r.x, cat); return;
+            }
+            html += promptRow(r.id, r.why);
         });
         if (rows.length > slice.length) html += '<button type="button" class="btn btn-ghost clp-more" data-act="more">Show ' + Math.min(PAGE, rows.length - slice.length) + ' more (' + (rows.length - slice.length) + ' left)</button>';
         list.innerHTML = html;
     }
 
-    function promptRow(id) {
+    function overviewHtml() {
+        const total = S.scan.total;
+        const safe = safeList();
+        const review = reviewList();
+        const copies = safe.filter(x => x.kind === 'copy').length;
+        const unfinished = safe.filter(x => x.kind === 'unfinished').length;
+        const sorts = sortList().length;
+        let h = '<div class="clp-ov">';
+        // step 1: the safe set
+        h += '<section class="clp-ov-block"><div class="clp-bigline">' + (safe.length
+            ? '<span class="clp-bignum">' + safe.length + '</span> of your ' + total.toLocaleString() + ' prompts look safe to remove'
+            : 'Nothing looks obviously safe to remove') + '</div>';
+        if (safe.length) {
+            h += '<ul class="clp-reasons">' +
+                (copies ? '<li><b>' + copies + '</b> extra ' + (copies === 1 ? 'copy' : 'copies') + '<span>Same text as another prompt. The best copy of each set stays.</span></li>' : '') +
+                (unfinished ? '<li><b>' + unfinished + '</b> empty or unfinished<span>No real text yet, or still called Untitled.</span></li>' : '') + '</ul>' +
+                '<div class="clp-ov-actions"><button type="button" class="btn btn-accent" data-act="start-review">Review ' + safe.length + ' and delete</button></div>' +
+                '<p class="clp-fine">You see every prompt before anything goes. Favourites and locked prompts are never included. Undo works for 15 seconds, then Recently deleted keeps them for ' + ((S.bin && S.bin.days) || 30) + ' days.</p>';
+        } else h += '<p class="clp-fine">Your copies and unfinished prompts are already tidy.</p>';
+        h += '</section>';
+        // step 2: worth a look
+        h += '<section class="clp-ov-block"><h3 class="clp-ov-h">Worth a look' + (review.length ? ' <span>' + review.length + '</span>' : '') + '</h3>';
+        if (review.length) {
+            h += '<ul class="clp-reasons">';
+            Object.keys(REVIEW_KINDS).forEach(k => {
+                const n = review.filter(x => x.kind === k).length;
+                if (n) h += '<li><b>' + n + '</b> ' + esc(REVIEW_KINDS[k].toLowerCase()) + '<button type="button" class="clp-link" data-rv="' + k + '">Review all ' + n + '</button><button type="button" class="clp-link" data-view="' + k + '">See list</button></li>';
+            });
+            h += '</ul><div class="clp-ov-actions"><button type="button" class="btn" data-act="start-quick">Go through ' + review.length + ' one at a time</button>' +
+                '<span class="clp-keys"><kbd>K</kbd> keep <kbd>D</kbd> delete <kbd>Z</kbd> back</span></div>' +
+                '<p class="clp-fine">Nothing is deleted while you decide. At the end you confirm once. Prompts you keep are not suggested again.</p>';
+        } else h += '<p class="clp-fine">Nothing else needs a decision.</p>';
+        h += '</section>';
+        // step 3: sort
+        h += '<section class="clp-ov-block"><h3 class="clp-ov-h">Tidy what stays' + (sorts ? ' <span>' + sorts + '</span>' : '') + '</h3>';
+        h += sorts ? '<p class="clp-fine clp-fine-lead"><b>' + sorts + '</b> prompts have no category. Suggestions are ready, worked out on this computer.</p><div class="clp-ov-actions"><button type="button" class="btn" data-view="sort">Review ' + sorts + ' suggestions</button></div>'
+            : '<p class="clp-fine">Every prompt has a category, or nothing matched well enough to suggest one.</p>';
+        h += '</section></div>';
+        return h;
+    }
+
+    function quickHtml() {
+        const q = S.q;
+        if (!q || !q.queue.length) return '<div class="clp-empty"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span><p>Nothing to go through.</p></div>';
+        if (q.i >= q.queue.length) {
+            const n = S.picked.size;
+            return '<div class="clp-empty clp-done"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><h3>All ' + q.queue.length + ' checked</h3>' +
+                '<p>' + (n ? n + ' marked to delete, ' + (q.queue.length - n) + ' kept.' : 'You kept all of them.') + '</p>' +
+                '<div class="clp-ov-actions">' + (n ? '<button type="button" class="btn btn-danger" data-act="delete">Delete ' + n + '</button>' : '') + '<button type="button" class="btn btn-ghost" data-act="q-back">Go back one</button></div></div>';
+        }
+        const x = q.queue[q.i];
+        const p = item(x.id) || {};
+        const ref = x.ref && item(x.ref);
+        const body = S.full[x.id] != null ? S.full[x.id] : p.snippet;
+        const marked = S.picked.has(x.id);
+        return '<div class="clp-q">' +
+            '<div class="clp-q-top"><span class="clp-q-count">' + (q.i + 1) + ' of ' + q.queue.length + '</span><span class="clp-q-bar"><i style="width:' + Math.round(q.i / q.queue.length * 100) + '%"></i></span></div>' +
+            '<div class="clp-q-why"><span class="material-symbols-outlined" aria-hidden="true">info</span>' + esc(whyText(x)) + '</div>' +
+            '<h3 class="clp-q-title">' + esc(p.title || 'Untitled') + '</h3>' +
+            '<div class="clp-q-text">' + esc(body) + '</div>' +
+            '<div class="clp-meta">' + esc((p.use_count ? 'Used ' + plural(p.use_count, 'time') + (p.last_used ? ', last ' + ago(p.last_used) : '') : 'Never used') + '  \u00b7  Saved ' + ago(p.created_at)) + '</div>' +
+            (ref ? '<div class="clp-q-ref"><b>Kept instead:</b> ' + esc(ref.title) + '<span>' + esc(ref.snippet) + '</span></div>' : '') +
+            '<div class="clp-q-actions"><button type="button" class="btn btn-ghost" data-act="q-keep"><kbd>K</kbd> Keep</button>' +
+            '<button type="button" class="btn btn-danger-soft" data-act="q-del"><kbd>D</kbd> Delete</button>' +
+            '<button type="button" class="btn btn-ghost" data-act="q-back"' + (q.i ? '' : ' disabled') + '><kbd>Z</kbd> Back</button></div>' +
+            (marked ? '<div class="clp-fine">Marked to delete. You confirm at the end.</div>' : '') + '</div>';
+    }
+
+    function promptRow(id, why) {
         const p = item(id);
         if (!p) return '';
         const ok = tickable(id);
         const open = S.expanded.has(id);
         const meta = [];
-        meta.push(p.use_count ? 'Used ' + p.use_count + (p.use_count === 1 ? ' time' : ' times') + (p.last_used ? ', last ' + ago(p.last_used) : '') : 'Never used');
+        meta.push(p.use_count ? 'Used ' + plural(p.use_count, 'time') + (p.last_used ? ', last ' + ago(p.last_used) : '') : 'Never used');
         meta.push('Saved ' + ago(p.created_at));
         const full = open ? (S.full[id] != null ? S.full[id] : p.snippet) : p.snippet;
         return '<div class="clp-row' + (S.picked.has(id) ? ' is-picked' : '') + (ok ? '' : ' is-held') + '" data-id="' + id + '">' +
@@ -179,9 +295,19 @@
             '<div class="clp-body"><div class="clp-line"><span class="clp-name">' + esc(p.title) + '</span>' +
             (p.favourite ? '<span class="clp-badge clp-badge-fav"><span class="material-symbols-outlined" aria-hidden="true">favorite</span>Favourite</span>' : '') +
             (p.locked ? '<span class="clp-badge"><span class="material-symbols-outlined" aria-hidden="true">lock</span>Locked</span>' : '') + '</div>' +
+            (why ? '<div class="clp-why">' + esc(why) + '</div>' : '') +
             '<div class="clp-snip' + (open ? ' is-open' : '') + '">' + esc(full) + '</div>' +
-            '<div class="clp-meta">' + esc(meta.join('  ·  ')) + '</div></div>' +
+            '<div class="clp-meta">' + esc(meta.join('  \u00b7  ')) + '</div></div>' +
             '<button type="button" class="icon-btn clp-peek" data-peek="' + id + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide' : 'Show') + ' full text"><span class="material-symbols-outlined" aria-hidden="true">' + (open ? 'unfold_less' : 'unfold_more') + '</span></button></div>';
+    }
+
+    function sortRow(x, cat) {
+        const cats = Array.from(new Set(sortList().map(y => y.category).concat(Object.values(S.sortCat)))).sort();
+        return '<div class="clp-row' + (S.picked.has(x.id) ? ' is-picked is-good' : '') + '" data-id="' + x.id + '">' +
+            '<label class="clp-check"><input type="checkbox" data-pick="' + x.id + '"' + (S.picked.has(x.id) ? ' checked' : '') + ' aria-label="Apply to ' + esc(x.title) + '"></label>' +
+            '<div class="clp-body"><div class="clp-line"><span class="clp-name">' + esc(x.title) + '</span></div>' +
+            '<div class="clp-why">' + esc(x.why) + '</div><div class="clp-snip">' + esc(x.snippet) + '</div></div>' +
+            '<select class="clp-cat" data-cat="' + x.id + '" aria-label="Category for ' + esc(x.title) + '">' + cats.map(c => '<option' + (c === cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>';
     }
 
     function binRow(e) {
@@ -195,36 +321,47 @@
     function renderFoot() {
         const foot = root.querySelector('#clpFoot');
         const n = S.picked.size;
+        const note = t => '<span class="clp-note">' + t + '</span><span class="clp-spacer"></span>';
         if (S.undo) {
-            foot.innerHTML = '<span class="clp-note"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + S.undo.count + ' prompt' + (S.undo.count === 1 ? '' : 's') + ' deleted.</span>' +
-                '<span class="clp-spacer"></span><button type="button" class="btn btn-ghost" data-act="undo">Undo</button>';
+            foot.innerHTML = '<span class="clp-note"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + plural(S.undo.count, 'prompt') + ' deleted.</span><span class="clp-spacer"></span><button type="button" class="btn btn-ghost" data-act="undo">Undo</button>';
+            return;
+        }
+        if (S.undoSort) {
+            foot.innerHTML = '<span class="clp-note"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + plural(S.undoSort.applied.length, 'prompt') + ' sorted into categories.</span><span class="clp-spacer"></span><button type="button" class="btn btn-ghost" data-act="undo-sort">Undo</button>';
+            return;
+        }
+        if (S.view === 'overview') { foot.innerHTML = note('Nothing is deleted until you confirm it.'); return; }
+        if (S.view === 'sort') {
+            foot.innerHTML = note(n ? plural(n, 'prompt') + ' will get the category shown. You can undo.' : 'Tick prompts to sort them') +
+                '<button type="button" class="btn btn-accent" data-act="apply-sort"' + (n && !S.busy ? '' : ' disabled') + '>Apply' + (n ? ' ' + n : '') + '</button>';
             return;
         }
         if (S.view === 'bin') {
             if (S.confirm) {
-                foot.innerHTML = '<span class="clp-note">Remove ' + (n || 'all') + ' for good? This cannot be undone.</span><span class="clp-spacer"></span>' +
+                foot.innerHTML = note('Remove ' + (n || 'all') + ' for good? This cannot be undone.') +
                     '<button type="button" class="btn btn-ghost" data-act="cancel">Cancel</button><button type="button" class="btn btn-danger" data-act="purge-yes">Remove for good</button>';
                 return;
             }
-            foot.innerHTML = '<span class="clp-note">' + (n ? n + ' ticked' : 'Tick prompts to restore them') + '</span><span class="clp-spacer"></span>' +
+            foot.innerHTML = note(n ? n + ' ticked' : 'Tick prompts to restore them') +
                 (S.bin && S.bin.items.length ? '<button type="button" class="btn btn-ghost" data-act="purge">' + (n ? 'Remove ticked for good' : 'Empty bin') + '</button>' : '') +
                 '<button type="button" class="btn btn-accent" data-act="restore"' + (n && !S.busy ? '' : ' disabled') + '>Restore' + (n ? ' ' + n : '') + '</button>';
             return;
         }
         if (S.confirm) {
-            foot.innerHTML = '<span class="clp-note">Delete ' + n + ' prompt' + (n === 1 ? '' : 's') + '? You can restore them for ' + ((S.bin && S.bin.days) || 30) + ' days.</span><span class="clp-spacer"></span>' +
+            foot.innerHTML = note('Delete ' + plural(n, 'prompt') + '? You can restore them for ' + ((S.bin && S.bin.days) || 30) + ' days.') +
                 '<button type="button" class="btn btn-ghost" data-act="cancel">Cancel</button><button type="button" class="btn btn-danger" data-act="delete-yes"' + (S.busy ? ' disabled' : '') + '>Delete ' + n + '</button>';
             return;
         }
-        foot.innerHTML = '<span class="clp-note">' + (n ? n + ' ticked' : 'Tick prompts to delete them') + '</span><span class="clp-spacer"></span>' +
+        if (S.view === 'quick') {
+            foot.innerHTML = note(n ? n + ' marked to delete' : 'Nothing marked yet') + '<button type="button" class="btn btn-danger" data-act="delete"' + (n ? '' : ' disabled') + '>Delete' + (n ? ' ' + n : '') + '</button>';
+            return;
+        }
+        foot.innerHTML = note(n ? n + ' ticked' : (S.view === 'review' ? 'Everything is unticked' : 'Tick prompts to delete them')) +
             '<button type="button" class="btn btn-danger" data-act="delete"' + (n ? '' : ' disabled') + '>Delete' + (n ? ' ' + n : '') + '</button>';
     }
 
-    function pickOnly(id, on) { if (on) S.picked.add(id); else S.picked.delete(id); }
-
-    function orderedIds() {
-        return rowsFor().filter(r => r.kind === 'row' || r.kind === 'bin').slice(0, S.shown).map(r => r.kind === 'row' ? r.id : r.e.id);
-    }
+    /* ---------- ticking ---------- */
+    function orderedIds() { return rowsFor().slice(0, S.shown).map(rowId).filter(id => id != null); }
 
     function paintPicks() {
         root.querySelectorAll('.clp-row').forEach(row => {
@@ -238,16 +375,72 @@
     }
 
     function onChange(e) {
+        const sel = e.target.closest('select[data-cat]');
+        if (sel) { S.sortCat[Number(sel.dataset.cat)] = sel.value; renderPane(); return; }
         const cb = e.target.closest('input[data-pick]');
         if (!cb) return;
         const id = Number(cb.dataset.pick);
         const ids = orderedIds();
         if (S.shift && S.last != null && ids.includes(S.last)) {
             const a = ids.indexOf(S.last), b = ids.indexOf(id);
-            ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(i => { if (S.view === 'bin' || tickable(i)) pickOnly(i, cb.checked); });
-        } else pickOnly(id, cb.checked);
+            ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(i => { if (canTick(i)) (cb.checked ? S.picked.add(i) : S.picked.delete(i)); });
+        } else (cb.checked ? S.picked.add(id) : S.picked.delete(id));
         S.last = id; S.confirm = false;
         paintPicks();
+    }
+
+    function goView(v) {
+        S.view = v; S.picked.clear(); S.confirm = false; S.shown = PAGE; S.last = null; S.expanded.clear();
+        if (v === 'review') reviewSet().forEach(x => { if (tickable(x.id)) S.picked.add(x.id); });
+        if (v === 'sort') sortList().forEach(x => S.picked.add(x.id));
+        render();
+    }
+
+    function startQuick() {
+        const queue = reviewList();
+        S.q = { queue, i: 0, trail: [] };
+        S.view = 'quick'; S.picked.clear(); S.confirm = false;
+        render();
+        loadFull(queue[0]);
+    }
+
+    function loadFull(x) {
+        if (!x || S.full[x.id] != null) return;
+        call('/prompts/' + x.id).then(p => { S.full[x.id] = (p.content || '').slice(0, 4000); if (S.open && S.view === 'quick' && S.q && S.q.queue[S.q.i] === x) renderPane(); }).catch(() => { /* keep the snippet */ });
+    }
+
+    function qStep(action) {
+        const q = S.q;
+        if (!q || q.i >= q.queue.length) return;
+        const x = q.queue[q.i];
+        if (action === 'keep') { S.kept.add(x.id); keptSet(S.kept); S.picked.delete(x.id); }
+        else S.picked.add(x.id);
+        q.trail.push({ id: x.id, action });
+        q.i += 1;
+        S.confirm = false;
+        renderPane(); renderFoot();
+        loadFull(q.queue[q.i]);
+    }
+
+    function qBack() {
+        const q = S.q;
+        if (!q || !q.trail.length) return;
+        const last = q.trail.pop();
+        if (last.action === 'keep') { S.kept.delete(last.id); keptSet(S.kept); } else S.picked.delete(last.id);
+        q.i = Math.max(0, q.i - 1);
+        S.confirm = false;
+        renderPane(); renderFoot();
+    }
+
+    function onKey(e) {
+        if (!S.open) return;
+        if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+        if (S.view !== 'quick' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target.closest && e.target.closest('input, select, textarea')) return;
+        const k = e.key.toLowerCase();
+        if (k === 'k' || k === 'arrowright') { e.preventDefault(); qStep('keep'); }
+        else if (k === 'd' || k === 'arrowleft') { e.preventDefault(); qStep('delete'); }
+        else if (k === 'z' || k === 'backspace') { e.preventDefault(); qBack(); }
     }
 
     async function onClick(e) {
@@ -256,26 +449,34 @@
         if (cb) { S.shift = e.shiftKey; return; }
         if (e.target.closest('#clpClose')) { close(); return; }
         const v = e.target.closest('[data-view]');
-        if (v) { S.view = v.dataset.view; S.picked.clear(); S.confirm = false; S.shown = PAGE; S.last = null; S.expanded.clear(); render(); return; }
+        if (v) { goView(v.dataset.view); return; }
+        const rv = e.target.closest('[data-rv]');
+        if (rv) { S.rv = rv.dataset.rv; goView('review'); return; }
         const peek = e.target.closest('[data-peek]');
         if (peek) { await togglePeek(Number(peek.dataset.peek)); return; }
         const a = e.target.closest('[data-act]');
         if (!a) return;
         const act = a.dataset.act;
         if (act === 'more') { S.shown += PAGE; renderPane(); return; }
+        if (act === 'start-review') { S.rv = 'safe'; goView('review'); return; }
+        if (act === 'start-quick') { startQuick(); return; }
+        if (act === 'q-keep') { qStep('keep'); return; }
+        if (act === 'q-del') { qStep('delete'); return; }
+        if (act === 'q-back') { qBack(); return; }
         if (act === 'pick-none') { S.picked.clear(); S.confirm = false; paintPicks(); return; }
         if (act === 'pick-all') {
-            rowsFor().forEach(r => { const id = r.kind === 'row' ? r.id : r.kind === 'bin' ? r.e.id : null; if (id != null && (S.view === 'bin' || tickable(id))) S.picked.add(id); });
+            rowsFor().forEach(r => { const id = rowId(r); if (id != null && canTick(id)) S.picked.add(id); });
             S.confirm = false; paintPicks(); return;
         }
         if (act === 'pick-extras') { pickExtras(); return; }
-        if (act === 'delete') { S.confirm = true; renderFoot(); return; }
-        if (act === 'purge') { S.confirm = true; renderFoot(); return; }
+        if (act === 'delete' || act === 'purge') { S.confirm = true; renderFoot(); return; }
         if (act === 'cancel') { S.confirm = false; renderFoot(); return; }
         if (act === 'delete-yes') { await doDelete(); return; }
         if (act === 'undo') { await doUndo(); return; }
         if (act === 'restore') { await doRestore(); return; }
         if (act === 'purge-yes') { await doPurge(); return; }
+        if (act === 'apply-sort') { await doSort(); return; }
+        if (act === 'undo-sort') { await doUndoSort(); return; }
     }
 
     async function togglePeek(id) {
@@ -302,6 +503,7 @@
         S.confirm = false; paintPicks();
     }
 
+    /* ---------- actions ---------- */
     async function reloadLibrary(deletedIds) {
         const b = bridge();
         if (!b) return;
@@ -313,6 +515,13 @@
         } catch (e) { /* the library list refreshes on its next load */ }
     }
 
+    function armUndo(kind, data) {
+        S.undo = null; S.undoSort = null;
+        S[kind] = data;
+        clearTimeout(undoTimer);
+        undoTimer = setTimeout(() => { S.undo = null; S.undoSort = null; if (S.open) renderFoot(); }, 15000);
+    }
+
     async function doDelete() {
         if (S.busy || !S.picked.size) return;
         const ids = Array.from(S.picked);
@@ -321,12 +530,9 @@
             const res = await call('/cleanup/delete', { method: 'POST', body: { ids } });
             S.picked.clear(); S.confirm = false;
             const skipped = (res.skipped_favourite || []).length + (res.skipped_locked || []).length;
-            if (skipped) toast(skipped + ' favourite or locked prompt' + (skipped === 1 ? ' was' : 's were') + ' kept', 'warning');
-            if (res.deleted.length) {
-                S.undo = { batch: res.batch, count: res.deleted.length };
-                clearTimeout(undoTimer);
-                undoTimer = setTimeout(() => { S.undo = null; if (S.open) renderFoot(); }, 15000);
-            }
+            if (skipped) toast(plural(skipped, 'favourite or locked prompt') + (skipped === 1 ? ' was' : ' were') + ' kept', 'warning');
+            if (res.deleted.length) armUndo('undo', { batch: res.batch, count: res.deleted.length });
+            S.view = 'overview'; S.q = null;
             await Promise.all([reloadLibrary(res.deleted), refresh()]);
         } catch (e) { toast(e.message || 'Could not delete', 'error'); }
         S.busy = false; render();
@@ -337,7 +543,7 @@
         const batch = S.undo.batch;
         try {
             const res = await call('/cleanup/restore', { method: 'POST', body: { batch } });
-            toast(res.restored.length + ' prompt' + (res.restored.length === 1 ? '' : 's') + ' restored');
+            toast(plural(res.restored.length, 'prompt') + ' restored');
         } catch (e) { toast(e.message || 'Could not undo', 'error'); }
         clearTimeout(undoTimer); S.undo = null;
         await Promise.all([reloadLibrary(), refresh()]);
@@ -348,7 +554,7 @@
         S.busy = true; renderFoot();
         try {
             const res = await call('/cleanup/restore', { method: 'POST', body: { ids: Array.from(S.picked) } });
-            toast(res.restored.length + ' prompt' + (res.restored.length === 1 ? '' : 's') + ' restored');
+            toast(plural(res.restored.length, 'prompt') + ' restored');
             S.picked.clear();
             await Promise.all([reloadLibrary(), refresh()]);
         } catch (e) { toast(e.message || 'Could not restore', 'error'); }
@@ -361,6 +567,30 @@
             S.picked.clear(); S.confirm = false;
             await refresh();
         } catch (e) { toast(e.message || 'Could not empty the bin', 'error'); }
+    }
+
+    async function doSort() {
+        if (S.busy || !S.picked.size) return;
+        const assignments = sortList().filter(x => S.picked.has(x.id)).map(x => ({ id: x.id, categories: [S.sortCat[x.id] || x.category] }));
+        S.busy = true; renderFoot();
+        try {
+            const res = await call('/cleanup/categorise', { method: 'POST', body: { assignments } });
+            S.picked.clear(); S.sortCat = {};
+            if (res.applied.length) armUndo('undoSort', { applied: res.applied });
+            S.view = 'overview';
+            await Promise.all([reloadLibrary(), refresh()]);
+        } catch (e) { toast(e.message || 'Could not sort', 'error'); }
+        S.busy = false; render();
+    }
+
+    async function doUndoSort() {
+        if (!S.undoSort) return;
+        try {
+            await call('/cleanup/categorise', { method: 'POST', body: { only_empty: false, assignments: S.undoSort.applied.map(a => ({ id: a.id, categories: a.before })) } });
+            toast('Categories put back');
+        } catch (e) { toast(e.message || 'Could not undo', 'error'); }
+        clearTimeout(undoTimer); S.undoSort = null;
+        await Promise.all([reloadLibrary(), refresh()]);
     }
 
     window.PL_openCleanup = open;

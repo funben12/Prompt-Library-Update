@@ -2350,13 +2350,86 @@ def _cleanup_near_clusters(rows, threshold=0.85, limit=2500, budget=4.0):
         clusters.setdefault(find(key), []).append(key)
     return [sorted(c) for c in clusters.values() if len(c) > 1], complete and len(rows) <= limit
 
+# Category suggestions that need no AI key: closest categorised prompt by word overlap, then a few plain keyword rules
+_CLEANUP_RULES = {
+    'Email': ['email', 'subject line', 'dear', 'inbox', 'reply to'],
+    'Code': ['code', 'function', 'bug', 'python', 'sql', 'javascript', 'regex', 'api', 'refactor', 'debug', 'script'],
+    'Marketing': ['marketing', 'campaign', 'headline', 'seo', 'advert', 'slogan', 'brand', 'landing page', 'social media'],
+    'Research': ['research', 'summarise', 'summarize', 'findings', 'sources', 'compare'],
+    'Teaching': ['lesson', 'quiz', 'syllabus', 'teach', 'student', 'exercise'],
+    'Writing': ['rewrite', 'proofread', 'essay', 'story', 'tone', 'edit this', 'draft'],
+    'Business': ['invoice', 'budget', 'contract', 'proposal', 'meeting', 'report', 'pricing'],
+}
+
+def _cleanup_sort_suggestions(rows, items):
+    def cats(r):
+        keys = r.keys()
+        return _normalise_list(r['categories'] if 'categories' in keys and r['categories'] else (r['category'] if 'category' in keys else ''))
+    def words(r):
+        return set(re.findall(r'\w+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower()))
+    done = [(words(r), cats(r)[0], r['title']) for r in rows[:1500] if cats(r)]
+    known = {c.lower(): c for _, c, _ in done}
+    out = []
+    started = time.time()
+    for r in rows:
+        if cats(r) or items[r['id']]['locked']:
+            continue
+        w = words(r)
+        pick = None
+        if len(w) >= 5 and time.time() - started < 3.0:
+            top = (0.0, None, None)
+            for dw, cat, title in done:
+                inter = len(w & dw)
+                score = inter / (len(w) + len(dw) - inter) if inter else 0.0
+                if score > top[0]:
+                    top = (score, cat, title)
+            if top[0] >= 0.18:
+                pick = (top[1], 'Similar to \u201c%s\u201d' % (top[2] or 'Untitled'))
+        if not pick:
+            text = ' ' + ' '.join(re.findall(r'[a-z]+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower())) + ' '
+            best_hits, best_rule = 0, None
+            for name, keys in _CLEANUP_RULES.items():
+                hits = [k for k in keys if ' ' + k + ' ' in text]
+                if len(hits) > best_hits:
+                    best_hits, best_rule = len(hits), (name, hits[0])
+            if best_rule:
+                pick = (known.get(best_rule[0].lower(), best_rule[0]), 'Mentions \u201c%s\u201d' % best_rule[1])
+        if pick:
+            out.append({'id': r['id'], 'title': items[r['id']]['title'], 'snippet': items[r['id']]['snippet'], 'category': pick[0], 'why': pick[1]})
+    return out
+
+@app.route('/api/cleanup/categorise', methods=['POST'])
+def cleanup_categorise():
+    body = _json_body()
+    work = body.get('assignments') or []
+    only_empty = body.get('only_empty', True)
+    conn = get_db()
+    applied = []
+    try:
+        for a in work:
+            pid = a.get('id')
+            row = conn.execute('SELECT * FROM prompts WHERE id=?', (pid,)).fetchone()
+            if not row:
+                continue
+            keys = row.keys()
+            before = _normalise_list(row['categories'] if row['categories'] else (row['category'] if 'category' in keys else ''))
+            if only_empty and before:
+                continue
+            conn.execute('UPDATE prompts SET categories=? WHERE id=?', (_list_for_db(_normalise_list(a.get('categories') or [])), pid))
+            applied.append({'id': pid, 'before': before})
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': 'Could not sort: %s' % e}), 500
+    finally:
+        conn.close()
+    return jsonify({'applied': applied})
+
 @app.route('/api/cleanup/scan', methods=['GET'])
 def cleanup_scan():
     conn = get_db()
     try:
-        rows = conn.execute(
-            'SELECT id, title, content, created_at, updated_at, last_used, use_count, is_favorite FROM prompts'
-        ).fetchall()
+        rows = conn.execute('SELECT * FROM prompts').fetchall()
     finally:
         conn.close()
     protected = _locked_prompt_ids()
@@ -2393,7 +2466,37 @@ def cleanup_scan():
         {'key': 'unfinished', 'label': 'Empty or unfinished', 'hint': 'No real text yet, or still called Untitled.', 'ids': flat(unfinished), 'count': len(unfinished)},
     ]
     used = {i for g in groups for i in (g.get('ids') or [x for c in g.get('clusters', []) for x in c])}
-    return jsonify({'total': len(rows), 'groups': groups, 'prompts': {str(i): items[i] for i in used}})
+    # one-click suggestions: safe to remove (extra copies, unfinished) and worth a look (the rest)
+    byid = {r['id']: r for r in rows}
+    def held(i):
+        return items[i]['favourite'] or items[i]['locked']
+    def best(ids):
+        return min(ids, key=lambda i: (not items[i]['favourite'], not items[i]['locked'], -items[i]['use_count'], str(items[i]['created_at'])))
+    safe, seen = [], set()
+    for c in exact:
+        keep = best(c)
+        for i in c:
+            if i != keep and not held(i) and i not in seen:
+                safe.append({'id': i, 'kind': 'copy', 'ref': keep}); seen.add(i)
+    for i in unfinished:
+        if not held(i) and i not in seen:
+            safe.append({'id': i, 'kind': 'unfinished'}); seen.add(i)
+    review = []
+    for c in near:
+        keep = best(c)
+        for i in c:
+            if i != keep and not held(i) and i not in seen:
+                review.append({'id': i, 'kind': 'near', 'ref': keep}); seen.add(i)
+    for kind, ids in (('dormant', dormant), ('unused', unused)):
+        for i in ids:
+            if not held(i) and i not in seen:
+                review.append({'id': i, 'kind': kind}); seen.add(i)
+    sort = _cleanup_sort_suggestions(rows, items)
+    need = {x['id'] for x in safe + review} | {x['ref'] for x in safe + review if x.get('ref')}
+    for i in need:
+        used.add(i)
+    return jsonify({'total': len(rows), 'groups': groups, 'prompts': {str(i): items[i] for i in used},
+                    'safe': safe, 'review': review, 'sort': sort})
 
 @app.route('/api/cleanup/delete', methods=['POST'])
 def cleanup_delete():
