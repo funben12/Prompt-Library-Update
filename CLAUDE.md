@@ -291,6 +291,12 @@ A Pro workspace in the launcher's Build list. A prompt studio for meta, modular,
 
 ---
 
+## Prompt Components simple view
+
+The default view of `#componentsWorkspace` lives in `static/components-simple.js` and `components-simple.css` (ids and classes `pcs-`, every rule under `#componentsWorkspace`, tokens only). It reads and writes the free canvas block list through `window.PL_pcw` in `app.js`, so keep both views working together. Cache busting is by hand (`?v=` in `index.html`, two places). The old screen is archived in `_archive/components-screen-2026-12-31/`.
+
+---
+
 ## Working with Eugene
 
 1. **Design system:** colours, fonts and theme stay as they are in every task unless Eugene asks for that change himself. When a change affects the whole app, say so plainly before and after.
