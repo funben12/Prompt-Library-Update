@@ -51,6 +51,28 @@
     // Workspaces opened by function name that do not follow openXWorkspace to #xWorkspace.
     const ROOT_OVERRIDE = { openForkWorkstation: '#forkWorkstation', openPromptForkingWorkspace: '#forkWorkstation' };
 
+    // The four rewriting tools became one workspace. Anything saved against an old id now points at Rewrite (and at the matching tab).
+    const MERGED_INTO = 'openRewriteWorkspace';
+    const MERGED_MODE = { openSimplifyWorkspace: 'shorten', openToneWorkspace: 'tone', openTranslateWorkspace: 'translate', openAdapterWorkspace: 'adapt' };
+    const isMerged = id => Object.prototype.hasOwnProperty.call(MERGED_MODE, id);
+    function migrateIds(o) {
+        const fix = list => list.map(x => (typeof x === 'string' && isMerged(x) ? MERGED_INTO : x)).filter((x, i, all) => all.indexOf(x) === i);
+        o.favourites = fix(o.favourites);
+        const seen = {};
+        o.recent = o.recent.map(r => (r && isMerged(r.id) ? Object.assign({}, r, { id: MERGED_INTO }) : r)).filter(r => r && !seen[r.id] && (seen[r.id] = 1));
+        Object.keys(MERGED_MODE).forEach(old => {
+            if (!o.assign[old]) return;
+            if (!o.assign[MERGED_INTO]) o.assign[MERGED_INTO] = o.assign[old];
+            delete o.assign[old];
+        });
+        return o;
+    }
+    // A starred or recent old tool tells Rewrite which tab to open on, once, when nothing was chosen there yet.
+    function seedRewriteMode(ids) {
+        const old = (ids || []).find(isMerged);
+        try { if (old && !localStorage.getItem('pl.rewrite.v1')) localStorage.setItem('pl.rewrite.v1', JSON.stringify({ mode: MERGED_MODE[old] })); } catch (e) { /* the tab choice is a convenience */ }
+    }
+
     let store = null;
     let cache = null;
     let last = null;
@@ -63,7 +85,8 @@
         ['categories', 'tags', 'folders', 'favourites', 'recent'].forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
         if (!o.assign || typeof o.assign !== 'object') o.assign = {};
         if (!o.ui || typeof o.ui !== 'object') o.ui = {};
-        return o;
+        seedRewriteMode(o.favourites.concat(o.recent.map(x => x && x.id)));
+        return migrateIds(o);
     }
     function load() {
         if (store) return store;
@@ -118,7 +141,8 @@
             if (raw === null || raw === undefined) { if (s.favourites.length) mirrorFavs(); return; }
             let ids; try { ids = JSON.parse(raw); } catch (e) { return; }
             if (!Array.isArray(ids)) return;
-            const next = ids.filter(x => typeof x === 'string');
+            seedRewriteMode(ids);
+            const next = migrateIds({ favourites: ids.filter(x => typeof x === 'string'), recent: [], assign: {} }).favourites;
             if (JSON.stringify(next) === JSON.stringify(s.favourites) || s.at) return;
             s.favourites = next;
             emit('fav');

@@ -1,0 +1,218 @@
+<!-- ============================================================
+     WORKSPACE: Model Adapter  [PRO]
+     data-view="adapter"
+     ============================================================ -->
+<div id="adapterWorkspace" role="dialog" aria-modal="true" aria-label="Model Adapter">
+  <div class="ws-header">
+    <div class="ws-header-left">
+      <span class="material-symbols-outlined ws-header-icon">sync_alt</span>
+      <div>
+        <h2 class="ws-title">Model Adapter</h2>
+        <p class="ws-subtitle">Rewrite a prompt to suit a different AI provider's conventions.</p>
+      </div>
+    </div>
+    <div class="ws-header-actions">
+      <button class="icon-btn" id="closeAdapterBtn" aria-label="Close Model Adapter"><span class="material-symbols-outlined">close</span></button>
+    </div>
+  </div>
+  <div class="ws-body pfe-body">
+    <div class="opt-section-label">Prompt to Adapt <span class="hint" style="text-transform:none;font-weight:400;">(required)</span></div>
+    <textarea id="maPromptInput" class="forge-input" rows="8" placeholder="Paste the existing prompt here — written for whatever provider it currently targets..."></textarea>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-3);">Target Provider</div>
+    <select id="maProviderSelect" class="form-input">
+      <option value="openai">OpenAI</option>
+      <option value="anthropic">Anthropic</option>
+      <option value="gemini">Gemini</option>
+      <option value="openrouter">Open Router</option>
+      <option value="mistral">Mistral</option>
+      <option value="groq">Groq</option>
+      <option value="deepseek">DeepSeek</option>
+      <option value="xai">xAI (Grok)</option>
+      <option value="cohere">Cohere</option>
+      <option value="perplexity">Perplexity</option>
+      <option value="azure_openai">Azure OpenAI</option>
+      <option value="meta_llama">Meta (Llama)</option>
+      <option value="amazon_bedrock">Amazon Bedrock</option>
+      <option value="together_ai">Together AI</option>
+      <option value="fireworks_ai">Fireworks AI</option>
+    </select>
+    <p class="hint">Same provider list as Settings — the prompt is rewritten to suit that provider's known conventions.</p>
+
+    <div class="opt-actions" style="margin-top:var(--sp-2);">
+      <button class="btn btn-accent" id="maRunBtn"><span class="material-symbols-outlined">sync_alt</span> Adapt Prompt</button>
+    </div>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-4);">Adapted Prompt</div>
+    <div class="opt-output" id="maOutput"><span class="hint">Paste a prompt above, pick a target provider, and click <strong>Adapt Prompt</strong> — the rewritten prompt appears here.</span></div>
+
+    <div class="opt-section-label" id="maChangesLabel" style="margin-top:var(--sp-3);" hidden>What Changed</div>
+    <div class="pfe-why" id="maChanges" hidden></div>
+
+    <div class="opt-actions" id="maOutputActions" style="display:none;margin-top:var(--sp-2);">
+      <button class="btn btn-ghost" id="maCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
+      <button class="btn btn-accent" id="maSaveBtn"><span class="material-symbols-outlined">save</span> Save to Library</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     WORKSPACE: Prompt Simplifier  [PRO]
+     data-view="simplify"
+     ============================================================ -->
+<div id="simplifyWorkspace" role="dialog" aria-modal="true" aria-label="Prompt Simplifier">
+  <div class="ws-header">
+    <div class="ws-header-left">
+      <span class="material-symbols-outlined ws-header-icon">compress</span>
+      <div>
+        <h2 class="ws-title">Prompt Simplifier</h2>
+        <p class="ws-subtitle">Trim a bloated prompt down to the essentials. Same behaviour, fewer words.</p>
+      </div>
+    </div>
+    <div class="ws-header-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-ctx-pick="last" data-ctx-default="#simpPromptInput" title="Context Bank: insert a saved context block at the cursor"><span class="material-symbols-outlined">database</span> Context</button>
+      <button class="icon-btn" id="closeSimplifyBtn" aria-label="Close Prompt Simplifier"><span class="material-symbols-outlined">close</span></button>
+    </div>
+  </div>
+  <div class="ws-body pfe-body">
+    <div class="opt-section-label">Prompt to Simplify <span class="hint" style="text-transform:none;font-weight:400;">(required)</span></div>
+    <textarea id="simpPromptInput" class="forge-input" rows="8" placeholder="Paste the bloated or over-engineered prompt here..."></textarea>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-3);">Trim Level</div>
+    <div class="simp-level-group" id="simpLevelGroup">
+      <button type="button" class="simp-level-btn" data-level="light">Light</button>
+      <button type="button" class="simp-level-btn active" data-level="balanced">Balanced</button>
+      <button type="button" class="simp-level-btn" data-level="aggressive">Aggressive</button>
+    </div>
+    <p class="hint">How much to cut — behaviour stays identical at every level, only the wording changes.</p>
+
+    <div class="opt-actions" style="margin-top:var(--sp-2);">
+      <button class="btn btn-accent" id="simpRunBtn"><span class="material-symbols-outlined">compress</span> Simplify</button>
+    </div>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-4);">Simplified Prompt</div>
+    <div class="opt-output" id="simpOutput"><span class="hint">Paste a prompt above, pick a trim level, and click <strong>Simplify</strong> — the shortened prompt appears here.</span></div>
+
+    <div class="opt-section-label" id="simpStatsLabel" style="margin-top:var(--sp-3);" hidden>Before / After</div>
+    <div class="pfe-why" id="simpStats" hidden></div>
+
+    <div class="opt-section-label" id="simpChangesLabel" style="margin-top:var(--sp-3);" hidden>What Was Cut</div>
+    <div class="pfe-why" id="simpChanges" hidden></div>
+
+    <div class="opt-actions" id="simpOutputActions" style="display:none;margin-top:var(--sp-2);">
+      <button class="btn btn-ghost" id="simpCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
+      <button class="btn btn-accent" id="simpSaveBtn"><span class="material-symbols-outlined">save</span> Save to Library</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     WORKSPACE: Tone & Style Rewriter  [PRO]
+     data-view="tone"
+     Rewrites a prompt's tone/register while preserving its exact
+     intent, instructions, and constraints.
+     ============================================================ -->
+<div id="toneWorkspace" role="dialog" aria-modal="true" aria-label="Tone & Style Rewriter">
+  <div class="ws-header">
+    <div class="ws-header-left">
+      <span class="material-symbols-outlined ws-header-icon">tune</span>
+      <div>
+        <h2 class="ws-title">Tone &amp; Style Rewriter</h2>
+        <p class="ws-subtitle">Shift a prompt's register without changing what it asks for.</p>
+      </div>
+    </div>
+    <div class="ws-header-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-ctx-pick="last" data-ctx-default="#tonePromptInput" title="Context Bank: insert a saved context block at the cursor"><span class="material-symbols-outlined">database</span> Context</button>
+      <button class="icon-btn" id="closeToneBtn" aria-label="Close Tone &amp; Style Rewriter"><span class="material-symbols-outlined">close</span></button>
+    </div>
+  </div>
+  <div class="ws-body pfe-body">
+    <div class="opt-section-label">Prompt to Rewrite <span class="hint" style="text-transform:none;font-weight:400;">(required)</span></div>
+    <textarea id="tonePromptInput" class="forge-input" rows="8" placeholder="Paste the prompt whose tone you want to shift here..."></textarea>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-3);">Target Tone</div>
+    <div class="tone-picker" id="tonePickerGroup">
+      <button type="button" class="tone-btn" data-tone="formal">Formal</button>
+      <button type="button" class="tone-btn" data-tone="casual">Casual</button>
+      <button type="button" class="tone-btn" data-tone="friendly">Friendly</button>
+      <button type="button" class="tone-btn" data-tone="technical">Technical</button>
+      <button type="button" class="tone-btn" data-tone="persuasive">Persuasive</button>
+      <button type="button" class="tone-btn" data-tone="direct">Concise &amp; Direct</button>
+      <button type="button" class="tone-btn" data-tone="playful">Playful</button>
+    </div>
+    <p class="hint">Pick the register to rewrite into — every instruction and constraint stays intact, only the voice changes.</p>
+
+    <div class="opt-actions" style="margin-top:var(--sp-2);">
+      <button class="btn btn-accent" id="toneRunBtn"><span class="material-symbols-outlined">tune</span> Rewrite</button>
+    </div>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-4);">Rewritten Prompt</div>
+    <div class="opt-output" id="toneOutput"><span class="hint">Paste a prompt above, pick a target tone, and click <strong>Rewrite</strong> — the result appears here.</span></div>
+
+    <div class="opt-section-label" id="toneChangesLabel" style="margin-top:var(--sp-3);" hidden>What Changed in Tone</div>
+    <div class="pfe-why" id="toneChanges" hidden></div>
+
+    <div class="opt-actions" id="toneOutputActions" style="display:none;margin-top:var(--sp-2);">
+      <button class="btn btn-ghost" id="toneCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
+      <button class="btn btn-accent" id="toneSaveBtn"><span class="material-symbols-outlined">save</span> Save to Library</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     WORKSPACE: Prompt Translator  [PRO]
+     data-view="translate"
+     Translates a prompt's instructions into another human language
+     while leaving [[var]]/{{var}}/{var} placeholders untouched.
+     ============================================================ -->
+<div id="translateWorkspace" role="dialog" aria-modal="true" aria-label="Prompt Translator">
+  <div class="ws-header">
+    <div class="ws-header-left">
+      <span class="material-symbols-outlined ws-header-icon">translate</span>
+      <div>
+        <h2 class="ws-title">Prompt Translator</h2>
+        <p class="ws-subtitle">Translate a prompt's instructions into another language. Placeholders stay untouched.</p>
+      </div>
+    </div>
+    <div class="ws-header-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-ctx-pick="last" data-ctx-default="#translatePromptInput" title="Context Bank: insert a saved context block at the cursor"><span class="material-symbols-outlined">database</span> Context</button>
+      <button class="icon-btn" id="closeTranslateBtn" aria-label="Close Prompt Translator"><span class="material-symbols-outlined">close</span></button>
+    </div>
+  </div>
+  <div class="ws-body pfe-body">
+    <div class="opt-section-label">Prompt to Translate <span class="hint" style="text-transform:none;font-weight:400;">(required)</span></div>
+    <textarea id="translatePromptInput" class="forge-input" rows="8" placeholder="Paste the prompt you want to translate here..."></textarea>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-3);">Target Language</div>
+    <div class="xlate-picker" id="translatePickerGroup">
+      <button type="button" class="xlate-btn" data-lang="es">Spanish</button>
+      <button type="button" class="xlate-btn" data-lang="fr">French</button>
+      <button type="button" class="xlate-btn" data-lang="de">German</button>
+      <button type="button" class="xlate-btn" data-lang="pt">Portuguese</button>
+      <button type="button" class="xlate-btn" data-lang="it">Italian</button>
+      <button type="button" class="xlate-btn" data-lang="ja">Japanese</button>
+      <button type="button" class="xlate-btn" data-lang="zh">Chinese (Simplified)</button>
+      <button type="button" class="xlate-btn" data-lang="ko">Korean</button>
+      <button type="button" class="xlate-btn" data-lang="ar">Arabic</button>
+      <button type="button" class="xlate-btn" data-lang="hi">Hindi</button>
+      <button type="button" class="xlate-btn" data-lang="ru">Russian</button>
+    </div>
+    <p class="hint">Pick the language to translate into — placeholders like [[var]], {{var}} and {var} are left exactly as-is.</p>
+
+    <div class="opt-actions" style="margin-top:var(--sp-2);">
+      <button class="btn btn-accent" id="translateRunBtn"><span class="material-symbols-outlined">translate</span> Translate</button>
+    </div>
+
+    <div class="opt-section-label" style="margin-top:var(--sp-4);">Translated Prompt</div>
+    <div class="opt-output" id="translateOutput"><span class="hint">Paste a prompt above, pick a target language, and click <strong>Translate</strong> — the result appears here.</span></div>
+
+    <div class="opt-section-label" id="translateNotesLabel" style="margin-top:var(--sp-3);" hidden>Placeholders Detected</div>
+    <div class="pfe-why" id="translateNotes" hidden></div>
+
+    <div class="opt-actions" id="translateOutputActions" style="display:none;margin-top:var(--sp-2);">
+      <button class="btn btn-ghost" id="translateCopyBtn"><span class="material-symbols-outlined">content_copy</span> Copy</button>
+      <button class="btn btn-accent" id="translateSaveBtn"><span class="material-symbols-outlined">save</span> Save to Library</button>
+    </div>
+  </div>
+</div>
+

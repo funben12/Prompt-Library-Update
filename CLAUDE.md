@@ -291,6 +291,10 @@ A Pro workspace in the launcher's Build list. A prompt studio for meta, modular,
 
 ---
 
+## Rewrite workspace
+
+The old Model Adapter, Prompt Simplifier, Tone and Style Rewriter and Prompt Translator are one workspace in `static/rewrite-workspace.js` and `.css` (ids and classes `rw-`, rules under `#rewriteWorkspace`, tokens only). Cache busting is by hand (`?v=` in `index.html`, two places). The old openers still exist as aliases that open a tab. Saved favourites and recents of the old ids are migrated in `workspace-registry.js`. The old screens are archived in `_archive/rewrite-tools-2026-12-31/` with swap back steps. Do not add a fifth rewriting tool as a separate workspace: add a tab.
+
 ## Prompt Components simple view
 
 The default view of `#componentsWorkspace` lives in `static/components-simple.js` and `components-simple.css` (ids and classes `pcs-`, every rule under `#componentsWorkspace`, tokens only). It reads and writes the free canvas block list through `window.PL_pcw` in `app.js`, so keep both views working together. Cache busting is by hand (`?v=` in `index.html`, two places). The old screen is archived in `_archive/components-screen-2026-12-31/`.
