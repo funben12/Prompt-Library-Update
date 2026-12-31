@@ -27,15 +27,15 @@
             ['for an AI teammate or agent', 'AI Teammate Studio', ['Agents', 'Prompt Builder Pro'], 'Give an AI a mission, memory, tools and boundaries.']] },
         { v: 'Improve', i: 'auto_fix_high', o: [
             ['so it works better', 'Prompt Optimizer', ['Prompt Auditor', 'Gauntlet Loop'], 'Applies techniques and scores the result.'],
-            ['so it is shorter', 'Prompt Simplifier', ['Cost Lens'], 'Same behaviour with fewer words.'],
-            ['by changing its tone', 'Tone & Style Rewriter', ['Prompt Translator'], 'Formal, casual, technical and more.'],
-            ['by translating it', 'Prompt Translator', ['Tone & Style Rewriter'], 'Another language, with blanks left untouched.'],
-            ['for a different AI', 'Model Adapter', ['Model Compare'], 'Rewrites it for another provider\'s habits.']] },
+            ['so it is shorter', 'Rewrite', ['Cost Lens'], 'Same behaviour with fewer words.', 'shorten'],
+            ['by changing its tone', 'Rewrite', ['Prompt Optimizer'], 'Formal, casual, technical and more.', 'tone'],
+            ['by translating it', 'Rewrite', ['Prompt Optimizer'], 'Another language, with blanks left untouched.', 'translate'],
+            ['for a different AI', 'Rewrite', ['Model Compare'], 'Rewrites it for another provider\'s habits.', 'adapt']] },
         { v: 'Check', i: 'fact_check', o: [
             ['how good it is', 'Prompt Auditor', ['Prompt X-Ray', 'Prompt Testing Workspace'], 'A rubric score with the weak spots named.'],
             ['how it is built', 'Prompt X-Ray', ['Prompt Auditor'], 'Splits a prompt into role, task, rules and more.'],
             ['by stress testing it', 'Prompt Testing Workspace', ['Gauntlet Loop'], 'Challenge one prompt until it holds.'],
-            ['what it will cost', 'Cost Lens', ['Prompt Simplifier'], 'Token and money estimates.']] },
+            ['what it will cost', 'Cost Lens', ['Rewrite'], 'Token and money estimates.']] },
         { v: 'Compare', i: 'compare_arrows', o: [
             ['two prompts line by line', 'Diff Lens', ['Combine Prompts'], 'See exactly what changed.'],
             ['by merging them into one', 'Combine Prompts', ['Prompt Splicer'], 'Keep the best of each.'],
@@ -67,12 +67,12 @@
     ];
     // Single words people type, mapped to workspace names (any name containing the text).
     const SYN = {
-        shorten: ['Simplifier'], short: ['Simplifier'], trim: ['Simplifier'], condense: ['Simplifier'], reduce: ['Simplifier'], fewer: ['Simplifier'], simplify: ['Simplifier'],
-        translate: ['Translator'], language: ['Translator'], french: ['Translator'], german: ['Translator'], spanish: ['Translator'],
+        shorten: ['Rewrite'], short: ['Rewrite'], shorter: ['Rewrite'], trim: ['Rewrite'], condense: ['Rewrite'], reduce: ['Rewrite'], fewer: ['Rewrite'], simplify: ['Rewrite'], rewrite: ['Rewrite'],
+        translate: ['Rewrite'], translation: ['Rewrite'], language: ['Rewrite'], french: ['Rewrite'], german: ['Rewrite'], spanish: ['Rewrite'],
         backup: ['Backup'], restore: ['Backup'], safe: ['Backup', 'Lock'], recover: ['Backup'],
         cost: ['Cost Lens'], price: ['Cost Lens'], token: ['Cost Lens'], tokens: ['Cost Lens'], money: ['Cost Lens'], cheap: ['Cost Lens'],
         compare: ['Model Compare', 'Diff Lens'], versus: ['Model Compare', 'Diff Lens'], diff: ['Diff Lens'], difference: ['Diff Lens'], changed: ['Diff Lens'],
-        tone: ['Tone'], style: ['Tone'], formal: ['Tone'], casual: ['Tone'], friendly: ['Tone'], voice: ['Tone'],
+        tone: ['Rewrite'], style: ['Rewrite'], formal: ['Rewrite'], casual: ['Rewrite'], friendly: ['Rewrite'], voice: ['Rewrite'],
         blank: ['Quick Fill'], blanks: ['Quick Fill'], fill: ['Quick Fill'], variable: ['Quick Fill'], variables: ['Quick Fill'], placeholder: ['Quick Fill'],
         share: ['Pack Builder'], export: ['Pack Builder', 'Context Pack'], pack: ['Pack Builder', 'Context Pack'], bundle: ['Pack Builder'],
         skill: ['Skill Foundry'], agent: ['Agents', 'Teammate'], agents: ['Agents'], teammate: ['Teammate'], bot: ['Teammate', 'Agents'], assistant: ['Teammate'],
@@ -95,14 +95,14 @@
         context: ['Context Bank', 'Context Pack'], memory: ['Context Bank'],
         code: ['Prompt IDE'], edit: ['Prompt IDE'], ide: ['Prompt IDE'],
         framework: ['Prompt Forge'], template: ['Prompt Forge', 'Prompt Components'], block: ['Components', 'Builder Pro'], blocks: ['Components', 'Builder Pro'], canvas: ['Builder Pro', 'Components'], node: ['Builder Pro'],
-        meta: ['Meta Prompt'], example: ['from Example'], provider: ['Model Adapter', 'Model Compare'], model: ['Model Adapter', 'Model Compare'], chatgpt: ['Model Adapter'], claude: ['Model Adapter'], gemini: ['Model Adapter'],
+        meta: ['Meta Prompt'], example: ['from Example'], provider: ['Rewrite', 'Model Compare'], model: ['Rewrite', 'Model Compare'], adapt: ['Rewrite'], chatgpt: ['Rewrite'], claude: ['Rewrite'], gemini: ['Rewrite'],
         workflow: ['Workflow Studio', 'Prompt Chain'], document: ['Workflow Studio'], browse: ['Library Browser'], find: ['Library Browser'], search: ['Library Browser']
     };
     const STOP = new Set('i want to a an the my me it its of for on in with and or is be do how can some something prompt prompts workspace workspaces please help need like would'.split(' '));
     // What to do with the prompt you have open. Only offered as suggestions.
     const OPEN_ACTS = [
         ['Fill in the blanks', 'dynamic_form', 'Quick Fill'], ['Check it', 'fact_check', 'Prompt Auditor'], ['Make it better', 'rocket_launch', 'Prompt Optimizer'],
-        ['Make it shorter', 'compress', 'Prompt Simplifier'], ['Try it on every AI', 'compare_arrows', 'Model Compare'], ['Share it as a pack', 'ios_share', 'Prompt Pack Builder']
+        ['Make it shorter', 'compress', 'Rewrite', 'shorten'], ['Try it on every AI', 'compare_arrows', 'Model Compare'], ['Share it as a pack', 'ios_share', 'Prompt Pack Builder']
     ];
 
     const st = { open: false, view: 'home', verb: null, how: null, q: '', sel: 0, opener: null, layer: null, menuOpen: null, browseQ: '', browseShelf: 'all', peek: null, dragFav: null };
@@ -182,8 +182,10 @@
         return out.filter(r => r.score >= top * 0.4).slice(0, 6);
     }
     function reasonFor(w) {
-        for (const g of TREE) for (const o of g.o) if (o[1] === w.name) return o[3];
-        return w.desc;
+        const R = window.PL_rewrite, want = R && norm(st.q) ? R.guess(st.q) : null;
+        let first = null;
+        for (const g of TREE) for (const o of g.o) if (o[1] === w.name) { if (!first) first = o[3]; if (want && o[4] === want) return o[3]; }
+        return first || w.desc;
     }
 
     /* ---------- open a workspace (the preview grows into the screen) ---------- */
@@ -210,6 +212,17 @@
         grow.onfinish = finish; grow.oncancel = finish;
         setTimeout(finish, 700);
     }
+    // Rewrite has four tabs. The way the person got here (a pick, a typed sentence or a button) says which one to open on.
+    function applyRewriteHint(w) {
+        const R = window.PL_rewrite;
+        if (!R || !w || w.id !== 'openRewriteWorkspace') return;
+        let mode = null;
+        if (st.hintMode) mode = st.hintMode;
+        else if (st.view === 'home' && st.verb != null && st.how != null && !norm(st.q)) mode = TREE[st.verb].o[st.how][4] || null;
+        else if (norm(st.q)) mode = R.guess(st.q);
+        st.hintMode = null;
+        R.hint(mode);
+    }
     function openWorkspace(id, from) {
         const w = P().get(id);
         if (!w) return;
@@ -218,6 +231,7 @@
             // The full screen prompt viewer sits above workspaces, so it steps aside first.
             if (openPromptInfo() && typeof window.PL_closeViewer === 'function') { try { window.PL_closeViewer(); } catch (e) { /* viewer is optional */ } }
             let ok = false;
+            applyRewriteHint(w);
             try { ok = P().open(id); } catch (e) { console.warn('Workspace picker open failed', e); }
             if (!ok && !(w.pro && !premium())) toast('That workspace could not be opened', 'error');
             closePicker({ restore: !ok });
@@ -334,7 +348,7 @@
         if (!p) return '';
         const acts = OPEN_ACTS.map(a => ({ a, w: byName(a[2]) })).filter(x => x.w);
         return '<div class="wsp-strip"><div class="wsp-strip-t">' + ms('description') + '<span>You have <b>\u201c' + esc(p.title.length > 48 ? p.title.slice(0, 47) + '\u2026' : p.title) + '\u201d</b> open. Ideas for it, or ignore this and carry on:</span></div>' +
-            '<div class="wsp-pills">' + acts.map(x => '<button type="button" class="wsp-pill" data-act="open" data-id="' + esc(x.w.id) + '">' + ms(x.a[1]) + esc(x.a[0]) + '<span class="wsp-when">' + esc(x.w.name) + '</span></button>').join('') + '</div></div>';
+            '<div class="wsp-pills">' + acts.map(x => '<button type="button" class="wsp-pill" data-act="open" data-id="' + esc(x.w.id) + '"' + (x.a[3] ? ' data-mode="' + esc(x.a[3]) + '"' : '') + '>' + ms(x.a[1]) + esc(x.a[0]) + '<span class="wsp-when">' + esc(x.w.name) + '</span></button>').join('') + '</div></div>';
     }
     function renderHome() {
         const typing = !!norm(st.q);
@@ -473,7 +487,7 @@
         const act = t.dataset.act, id = t.dataset.id;
         if (act === 'close') { closePicker(); return; }
         if (act === 'layer-dismiss') { closeLayer(); return; }
-        if (act === 'open') { openWorkspace(id, t); return; }
+        if (act === 'open') { st.hintMode = t.dataset.mode || null; openWorkspace(id, t); return; }
         if (act === 'star') { const on = P().toggleFav(id); announce((P().get(id) || {}).name + (on ? ' added to favourites' : ' removed from favourites')); render(true); return; }
         if (act === 'verb') {
             const i = +t.dataset.i;

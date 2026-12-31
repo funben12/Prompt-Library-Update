@@ -250,24 +250,15 @@
             fine(rail({ w: 330, c: 'wsv-r' }, lab(110), D('area', { c: 'wsv-hl' }, [ln([92, 76, 84, 60], 9)]), lab(90),
                 col({ g: 10, f: 1 }, '<div class="wsv-pane" style="gap:8px;padding:12px;align-self:flex-start;width:70%">' + ln([90, 60], 7) + '</div>', '<div class="wsv-pane wsv-k-a" style="gap:8px;padding:12px;align-self:flex-end;width:78%;border-top:2px solid var(--accent-line);background:var(--accent-soft)">' + ln([92, 80, 40], 7) + '</div>'), field()))));
 
-    // Prompt tools on one centred column (Prompt from Example, Model Adapter, Simplifier, Tone Rewriter, Translator, Gauntlet).
+    // Prompt tools on one centred column (Prompt from Example, Rewrite, Gauntlet).
     const outHl = (lines) => D('area', { c: 'wsv-out wsv-hl', f: 1 }, [ln(lines, 10)]);
     LAY.openExampleWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
         sec(120, area([96, 90, 94, 70, 88, 52], { h: 150 })), sec(100, area([80], { h: 56 })), btn('a', 240, true),
         secF(140, outHl([94, 88, 90, 74, 82, 70])), fine(sec(110, row({ g: 10 }, rep(3, i => li({ c: 'wsv-card', x: 'flex:1' }, ic('check_circle', 20, 'wsv-ok'), bar(70 - i * 8, 'soft'))))))));
-    LAY.openAdapterWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(120, area([96, 88, 92, 70, 84], { h: 128 })), sec(110, row({ g: 12, al: 'center' }, sel(320), row({ g: 8 }, ['purple', 'orange', 'green', 'blue', 'pink'].map((c, i) => '<i class="wsv-tile wsv-sm wsv-k wsv-k-' + c + '"' + (i === 1 ? ' style="border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)"' : '') + '></i>')))), btn('a', 200, true),
-        secF(140, outHl([94, 90, 76, 88, 70])), fine(sec(110, col({ g: 9 }, rep(3, i => row({ g: 10, al: 'center' }, ic(['remove_circle', 'add_circle', 'sync_alt'][i], 20, ['wsv-bad', 'wsv-ok', 'wsv-ac'][i]), bar(60 + i * 12, ['del', 'add', 'hit'][i]))))))));
-    LAY.openSimplifyWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(130, area([96, 90, 94, 88, 92, 70, 84, 60], { h: 170 })), sec(80, seg(3, 1, 340)), btn('a', 200, true),
-        secF(130, outHl([90, 76, 60])),
+    LAY.openRewriteWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
+        sec(70, seg(4, 1, 520)), sec(130, area([96, 90, 94, 70, 84], { h: 130 })), sec(90, chips([[78, 'a', true], [90], [84], [96], [88], [100], [80]])), btn('a', 220, true),
+        secF(130, outHl([94, 80, 90, 66])),
         sec(100, col({ g: 10 }, row({ g: 12, al: 'center' }, mono('412'), trk(100, 'n', true), mono('words')), row({ g: 12, al: 'center' }, mono('168', 'ac'), trk(41, 'a', true), mono('59% shorter', 'ok'))))));
-    LAY.openToneWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(130, area([96, 90, 94, 70, 84], { h: 130 })), sec(90, chips([[78, 'a', true], [90], [84], [96], [88], [100], [80]])), btn('a', 200, true),
-        secF(130, outHl([94, 80, 90, 66])), fine(sec(120, col({ g: 9 }, rep(3, i => row({ g: 10, al: 'center' }, dot(['teal', 'purple', 'orange'][i]), bar(34 + i * 10, 'soft'), ic('arrow_forward', 18, 'wsv-faint'), bar(40 + i * 8, 'hit'))))))));
-    LAY.openTranslateWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(130, area([96, 88, 92, 70], { h: 120 })), sec(110, chips([[84, 'a', true], [76], [70], [80], [74], [66], [78], [72], [84], [70], [76]])), btn('a', 200, true),
-        secF(130, outHl([92, 84, 90, 70])), sec(150, row({ g: 8, c: 'wsv-wrap' }, ['{{name}}', '{{topic}}', '{{tone}}', '{{length}}'].map(s => chipT(s, 'a'))))));
     LAY.openGauntletWorkspace = id => frame(id, { acts: [], sub: 340 }, sheet(860,
         sec(60, area([94, 76], { h: 84 })), sec(210, area([80], { h: 60 })), btn('a', 260, true),
         secF(130, row({ g: 0, al: 'stretch', f: 1 },

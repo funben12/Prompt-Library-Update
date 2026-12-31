@@ -34,6 +34,11 @@ Things that are not part of the app as it is now. Nothing here is read by the ap
 
 `_rollbacks/` (recovery snapshots named in CLAUDE.md), `showcase/` (README images), `mac/` and `telegram-mini-app/` (their workflows use them), `docs/superpowers/` (`app.py` points at it), `Ideas.md`, `skills-lock.json`, `apps/prompt-pack-builder/`.
 
+## Moved 2026-12-31 (Rewrite merge)
+
+| Now at | What it was |
+|---|---|
+| `rewrite-tools-2026-12-31/` | Model Adapter, Prompt Simplifier, Tone and Style Rewriter and Prompt Translator (panels, launcher cards, JS and CSS), merged into the Rewrite workspace. Swap back steps in its README |
 ## Removed from the picker 2026-12-31: Prompt IDE, Prompt Testing, Playground
 
 Folder: `workspaces-removed-2026-12-31/`. Removed from the picker, the palette, the nav, the previews and the Gauntlet Suite loader. No database tables, routes or saved data were deleted.
