@@ -172,7 +172,6 @@
 /* ---------- smaller windows ---------- */
 @media (max-width: 1180px) {
   #skillFoundryWorkspace .sf-grid { grid-template-columns: 220px minmax(0, 1fr) 320px; }
-  #skillFoundryWorkspace .sf-header .ws-header-actions .btn span:last-child { display: none; }
 }
 @media (max-width: 900px) {
   #skillFoundryWorkspace .sf-main { overflow: auto; }
@@ -232,10 +231,15 @@
 #skillFoundryWorkspace .sfg-bad ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); color: var(--ink-2); }
 #skillFoundryWorkspace .sfg-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 @media (max-width: 900px) {
-  #skillFoundryWorkspace .sfg { grid-template-columns: minmax(0, 1fr); overflow-y: auto; overflow-x: hidden; align-content: start; }
-  #skillFoundryWorkspace .sfg-left { overflow: visible; padding-right: 0; }
-  #skillFoundryWorkspace .sfg-right { min-width: 0; }
-  #skillFoundryWorkspace .sfg-doc { min-height: 280px; flex: none; }
-  #skillFoundryWorkspace .sfg-actions { flex-wrap: wrap; }
+  #skillFoundryWorkspace .sfg { display: flex; flex-direction: column; gap: var(--sp-5); overflow-y: auto; overflow-x: hidden; }
+  #skillFoundryWorkspace .sfg-left, #skillFoundryWorkspace .sfg-right { flex: none; min-height: auto; min-width: 0; overflow: visible; padding-right: 0; }
+  #skillFoundryWorkspace .sfg-doc { flex: none; max-height: 420px; }
+  #skillFoundryWorkspace .sfg-actions { flex-wrap: wrap; position: sticky; bottom: calc(-1 * var(--sp-5)); padding: var(--sp-3) 0; background: var(--bg); }
+  /* header: title on one row, labelled actions on the next */
+  #skillFoundryWorkspace .sf-header { flex-wrap: wrap; row-gap: var(--sp-3); }
+  #skillFoundryWorkspace .sf-header .ws-subtitle { display: none; }
+  #skillFoundryWorkspace .sf-header .ws-header-actions { flex: 1 1 100%; justify-content: flex-start; }
+  #skillFoundryWorkspace .sf-header .ws-header-actions .btn span:last-child { display: inline; }
+  #skillFoundryWorkspace .sf-skill-select { flex: 1 1 160px; }
 }
 @media (prefers-reduced-motion: reduce) { #skillFoundryWorkspace .sfg { animation: none; } }
