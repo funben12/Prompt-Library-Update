@@ -53,8 +53,11 @@
   font-weight: 600;
 }
 #builderProWorkspace .pbp-template-select { flex: 0 1 190px; min-width: 130px; width: auto; }
-#builderProWorkspace .pbp-retarget { display: flex; align-items: center; gap: var(--sp-1); flex: 0 1 300px; min-width: 150px; }
-#builderProWorkspace .pbp-retarget-input { flex: 1; min-width: 0; width: auto; }
+#builderProWorkspace .pbp-menu-form { min-width: 320px; padding: var(--sp-3); display: grid; gap: var(--sp-2); }
+#builderProWorkspace .pbp-menu-note { font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+#builderProWorkspace .pbp-menu-form-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+#builderProWorkspace .pbp-retarget-input { width: 100%; }
+#builderProWorkspace .pbp-menu > summary.icon-btn { display: inline-flex; align-items: center; justify-content: center; }
 
 #builderProWorkspace .pbp-menu { position: relative; }
 #builderProWorkspace .pbp-menu > summary { list-style: none; cursor: pointer; }
@@ -932,7 +935,6 @@
 @media (max-width: 1320px) {
   #builderProWorkspace .pbp-body { --pbp-left: 236px; --pbp-right: 340px; }
   #builderProWorkspace .pbp-title-input { flex-basis: 170px; }
-  #builderProWorkspace .pbp-retarget { flex-basis: 190px; }
   #builderProWorkspace .pbp-template-select { flex-basis: 150px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1239,3 +1241,29 @@
 #builderProWorkspace .pbp-options > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
 #builderProWorkspace .pbp-options .pbp-toggles { padding: var(--sp-2) 0 var(--sp-1); }
 @media (prefers-reduced-motion: reduce) { #builderProWorkspace .pbp-options > summary::before { transition: none; } }
+
+/* ---------- out of view hint ---------- */
+#builderProWorkspace .pbp-offscreen {
+  position: absolute;
+  left: 50%;
+  bottom: var(--sp-3);
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+#builderProWorkspace .pbp-offscreen[hidden] { display: none; }
+#builderProWorkspace .pbp-offscreen b { color: var(--accent); font-weight: 600; }
+#builderProWorkspace .pbp-offscreen .material-symbols-outlined { font-size: 16px; color: var(--ink-3); }
+#builderProWorkspace .pbp-offscreen:hover { background: var(--surface-2); }
+#builderProWorkspace .pbp-ws-empty p { margin: 0; line-height: 1.5; }

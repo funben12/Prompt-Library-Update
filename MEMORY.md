@@ -1095,6 +1095,12 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - **Export fixes in `skill-foundry.js`:** names containing claude or anthropic and angle bracket tags in name or description now block export (checked against Claude platform docs); the ZIP folder is synced to the SKILL.md name at export; an install card shows after export (Claude app Settings, Capabilities, Skills; Claude Code `~/.claude/skills/`).
 - Cache: `skill-foundry.css?v=20261231e` and the shared loader line `?v=20261231e` in `index.html`; `skill-foundry-guide.js` added to that loader list. Backups: `_rollbacks/skill-foundry.31-12-2026-pre-guide.{js,css}`, `index.31-12-2026-pre-sf-guide.html`.
 - Verified with scripted Playwright (headless Chromium, disposable data): guide opens, live document, example, reserved name blocks export, library prompt path, ZIP downloads with matching folder and valid SKILL.md, install card, no console errors. Not tested: PyWebView save, dark theme, narrow window, a real AI call.
+## Builder Pro readable start view (2026-12-31, `newest-update`)
+
+- `fit()` in `builder-pro.js` now keeps the default view readable: zoom never goes below 80 percent, and a build too big for the canvas starts at its first block with a "N more blocks out of view, Show all" pill (`#pbp-offscreen`). The old behaviour (shrink to 35 percent to fit) is the "Show all" button and the `fitAll` action. Zoom is not saved between visits; saved builds load unchanged.
+- Top bar now: title, template, Retarget (menu holding the AI input, Review changes and Undo, ids unchanged), Help menu (Quick tour, Guide), Workflow menu, Copy prompt, close. The retarget menu stays open while typing (`.pbp-menu-form`).
+- Empty Workshop panel reworded as "A tray for blocks you plan to use".
+- Builder Pro stylesheet and loader `?v=20261231a`. Checked: all 19 showcases validate, Prompt Components Free canvas opens, no console errors. Not tried in the Windows app.
 ## Removed from the picker, 2026-12-31
 
 - Prompt IDE, Prompt Testing (Surgeon, Red Team, Stress Lab) and Playground are no longer in the Workspaces picker, palette, nav or previews. Their files are in `_archive/workspaces-removed-2026-12-31/` (index in `_archive/README.md`, restore steps there). No database tables, routes or saved data were removed.
