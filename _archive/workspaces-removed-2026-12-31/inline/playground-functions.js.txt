@@ -1,0 +1,395 @@
+        window.openPlaygroundWorkspace = async function() {
+            pgW().classList.add('open');
+            document.body.style.overflow = 'hidden';
+            await _pgLoadSessions();
+        };
+
+        function _pgClose() {
+            if (_pg.dirty) _pgSaveAll(false);
+            pgW().classList.remove('open');
+            document.body.style.overflow = '';
+        }
+
+        // Session CRUD
+        async function _pgLoadSessions() {
+            try {
+                const res = await fetch('/api/playground/sessions');
+                _pg.sessions = await res.json();
+                _pgRenderSessionsList();
+            } catch (e) {
+                console.error('PG: failed to load sessions', e);
+            }
+        }
+
+        async function _pgCreateSession() {
+            const d = new Date();
+            const title = 'Session ' + d.toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: '2-digit'
+            });
+            const res = await fetch('/api/playground/sessions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    title
+                })
+            });
+            const sess = await res.json();
+            _pg.sessions.unshift(sess);
+            _pgRenderSessionsList();
+            await _pgSelectSession(sess.id);
+        }
+
+        async function _pgSelectSession(id) {
+            if (_pg.dirty && _pg.activeSessionId) await _pgSaveAll(false);
+            _pg.activeSessionId = id;
+            _pg.dirty = false;
+            try {
+                const res = await fetch('/api/playground/sessions/' + id);
+                const data = await res.json();
+                _pg.panels = [0, 1, 2].map(slot => {
+                    const saved = (data.panels || []).find(p => p.slot === slot);
+                    return saved ? {
+                        label: saved.label,
+                        content: saved.content,
+                        model_tag: saved.model_tag,
+                        output: saved.output,
+                        score: saved.score
+                    } : {
+                        label: '',
+                        content: '',
+                        model_tag: '',
+                        output: '',
+                        score: null
+                    };
+                });
+                const usedSlots = (data.panels || []).length;
+                _pg.activePanels = Math.max(1, Math.min(3, usedSlots || 1));
+                _pgRenderCanvas(data);
+            } catch (e) {
+                console.error('PG: failed to load session', e);
+            }
+            _pgRenderSessionsList();
+        }
+
+        async function _pgDeleteSession(id, e) {
+            e.stopPropagation();
+            if (!confirm('Delete this session? This cannot be undone.')) return;
+            await fetch('/api/playground/sessions/' + id, {
+                method: 'DELETE'
+            });
+            _pg.sessions = _pg.sessions.filter(s => s.id !== id);
+            if (_pg.activeSessionId === id) {
+                _pg.activeSessionId = null;
+                _pg.dirty = false;
+                _pgRenderCanvas(null);
+            }
+            _pgRenderSessionsList();
+        }
+
+        // Render sessions list
+        function _pgRenderSessionsList() {
+            const el = pgSessionsList();
+            if (!el) return;
+            const cnt = pgSessionCount();
+            if (cnt) cnt.textContent = _pg.sessions.length;
+            if (_pg.sessions.length === 0) {
+                el.innerHTML = '<div style="padding:var(--sp-4);font-size:12px;color:var(--ink-4);font-style:italic">No sessions yet</div>';
+                return;
+            }
+            el.innerHTML = _pg.sessions.map(s => {
+                const active = s.id === _pg.activeSessionId ? ' active' : '';
+                const pin = s.is_pinned ? '<span class="material-symbols-outlined pg-session-pin" style="font-variation-settings:&quot;FILL&quot; 1">push_pin</span>' : '';
+                const time = _pgRelTime(s.updated_at);
+                return '<div class="pg-session-item' + active + '" data-pg-sid="' + s.id + '" onclick="window._pgSelectSession(' + s.id + ')">' +
+                    pin +
+                    '<span class="pg-session-name">' + _pgEsc(s.title) + '</span>' +
+                    '<span class="pg-session-time">' + time + '</span>' +
+                    '<span class="material-symbols-outlined pg-session-del" onclick="window._pgDeleteSession(' + s.id + ',event)" title="Delete session">delete</span>' +
+                    '</div>';
+            }).join('');
+        }
+
+        // Render canvas
+        function _pgRenderCanvas(sessionData) {
+            const toolbar = pgToolbar();
+            const grid = pgPanelsGrid();
+            if (!sessionData) {
+                if (toolbar) toolbar.style.display = 'none';
+                if (grid) grid.innerHTML = '<div class="pg-empty" id="pgEmptyState"><span class="material-symbols-outlined">science</span><h3>No session selected</h3><p>Create a new session to start drafting and comparing prompt variations side-by-side.</p><button class="btn btn-accent" onclick="window._pgCreateSession()"><span class="material-symbols-outlined">add</span> New session</button></div>';
+                return;
+            }
+            if (toolbar) toolbar.style.display = 'flex';
+            const titleEl = document.getElementById('pgSessionTitleInput');
+            const noteEl = document.getElementById('pgSessionNoteInput');
+            if (titleEl) titleEl.value = sessionData.title || '';
+            if (noteEl) noteEl.value = sessionData.note || '';
+            document.querySelectorAll('.pg-mode-btn').forEach(b => {
+                b.classList.toggle('active', parseInt(b.dataset.panels) === _pg.activePanels);
+            });
+            _pgRenderPanels();
+        }
+
+        function _pgRenderPanels() {
+            const grid = pgPanelsGrid();
+            if (!grid) return;
+            grid.className = 'pg-panels' + (_pg.activePanels > 1 ? ' split-' + _pg.activePanels : '');
+            const letters = ['A', 'B', 'C'];
+            grid.innerHTML = Array.from({
+                length: _pg.activePanels
+            }, function(_, slot) {
+                const p = _pg.panels[slot] || {};
+                const label = p.label || ('Variant ' + letters[slot]);
+                const score = p.score || 0;
+                const stars = [1, 2, 3, 4, 5].map(function(n) {
+                    return '<span class="material-symbols-outlined pg-score-star' + (n <= score ? ' on' : '') + '" onclick="window._pgSetScore(' + slot + ',' + n + ')">star</span>';
+                }).join('');
+                const chars = (p.content || '').length;
+                const contentEsc = _pgEsc(p.content || '');
+                const labelEsc = _pgEsc(label);
+                const modelEsc = _pgEsc(p.model_tag || '');
+                return '<div class="pg-panel" data-slot="' + slot + '">' +
+                    '<div class="pg-panel-header">' +
+                    '<input class="pg-panel-label" type="text" value="' + labelEsc + '" placeholder="Label this variant&hellip;" oninput="window._pgPanelField(' + slot + ',\'label\',this.value)" />' +
+                    '<input class="pg-panel-model" type="text" value="' + modelEsc + '" placeholder="Model / tag&hellip;" title="Free-text model tag" oninput="window._pgPanelField(' + slot + ',\'model_tag\',this.value)" />' +
+                    '</div>' +
+                    '<div class="pg-panel-body">' +
+                    '<textarea class="pg-panel-prompt" id="pgPanelPrompt' + slot + '" placeholder="Type your prompt here… Use [[variable]] syntax." oninput="window._pgPanelContent(' + slot + ',this.value)">' + contentEsc + '</textarea>' +
+                    '</div>' +
+                    '<div class="pg-panel-footer">' +
+                    '<span class="pg-score-label">Score:</span>' +
+                    '<div class="pg-score-stars">' + stars + '</div>' +
+                    '<span class="pg-char-count" id="pgCharCount' + slot + '">' + chars + ' chars</span>' +
+                    '<button class="pg-panel-save-btn" onclick="window._pgSaveToLibrary(' + slot + ')" title="Save variant to library"><span class="material-symbols-outlined">library_add</span> Save to library</button>' +
+                    '</div>' +
+                    '</div>';
+            }).join('');
+        }
+
+        // Panel interactions
+        window._pgSelectSession = _pgSelectSession;
+        window._pgDeleteSession = _pgDeleteSession;
+        window._pgCreateSession = _pgCreateSession;
+
+        window._pgPanelField = function(slot, field, value) {
+            if (!_pg.panels[slot]) _pg.panels[slot] = {};
+            _pg.panels[slot][field] = value;
+            _pg.dirty = true;
+        };
+
+        window._pgPanelContent = function(slot, value) {
+            if (!_pg.panels[slot]) _pg.panels[slot] = {};
+            _pg.panels[slot].content = value;
+            _pg.dirty = true;
+            const cc = document.getElementById('pgCharCount' + slot);
+            if (cc) cc.textContent = value.length + ' chars';
+        };
+
+        window._pgSetScore = function(slot, score) {
+            if (!_pg.panels[slot]) _pg.panels[slot] = {};
+            _pg.panels[slot].score = (_pg.panels[slot].score === score) ? null : score;
+            _pg.dirty = true;
+            const footer = document.querySelector('.pg-panel[data-slot="' + slot + '"] .pg-score-stars');
+            if (footer) {
+                const newScore = _pg.panels[slot].score || 0;
+                footer.innerHTML = [1, 2, 3, 4, 5].map(function(n) {
+                    return '<span class="material-symbols-outlined pg-score-star' + (n <= newScore ? ' on' : '') + '" onclick="window._pgSetScore(' + slot + ',' + n + ')">star</span>';
+                }).join('');
+            }
+        };
+
+        // Save
+        async function _pgSaveAll(showToast) {
+            if (showToast === undefined) showToast = true;
+            if (!_pg.activeSessionId) return;
+            try {
+                const title = (document.getElementById('pgSessionTitleInput') || {}).value || 'Untitled session';
+                const note = (document.getElementById('pgSessionNoteInput') || {}).value || '';
+                await fetch('/api/playground/sessions/' + _pg.activeSessionId, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        title: title.trim(),
+                        note: note.trim()
+                    })
+                });
+                const panels = _pg.panels.slice(0, _pg.activePanels).map(function(p, slot) {
+                    return {
+                        slot: slot,
+                        label: p.label || '',
+                        content: p.content || '',
+                        model_tag: p.model_tag || '',
+                        output: p.output || '',
+                        score: p.score,
+                    };
+                });
+                await fetch('/api/playground/sessions/' + _pg.activeSessionId + '/panels', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        panels
+                    })
+                });
+                _pg.dirty = false;
+                const s = _pg.sessions.find(function(x) {
+                    return x.id === _pg.activeSessionId;
+                });
+                if (s) {
+                    s.title = title.trim();
+                    s.note = note.trim();
+                }
+                _pgRenderSessionsList();
+                if (showToast) toast('Session saved', 'success');
+            } catch (e) {
+                console.error('PG: save failed', e);
+                if (showToast) toast('Failed to save session', 'error');
+            }
+        }
+
+        // Save variant to library
+        window._pgSaveToLibrary = async function(slot) {
+            const p = _pg.panels[slot];
+            if (!p || !p.content.trim()) {
+                toast('Nothing to save — write a prompt first', 'warning');
+                return;
+            }
+            const sessionTitle = ((document.getElementById('pgSessionTitleInput') || {}).value || 'Playground').trim();
+            const variantLetter = ['A', 'B', 'C'][slot];
+            const suggestedTitle = sessionTitle + ' — Variant ' + variantLetter;
+
+            // Save directly to library via API — no modal required
+            try {
+                const result = await api('/prompts', {
+                    method: 'POST',
+                    body: {
+                        title: suggestedTitle,
+                        content: p.content,
+                        description: p.model_tag ? 'From Playground — ' + p.model_tag : 'Saved from Playground',
+                        categories: '',
+                        tags: '',
+                        folder_id: null,
+                        role_id: null,
+                        colour_label: '',
+                        rating: p.score || 0,
+                        notes: '',
+                        variable_meta: {},
+                        chain_ids: [],
+                        chat_turns: [],
+                    }
+                });
+                await loadPrompts();
+                await loadFilterOptions();
+                toast('Variant ' + variantLetter + ' saved to library', 'success');
+                // Open the detail panel so user can see it
+                if (result && result.id) {
+                    pgW().classList.remove('open');
+                    document.body.style.overflow = '';
+                    openDetail(result.id);
+                }
+            } catch (err) {
+                console.error('PG save to library:', err);
+                toast('Could not save to library', 'error');
+            }
+        };
+
+        // Mode toggle
+        function _pgSetMode(n) {
+            _pg.activePanels = n;
+            document.querySelectorAll('.pg-mode-btn').forEach(function(b) {
+                b.classList.toggle('active', parseInt(b.dataset.panels) === n);
+            });
+            if (_pg.activeSessionId) _pgRenderPanels();
+        }
+
+        // Keyboard shortcut: Ctrl+Shift+P opens Playground
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.shiftKey && e.key === 'P') {
+                e.preventDefault();
+                window.openPlaygroundWorkspace();
+            }
+            if (e.key === 'Escape' && pgW() && pgW().classList.contains('open')) {
+                _pgClose();
+            }
+        });
+
+        // Utilities
+        function _pgEsc(s) {
+            return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function _pgRelTime(iso) {
+            if (!iso) return '';
+            var diff = Date.now() - new Date(iso + 'Z').getTime();
+            var m = Math.floor(diff / 60000);
+            if (m < 1) return 'just now';
+            if (m < 60) return m + 'm ago';
+            var h = Math.floor(m / 60);
+            if (h < 24) return h + 'h ago';
+            return Math.floor(h / 24) + 'd ago';
+        }
+
+        // Init — wires up all static event listeners
+        window.initPlaygroundWorkspace = function() {
+            var closeBtn = document.getElementById('pgCloseBtn');
+            if (closeBtn) closeBtn.addEventListener('click', _pgClose);
+
+            var newBtn1 = document.getElementById('pgNewSessionBtn');
+            if (newBtn1) newBtn1.addEventListener('click', _pgCreateSession);
+
+            var saveBtn = document.getElementById('pgSaveAllBtn');
+            if (saveBtn) saveBtn.addEventListener('click', function() {
+                _pgSaveAll(true);
+            });
+
+            document.querySelectorAll('.pg-mode-btn').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    _pgSetMode(parseInt(b.dataset.panels));
+                });
+            });
+
+            var navBtn = document.getElementById('playgroundNavBtn');
+            if (navBtn) navBtn.addEventListener('click', function() {
+                window.openPlaygroundWorkspace();
+            });
+
+            var titleInput = document.getElementById('pgSessionTitleInput');
+            if (titleInput) titleInput.addEventListener('blur', function() {
+                if (_pg.activeSessionId && _pg.dirty) _pgSaveAll(false);
+            });
+
+            var noteInput = document.getElementById('pgSessionNoteInput');
+            if (noteInput) noteInput.addEventListener('blur', function() {
+                if (_pg.activeSessionId && _pg.dirty) _pgSaveAll(false);
+            });
+        };
+
+    })();
+
+
+    /* ============================================================================
+       CONTEXT BANK WORKSPACE
+       localStorage-backed reusable context blocks.
+       ls key: pl_ctx_blocks  →  [{id, title, category, content, created, updated, pinned}]
+       Saved copy: settings table through /api/settings/context-bank
+       data-view="contextBank" | openContextBankWorkspace() | initContextBankWorkspace()
+       ============================================================================ */
+
+    const CTX_LS_KEY = 'pl_ctx_blocks';
+    let _ctxBlocks = [];
+    let _ctxActiveId = null;
+    let _ctxFilter = 'all';
+
+    function _ctxLoad() {
+        try {
+            _ctxBlocks = JSON.parse(localStorage.getItem(CTX_LS_KEY) || '[]');
+        } catch {
+            _ctxBlocks = [];
+        }
+    }

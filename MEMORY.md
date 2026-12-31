@@ -1094,3 +1094,10 @@ On by default: every 24 hours (6, 12, 24, 72 or 168), keeps the last 10 automati
 - Top bar now: title, template, Retarget (menu holding the AI input, Review changes and Undo, ids unchanged), Help menu (Quick tour, Guide), Workflow menu, Copy prompt, close. The retarget menu stays open while typing (`.pbp-menu-form`).
 - Empty Workshop panel reworded as "A tray for blocks you plan to use".
 - Builder Pro stylesheet and loader `?v=20261231a`. Checked: all 19 showcases validate, Prompt Components Free canvas opens, no console errors. Not tried in the Windows app.
+## Removed from the picker, 2026-12-31
+
+- Prompt IDE, Prompt Testing (Surgeon, Red Team, Stress Lab) and Playground are no longer in the Workspaces picker, palette, nav or previews. Their files are in `_archive/workspaces-removed-2026-12-31/` (index in `_archive/README.md`, restore steps there). No database tables, routes or saved data were removed.
+- Prompt Lab is the one place to try and compare prompts.
+- Settings, Library data, "Playground sessions", Export writes every old Playground session to `playground-sessions.json`.
+- The inline Prompt IDE and Playground functions remain in `app.js` as unused code until the app has been run and checked by Eugene.
+- Picker count is now 40 launcher cards.
