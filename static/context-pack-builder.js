@@ -56,19 +56,19 @@
         {
             id: 'claude', name: 'Claude Project', icon: 'forum', ratio: 4, instr: 8000, know: 150000, maxFiles: null, fileTok: 40000,
             where: 'Paste CLAUDE.md into the project instructions (or keep it at the root of a Claude Code repository) and upload the knowledge files to the project knowledge.',
-            basis: 'Planning figures chosen for this tool: instructions kept short, knowledge held well inside a context window of roughly 200,000 tokens so there is room left for the chat.',
+            basis: 'Claude support pages state no file count or size limit for project knowledge, and say paid plans switch to search over the knowledge when it gets large. The budgets here are planning figures chosen for this tool: instructions kept short, knowledge held well inside a context window of roughly 200,000 tokens.',
             instrName: 'CLAUDE.md', listKnow: true, listTitle: 'Knowledge documents'
         },
         {
             id: 'chatgpt', name: 'ChatGPT Project or Custom GPT', icon: 'smart_toy', ratio: 4, instr: 2000, know: 500000, maxFiles: 20, fileTok: 40000,
             where: 'Paste instructions.md into the Instructions field and upload the knowledge files.',
-            basis: 'The instructions field is commonly cited as about 8,000 characters, which is about 2,000 tokens here, and uploads as about 20 files. The knowledge total is a planning figure for this tool.',
+            basis: 'OpenAI states up to 20 files per project on Plus and 40 on Pro, Team and Business, but only 10 files per Custom GPT, and text files up to 2 million tokens each. The instructions size (about 8,000 characters, 2,000 tokens here) and the knowledge total are planning figures for this tool. Lower the file count to 10 for a Custom GPT.',
             instrName: 'instructions.md', listKnow: true, listTitle: 'Knowledge files'
         },
         {
             id: 'gemini', name: 'Gemini Gem', icon: 'auto_awesome', ratio: 4, instr: 4000, know: 500000, maxFiles: 10, fileTok: 40000,
             where: 'Paste gem-instructions.md into the Gem instructions and attach the knowledge files.',
-            basis: 'Gems are commonly cited as accepting about 10 knowledge files. The instruction and knowledge sizes are planning figures for this tool.',
+            basis: 'Google lists supported file types and limits on a separate page that was not checked. About 10 knowledge files, and the instruction and knowledge sizes, are planning figures for this tool. Google also says Gems on personal accounts move to skills from November 2026, so the screens may differ.',
             instrName: 'gem-instructions.md', listKnow: true, listTitle: 'Knowledge files'
         },
         {
@@ -628,7 +628,7 @@
         gemini: {
             short: 'Gemini Gem', goal: 'Set up a Gemini Gem', gets: 'One instructions file to paste in, plus files to attach.',
             instrUse: 'Paste into the Gem instructions', knowUse: 'Attach as Gem knowledge',
-            steps: ['In Gemini open Gem manager and choose New Gem.', 'Copy gem-instructions.md below and paste it into the instructions box.', 'Attach the knowledge files.', 'Save the Gem, then start a chat with it.']
+            steps: ['In Gemini open Settings, then Gems, and choose New Gem. Google says Gems on personal accounts are moving to skills, so if you do not see Gems, create a skill or custom instruction there and paste the same text.', 'Copy gem-instructions.md below and paste it into the instructions box.', 'Attach the knowledge files.', 'Save the Gem, then start a chat with it.']
         },
         cursor: {
             short: 'Cursor rules', goal: 'Add rules to Cursor', gets: 'A .cursor folder to drop into your repository.',
@@ -921,7 +921,7 @@
       ${barHtml('Instructions', out.instrDemand, P.instr)}
       ${barHtml('Knowledge', out.knowDemand, P.know)}
       ${P.instr != null && P.know != null ? barHtml('Whole package', out.instrDemand + out.knowDemand, P.instr + P.know) : ''}
-      <p class="cpb-approx">${ms('info')}<span>Every limit here is a planning figure, not an official one. Check the platform's current limits before you rely on them. Figures were last reviewed on 31 December 2026.</span></p>
+      <p class="cpb-approx">${ms('info')}<span>Every limit here is a planning figure, not an official one. Check the platform's current limits before you rely on them. Claude, ChatGPT and Gemini figures were checked against their help pages on 31 December 2026. The rest are planning figures.</span></p>
       <p class="cpb-hint">${esc(plat.basis)}</p>
       <div class="cpb-limit-grid">
         <label class="cpb-field"><span>Instruction budget, est. tokens</span>${num('instr', P.instr, 'No limit')}</label>
