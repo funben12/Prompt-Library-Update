@@ -45,10 +45,24 @@
     function keptSet(set) { try { localStorage.setItem(KEPT_KEY, JSON.stringify(Array.from(set))); } catch (e) { /* storage can be off */ } }
 
     const S = { open: false, scan: null, bin: null, view: 'overview', picked: new Set(), shown: PAGE, last: null, shift: false, undo: null, undoSort: null,
-        confirm: false, busy: false, expanded: new Set(), full: {}, q: null, sortCat: {}, rv: 'safe', kept: keptGet() };
+        confirm: false, busy: false, expanded: new Set(), full: {}, q: null, edit: {}, rv: 'safe', kept: keptGet() };
     let root = null;
     let undoTimer = null;
 
+    // Views that fix many prompts at once: same Library Organizer rules, applied to a whole group after a preview
+    const META = {
+        sort: { field: 'categories', title: 'Suggested categories', kind: 'select', rail: 'Categories', miss: 'categories',
+            hint: 'Worked out from your other prompts and plain keywords, no AI key needed. Change any category, untick any you do not want.' },
+        tags: { field: 'tags', title: 'Suggested tags', kind: 'text', rail: 'Tags', miss: 'tags',
+            hint: 'Copied from the most similar tagged prompt, or taken from the category. Edit any tag, untick any you do not want.' },
+        desc: { field: 'description', title: 'Suggested descriptions', kind: 'text', rail: 'Descriptions', miss: 'desc',
+            hint: 'The first sentence of each prompt, ready to edit. Plain text, no AI.' },
+        stale: { field: 'updated_at', title: 'Not changed for 90 days', kind: 'none', rail: 'Not changed for 90 days', miss: null,
+            hint: 'Mark them reviewed to clear them from the Library Organizer (their last changed date becomes today), or archive them. Both can be undone.' },
+    };
+    const META_KEYS = Object.keys(META);
+    const metaList = v => (S.scan ? (v === 'sort' ? S.scan.sort : S.scan[v]) : []) || [];
+    const metaValue = (v, x) => (S.edit[v] && S.edit[v][x.id] != null) ? S.edit[v][x.id] : (x.value != null ? x.value : x.category);
     const LISTS = ['exact', 'near', 'unused', 'dormant', 'unfinished'];
 
     /* ---------- build, open, close ---------- */
@@ -70,17 +84,19 @@
         document.body.appendChild(root);
         root.addEventListener('click', onClick);
         root.addEventListener('change', onChange);
+        root.addEventListener('input', e => { const t = e.target.closest('input[data-edit]'); if (t) (S.edit[S.view] = S.edit[S.view] || {})[Number(t.dataset.edit)] = t.value; });
         document.addEventListener('keydown', onKey, true);
     }
 
-    async function open() {
+    async function open(startView) {
         if (!root) build();
         S.open = true; S.view = 'overview'; S.q = null; S.picked.clear(); S.confirm = false; S.expanded.clear(); S.shown = PAGE; S.last = null;
-        S.kept = keptGet();
+        S.kept = keptGet(); S.edit = {};
         document.body.classList.add('clp-lock');
         root.classList.add('open');
         root.querySelector('.clp-box').focus({ preventScroll: true });
         await refresh();
+        if (typeof startView === 'string' && (META[startView] || startView === 'overview' || group(startView))) goView(startView);
     }
 
     function close() {
@@ -111,8 +127,7 @@
     const notKept = x => !S.kept.has(x.id);
     const safeList = () => (S.scan ? S.scan.safe : []).filter(notKept);
     const reviewList = () => (S.scan ? S.scan.review : []).filter(notKept);
-    const sortList = () => (S.scan ? S.scan.sort : []);
-    const reviewSet = () => (S.rv === 'safe' ? safeList() : reviewList().filter(x => x.kind === S.rv));
+        const reviewSet = () => (S.rv === 'safe' ? safeList() : reviewList().filter(x => x.kind === S.rv));
     const REVIEW_KINDS = { near: 'Near copies', dormant: 'Not used for 6 months', unused: 'Never used' };
 
     function whyText(x) {
@@ -128,8 +143,10 @@
     function rowsFor() {
         if (S.view === 'bin') return (S.bin ? S.bin.items : []).map(i => ({ kind: 'bin', e: i }));
         if (S.view === 'review') return reviewSet().map(x => ({ kind: 'row', id: x.id, why: whyText(x) }));
-        if (S.view === 'sort') {
-            return sortList().slice().sort((a, b) => (S.sortCat[a.id] || a.category).localeCompare(S.sortCat[b.id] || b.category) || a.id - b.id).map(x => ({ kind: 'sort', x }));
+        if (META[S.view]) {
+            const list = metaList(S.view).slice();
+            if (S.view === 'sort') list.sort((a, b) => String(metaValue('sort', a)).localeCompare(String(metaValue('sort', b))) || a.id - b.id);
+            return list.map(x => ({ kind: 'meta', x }));
         }
         const g = group(S.view);
         if (!g) return [];
@@ -141,8 +158,8 @@
         return (g.ids || []).map(id => ({ kind: 'row', id }));
     }
 
-    function rowId(r) { return r.kind === 'row' ? r.id : r.kind === 'bin' ? r.e.id : r.kind === 'sort' ? r.x.id : null; }
-    function canTick(id) { return S.view === 'bin' || S.view === 'sort' || tickable(id); }
+    function rowId(r) { return r.kind === 'row' ? r.id : r.kind === 'bin' ? r.e.id : r.kind === 'meta' ? r.x.id : null; }
+    function canTick(id) { return S.view === 'bin' || !!META[S.view] || tickable(id); }
 
     /* ---------- render ---------- */
     function render() {
@@ -159,7 +176,8 @@
             rail += nav('overview', 'Overview', null, 'dashboard');
             rail += '<span class="clp-rail-sec">Browse</span>';
             S.scan.groups.forEach(g => { rail += nav(g.key, g.label, g.count); });
-            rail += '<span class="clp-rail-sec">Tidy what stays</span>' + nav('sort', 'Suggested categories', sortList().length);
+            rail += '<span class="clp-rail-sec">Tidy what stays</span>';
+            META_KEYS.forEach(k => { rail += nav(k, META[k].rail, metaList(k).length); });
             rail += '<span class="clp-rail-gap"></span>' + nav('bin', 'Recently deleted', S.bin ? S.bin.items.length : 0, 'history');
         }
         root.querySelector('#clpRail').innerHTML = rail;
@@ -179,8 +197,12 @@
             const n = reviewSet().length;
             head.innerHTML = '<div><h3 class="clp-pane-title">' + (S.rv === 'safe' ? 'Review before deleting' : esc(REVIEW_KINDS[S.rv])) + '</h3><p class="clp-hint">All ' + plural(n, 'prompt') + ' start ticked so you can decide on the whole group. Untick any you want to keep, then delete. Favourites and locked prompts are never here.</p></div>' +
                 tools('<button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all</button>');
-        } else if (S.view === 'sort') {
-            head.innerHTML = '<div><h3 class="clp-pane-title">Suggested categories</h3><p class="clp-hint">Worked out from your other prompts and plain keywords, no AI key needed. Change any category, untick any you do not want.</p></div>' +
+        } else if (META[S.view]) {
+            const m = META[S.view];
+            const have = metaList(S.view).length;
+            const miss = m.miss && S.scan.missing ? S.scan.missing[m.miss] : null;
+            head.innerHTML = '<div><h3 class="clp-pane-title">' + esc(m.title) + '</h3><p class="clp-hint">' + esc(m.hint) +
+                (miss != null && miss > have ? ' ' + have + ' of the ' + miss + ' that are missing one have a suggestion. The rest need you.' : '') + '</p></div>' +
                 tools('<button type="button" class="btn btn-ghost btn-sm" data-act="pick-all">Tick all</button>');
         } else if (S.view === 'bin') {
             head.innerHTML = '<div><h3 class="clp-pane-title">Recently deleted</h3><p class="clp-hint">Tick prompts to put them back. They are removed for good after ' + S.bin.days + ' days.</p></div>' +
@@ -194,7 +216,7 @@
         const rows = rowsFor();
         if (!rows.length) {
             list.innerHTML = '<div class="clp-empty"><span class="material-symbols-outlined" aria-hidden="true">' + (S.view === 'bin' ? 'inventory_2' : 'check_circle') + '</span>' +
-                '<p>' + (S.view === 'bin' ? 'Nothing deleted recently.' : S.view === 'sort' ? 'No suggestions. Every prompt already has a category, or nothing matched.' : 'Nothing here. This list is clean.') + '</p></div>';
+                '<p>' + (S.view === 'bin' ? 'Nothing deleted recently.' : META[S.view] ? 'Nothing to suggest here.' : 'Nothing here. This list is clean.') + '</p></div>';
             return;
         }
         const slice = rows.slice(0, S.shown);
@@ -202,10 +224,12 @@
         slice.forEach(r => {
             if (r.kind === 'set') { html += '<div class="clp-set">Set ' + r.n + ' <span>' + plural(r.size, 'prompt') + '</span></div>'; return; }
             if (r.kind === 'bin') { html += binRow(r.e); return; }
-            if (r.kind === 'sort') {
-                const cat = S.sortCat[r.x.id] || r.x.category;
-                if (cat !== lastCat) { lastCat = cat; html += '<div class="clp-set">' + esc(cat) + ' <span>' + sortList().filter(y => (S.sortCat[y.id] || y.category) === cat).length + '</span></div>'; }
-                html += sortRow(r.x, cat); return;
+            if (r.kind === 'meta') {
+                if (S.view === 'sort') {
+                    const cat = metaValue('sort', r.x);
+                    if (cat !== lastCat) { lastCat = cat; html += '<div class="clp-set">' + esc(cat) + ' <span>' + metaList('sort').filter(y => metaValue('sort', y) === cat).length + '</span></div>'; }
+                }
+                html += metaRow(S.view, r.x); return;
             }
             html += promptRow(r.id, r.why);
         });
@@ -219,7 +243,6 @@
         const review = reviewList();
         const copies = safe.filter(x => x.kind === 'copy').length;
         const unfinished = safe.filter(x => x.kind === 'unfinished').length;
-        const sorts = sortList().length;
         let h = '<div class="clp-ov">';
         // step 1: the safe set
         h += '<section class="clp-ov-block"><div class="clp-bigline">' + (safe.length
@@ -246,10 +269,14 @@
                 '<p class="clp-fine">Nothing is deleted while you decide. At the end you confirm once. Prompts you keep are not suggested again.</p>';
         } else h += '<p class="clp-fine">Nothing else needs a decision.</p>';
         h += '</section>';
-        // step 3: sort
-        h += '<section class="clp-ov-block"><h3 class="clp-ov-h">Tidy what stays' + (sorts ? ' <span>' + sorts + '</span>' : '') + '</h3>';
-        h += sorts ? '<p class="clp-fine clp-fine-lead"><b>' + sorts + '</b> prompts have no category. Suggestions are ready, worked out on this computer.</p><div class="clp-ov-actions"><button type="button" class="btn" data-view="sort">Review ' + sorts + ' suggestions</button></div>'
-            : '<p class="clp-fine">Every prompt has a category, or nothing matched well enough to suggest one.</p>';
+        // step 3: tidy what stays
+        const rows3 = META_KEYS.filter(k => metaList(k).length);
+        h += '<section class="clp-ov-block"><h3 class="clp-ov-h">Tidy what stays</h3>';
+        if (rows3.length) {
+            h += '<ul class="clp-reasons">' + rows3.map(k => '<li><b>' + metaList(k).length + '</b> ' + esc({ sort: 'have no category', tags: 'have no tags', desc: 'have no description', stale: 'not changed for 90 days' }[k]) +
+                '<button type="button" class="clp-link" data-view="' + k + '">' + (k === 'stale' ? 'Review together' : 'See suggestions') + '</button></li>').join('') + '</ul>' +
+                '<p class="clp-fine">Suggestions are worked out on this computer. You preview them, apply the lot in one go, and can undo.</p>';
+        } else h += '<p class="clp-fine">Every prompt has a category, tags and a description, or nothing matched well enough to suggest one.</p>';
         h += '</section></div>';
         return h;
     }
@@ -301,13 +328,20 @@
             '<button type="button" class="icon-btn clp-peek" data-peek="' + id + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide' : 'Show') + ' full text"><span class="material-symbols-outlined" aria-hidden="true">' + (open ? 'unfold_less' : 'unfold_more') + '</span></button></div>';
     }
 
-    function sortRow(x, cat) {
-        const cats = Array.from(new Set(sortList().map(y => y.category).concat(Object.values(S.sortCat)))).sort();
+    function metaRow(view, x) {
+        const m = META[view];
+        const v = metaValue(view, x);
+        let editor = '';
+        if (m.kind === 'select') {
+            const cats = Array.from(new Set(metaList('sort').map(y => y.category).concat(Object.values(S.edit.sort || {})))).sort();
+            editor = '<select class="clp-cat" data-edit="' + x.id + '" aria-label="Category for ' + esc(x.title) + '">' + cats.map(c => '<option' + (c === v ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>';
+        } else if (m.kind === 'text') {
+            editor = '<input type="text" class="clp-cat clp-edit" data-edit="' + x.id + '" value="' + esc(v) + '" aria-label="' + esc(m.title) + ' for ' + esc(x.title) + '">';
+        }
         return '<div class="clp-row' + (S.picked.has(x.id) ? ' is-picked is-good' : '') + '" data-id="' + x.id + '">' +
             '<label class="clp-check"><input type="checkbox" data-pick="' + x.id + '"' + (S.picked.has(x.id) ? ' checked' : '') + ' aria-label="Apply to ' + esc(x.title) + '"></label>' +
             '<div class="clp-body"><div class="clp-line"><span class="clp-name">' + esc(x.title) + '</span></div>' +
-            '<div class="clp-why">' + esc(x.why) + '</div><div class="clp-snip">' + esc(x.snippet) + '</div></div>' +
-            '<select class="clp-cat" data-cat="' + x.id + '" aria-label="Category for ' + esc(x.title) + '">' + cats.map(c => '<option' + (c === cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>';
+            '<div class="clp-why">' + esc(x.why) + '</div>' + (view === 'desc' ? '' : '<div class="clp-snip">' + esc(x.snippet) + '</div>') + editor + '</div></div>';
     }
 
     function binRow(e) {
@@ -322,41 +356,44 @@
         const foot = root.querySelector('#clpFoot');
         const n = S.picked.size;
         const note = t => '<span class="clp-note">' + t + '</span><span class="clp-spacer"></span>';
-        if (S.undo) {
-            foot.innerHTML = '<span class="clp-note"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + plural(S.undo.count, 'prompt') + ' deleted.</span><span class="clp-spacer"></span><button type="button" class="btn btn-ghost" data-act="undo">Undo</button>';
-            return;
-        }
-        if (S.undoSort) {
-            foot.innerHTML = '<span class="clp-note"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + plural(S.undoSort.applied.length, 'prompt') + ' sorted into categories.</span><span class="clp-spacer"></span><button type="button" class="btn btn-ghost" data-act="undo-sort">Undo</button>';
-            return;
-        }
-        if (S.view === 'overview') { foot.innerHTML = note('Nothing is deleted until you confirm it.'); return; }
-        if (S.view === 'sort') {
-            foot.innerHTML = note(n ? plural(n, 'prompt') + ' will get the category shown. You can undo.' : 'Tick prompts to sort them') +
-                '<button type="button" class="btn btn-accent" data-act="apply-sort"' + (n && !S.busy ? '' : ' disabled') + '>Apply' + (n ? ' ' + n : '') + '</button>';
+        const bar = S.undo
+            ? '<div class="clp-undobar"><span class="clp-note"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + plural(S.undo.count, 'prompt') + ' deleted.</span><span class="clp-spacer"></span><button type="button" class="btn btn-ghost btn-sm" data-act="undo">Undo</button></div>'
+            : S.undoSort
+                ? '<div class="clp-undobar"><span class="clp-note"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + plural(S.undoSort.applied.length, 'prompt') + ' updated.</span><span class="clp-spacer"></span><button type="button" class="btn btn-ghost btn-sm" data-act="undo-sort">Undo</button></div>'
+                : '';
+        if (S.view === 'overview') { foot.innerHTML = bar + note('Nothing is deleted until you confirm it.'); return; }
+        if (META[S.view]) {
+            if (S.view === 'stale') {
+                foot.innerHTML = bar + note(n ? plural(n, 'prompt') + ' ticked. Both actions can be undone.' : 'Tick prompts to review them') +
+                    '<button type="button" class="btn btn-ghost" data-act="apply-archive"' + (n && !S.busy ? '' : ' disabled') + '>Archive' + (n ? ' ' + n : '') + '</button>' +
+                    '<button type="button" class="btn btn-accent" data-act="apply-meta"' + (n && !S.busy ? '' : ' disabled') + '>Mark' + (n ? ' ' + n : '') + ' reviewed</button>';
+                return;
+            }
+            foot.innerHTML = bar + note(n ? plural(n, 'prompt') + ' will be updated as shown. You can undo.' : 'Tick prompts to update them') +
+                '<button type="button" class="btn btn-accent" data-act="apply-meta"' + (n && !S.busy ? '' : ' disabled') + '>Apply' + (n ? ' ' + n : '') + '</button>';
             return;
         }
         if (S.view === 'bin') {
             if (S.confirm) {
-                foot.innerHTML = note('Remove ' + (n || 'all') + ' for good? This cannot be undone.') +
+                foot.innerHTML = bar + note('Remove ' + (n || 'all') + ' for good? This cannot be undone.') +
                     '<button type="button" class="btn btn-ghost" data-act="cancel">Cancel</button><button type="button" class="btn btn-danger" data-act="purge-yes">Remove for good</button>';
                 return;
             }
-            foot.innerHTML = note(n ? n + ' ticked' : 'Tick prompts to restore them') +
+            foot.innerHTML = bar + note(n ? n + ' ticked' : 'Tick prompts to restore them') +
                 (S.bin && S.bin.items.length ? '<button type="button" class="btn btn-ghost" data-act="purge">' + (n ? 'Remove ticked for good' : 'Empty bin') + '</button>' : '') +
                 '<button type="button" class="btn btn-accent" data-act="restore"' + (n && !S.busy ? '' : ' disabled') + '>Restore' + (n ? ' ' + n : '') + '</button>';
             return;
         }
         if (S.confirm) {
-            foot.innerHTML = note('Delete ' + plural(n, 'prompt') + '? You can restore them for ' + ((S.bin && S.bin.days) || 30) + ' days.') +
+            foot.innerHTML = bar + note('Delete ' + plural(n, 'prompt') + '? You can restore them for ' + ((S.bin && S.bin.days) || 30) + ' days.') +
                 '<button type="button" class="btn btn-ghost" data-act="cancel">Cancel</button><button type="button" class="btn btn-danger" data-act="delete-yes"' + (S.busy ? ' disabled' : '') + '>Delete ' + n + '</button>';
             return;
         }
         if (S.view === 'quick') {
-            foot.innerHTML = note(n ? n + ' marked to delete' : 'Nothing marked yet') + '<button type="button" class="btn btn-danger" data-act="delete"' + (n ? '' : ' disabled') + '>Delete' + (n ? ' ' + n : '') + '</button>';
+            foot.innerHTML = bar + note(n ? n + ' marked to delete' : 'Nothing marked yet') + '<button type="button" class="btn btn-danger" data-act="delete"' + (n ? '' : ' disabled') + '>Delete' + (n ? ' ' + n : '') + '</button>';
             return;
         }
-        foot.innerHTML = note(n ? n + ' ticked' : (S.view === 'review' ? 'Everything is unticked' : 'Tick prompts to delete them')) +
+        foot.innerHTML = bar + note(n ? n + ' ticked' : (S.view === 'review' ? 'Everything is unticked' : 'Tick prompts to delete them')) +
             '<button type="button" class="btn btn-danger" data-act="delete"' + (n ? '' : ' disabled') + '>Delete' + (n ? ' ' + n : '') + '</button>';
     }
 
@@ -375,8 +412,8 @@
     }
 
     function onChange(e) {
-        const sel = e.target.closest('select[data-cat]');
-        if (sel) { S.sortCat[Number(sel.dataset.cat)] = sel.value; renderPane(); return; }
+        const sel = e.target.closest('select[data-edit]');
+        if (sel) { (S.edit[S.view] = S.edit[S.view] || {})[Number(sel.dataset.edit)] = sel.value; renderPane(); return; }
         const cb = e.target.closest('input[data-pick]');
         if (!cb) return;
         const id = Number(cb.dataset.pick);
@@ -390,9 +427,9 @@
     }
 
     function goView(v) {
-        S.view = v; S.picked.clear(); S.confirm = false; S.shown = PAGE; S.last = null; S.expanded.clear();
+        S.view = v; if (META[v]) S.edit[v] = S.edit[v] || {}; S.picked.clear(); S.confirm = false; S.shown = PAGE; S.last = null; S.expanded.clear();
         if (v === 'review') reviewSet().forEach(x => { if (tickable(x.id)) S.picked.add(x.id); });
-        if (v === 'sort') sortList().forEach(x => S.picked.add(x.id));
+        if (META[v]) { metaList(v).forEach(x => S.picked.add(x.id)); }
         render();
     }
 
@@ -475,7 +512,8 @@
         if (act === 'undo') { await doUndo(); return; }
         if (act === 'restore') { await doRestore(); return; }
         if (act === 'purge-yes') { await doPurge(); return; }
-        if (act === 'apply-sort') { await doSort(); return; }
+        if (act === 'apply-meta') { await doMeta('review'); return; }
+        if (act === 'apply-archive') { await doMeta('archive'); return; }
         if (act === 'undo-sort') { await doUndoSort(); return; }
     }
 
@@ -534,6 +572,7 @@
             if (res.deleted.length) armUndo('undo', { batch: res.batch, count: res.deleted.length });
             S.view = 'overview'; S.q = null;
             await Promise.all([reloadLibrary(res.deleted), refresh()]);
+            changed();
         } catch (e) { toast(e.message || 'Could not delete', 'error'); }
         S.busy = false; render();
     }
@@ -547,6 +586,7 @@
         } catch (e) { toast(e.message || 'Could not undo', 'error'); }
         clearTimeout(undoTimer); S.undo = null;
         await Promise.all([reloadLibrary(), refresh()]);
+        changed();
     }
 
     async function doRestore() {
@@ -557,6 +597,7 @@
             toast(plural(res.restored.length, 'prompt') + ' restored');
             S.picked.clear();
             await Promise.all([reloadLibrary(), refresh()]);
+            changed();
         } catch (e) { toast(e.message || 'Could not restore', 'error'); }
         S.busy = false; render();
     }
@@ -569,29 +610,45 @@
         } catch (e) { toast(e.message || 'Could not empty the bin', 'error'); }
     }
 
-    async function doSort() {
+    async function doMeta(how) {
         if (S.busy || !S.picked.size) return;
-        const assignments = sortList().filter(x => S.picked.has(x.id)).map(x => ({ id: x.id, categories: [S.sortCat[x.id] || x.category] }));
+        const view = S.view, m = META[view];
+        let field = m.field, only_empty = true;
+        const assignments = metaList(view).filter(x => S.picked.has(x.id)).map(x => {
+            if (view === 'sort') return { id: x.id, value: [metaValue('sort', x)] };
+            if (view === 'tags') return { id: x.id, value: String(metaValue('tags', x)).split(',').map(t => t.trim()).filter(Boolean) };
+            if (view === 'desc') return { id: x.id, value: String(metaValue('desc', x)).trim() };
+            if (how === 'archive') return { id: x.id, value: (x.categories || []).concat(['Archive']) };
+            return { id: x.id, value: 'now' };
+        });
+        if (view === 'stale') { only_empty = false; if (how === 'archive') field = 'categories'; }
         S.busy = true; renderFoot();
         try {
-            const res = await call('/cleanup/categorise', { method: 'POST', body: { assignments } });
-            S.picked.clear(); S.sortCat = {};
-            if (res.applied.length) armUndo('undoSort', { applied: res.applied });
+            const res = await call('/cleanup/apply', { method: 'POST', body: { field, assignments, only_empty } });
+            S.picked.clear(); S.edit[view] = {};
+            if (res.applied.length) armUndo('undoSort', { field, applied: res.applied });
+            else toast('Nothing changed. Those prompts already have a value.', 'info');
             S.view = 'overview';
             await Promise.all([reloadLibrary(), refresh()]);
-        } catch (e) { toast(e.message || 'Could not sort', 'error'); }
+            changed();
+        } catch (e) { toast(e.message || 'Could not apply', 'error'); }
         S.busy = false; render();
     }
 
     async function doUndoSort() {
         if (!S.undoSort) return;
+        const u = S.undoSort;
         try {
-            await call('/cleanup/categorise', { method: 'POST', body: { only_empty: false, assignments: S.undoSort.applied.map(a => ({ id: a.id, categories: a.before })) } });
-            toast('Categories put back');
+            await call('/cleanup/apply', { method: 'POST', body: { field: u.field, only_empty: false, assignments: u.applied.filter(a => a.before != null).map(a => ({ id: a.id, value: a.before })) } });
+            toast('Put back');
         } catch (e) { toast(e.message || 'Could not undo', 'error'); }
         clearTimeout(undoTimer); S.undoSort = null;
         await Promise.all([reloadLibrary(), refresh()]);
+        changed();
     }
+
+    // Tells other screens (the Library Organizer) that prompts changed
+    function changed() { try { window.dispatchEvent(new CustomEvent('pl:library-changed')); } catch (e) { /* older WebView */ } }
 
     window.PL_openCleanup = open;
     window.PL_closeCleanup = close;

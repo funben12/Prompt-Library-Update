@@ -126,7 +126,7 @@ body.clp-lock { overflow: hidden; }
 
 .clp-why { margin-top: 2px; color: var(--accent); font: 500 var(--fs-xs)/1.35 var(--ff-sans); }
 .clp-row.is-good { background: var(--accent-soft); }
-.clp-cat { align-self: start; max-width: 150px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: 500 var(--fs-sm)/1.2 var(--ff-sans); }
+.clp-cat { align-self: start; max-width: 360px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: 500 var(--fs-sm)/1.2 var(--ff-sans); }
 
 .is-quick .clp-pane-head { display: none; }
 .clp-q { max-width: 640px; margin: 0 auto; padding: 24px 16px 16px; display: grid; gap: 12px; }
@@ -150,9 +150,15 @@ body.clp-lock { overflow: hidden; }
 @media (max-width: 760px) {
   .clp-rail-sec { display: none; }
   .clp-bigline { max-width: none; }
-  .clp-cat { max-width: 110px; }
+  .clp-cat { max-width: none; }
   .clp-q { padding: 16px 8px; }
   .clp-q-actions .btn { flex: 1; min-width: 0; }
   .clp-q-actions kbd { display: none; }
 }
 .clp-pane-head:empty { display: none; }
+
+/* Editors inside suggestion rows */
+.clp-body .clp-cat { display: block; width: 100%; max-width: 360px; margin-top: 6px; }
+.clp-edit { box-sizing: border-box; }
+
+.clp-undobar { display: flex; align-items: center; gap: 8px; flex-basis: 100%; padding-bottom: 8px; border-bottom: 1px dashed var(--line); margin-bottom: 2px; }

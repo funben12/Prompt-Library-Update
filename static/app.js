@@ -16354,10 +16354,29 @@ Must avoid: [Anything sensitive or previously declined]`
         if (resolvedEl) resolvedEl.textContent = _pulseResolved + ' resolved this session';
     }
 
+    // Group fixes: each button opens the matching Clean up list (static/cleanup.js) with suggestions, a preview and undo
+    function _pulseRenderBulk(issues) {
+        const el = $('#pulseBulk');
+        if (!el) return;
+        if (!window.PL_openCleanup) { el.hidden = true; return; }
+        el.hidden = false;
+        const rows = [
+            ['sort', 'category', issues.uncategorised.length, 'have no category', 'Suggest categories'],
+            ['tags', 'label_important', issues.untagged.length, 'have no tags', 'Suggest tags'],
+            ['desc', 'description', issues.undescribed.length, 'have no description', 'Fill descriptions'],
+            ['stale', 'history', issues.stale.length, 'not changed for 90 days', 'Review together'],
+        ].filter(r => r[2] > 0);
+        rows.push(['overview', 'cleaning_services', issues.duplicates.length || '', 'copies, unused and unfinished', 'Open Clean up']);
+        el.innerHTML = '<div class="pulse-bulk-title">Fix many at once</div><div class="pulse-bulk-row">' + rows.map(r =>
+            '<button type="button" class="pulse-bulk-btn" data-pulse-bulk="' + r[0] + '"><span class="material-symbols-outlined" aria-hidden="true">' + r[1] + '</span>' +
+            '<span class="pulse-bulk-text"><span>' + (r[2] !== '' ? '<b>' + r[2] + '</b> ' : '') + r[3] + '</span><small>' + r[4] + '</small></span></button>').join('') + '</div>';
+    }
+
     function _pulseRenderRail() {
         const rail = $('#pulseRail');
         if (!rail || !_pulseData) return;
         const issues = _pulseLiveIssues();
+        _pulseRenderBulk(issues);
         rail.innerHTML = PULSE_FILTERS.map(f => {
             const count = f.key === 'all' ? _pulseAllQueue(issues).length : issues[f.key].length;
             return '<button type="button" class="pulse-chip' + (f.key === _pulseFilter ? ' active' : '') + '" data-pulse-filter="' + f.key + '">' +
@@ -16751,6 +16770,14 @@ Must avoid: [Anything sensitive or previously declined]`
         if (!ws) return;
         $('#closePulseBtn')?.addEventListener('click', closePulseWorkspace);
         $('#pulseRescanBtn')?.addEventListener('click', _pulseScan);
+        $('#pulseBulk')?.addEventListener('click', e => {
+            const b = e.target.closest('[data-pulse-bulk]');
+            if (b && window.PL_openCleanup) window.PL_openCleanup(b.dataset.pulseBulk);
+        });
+        // Clean up changes the library, so rescan while the organiser is open
+        window.addEventListener('pl:library-changed', () => {
+            if (ws.classList.contains('open')) _pulseScan();
+        });
         // Combine duplicates (combine-prompts.js) changes the library, so rescan while the organiser is open
         window.addEventListener('pl:prompts-combined', () => {
             if (ws.classList.contains('open')) _pulseScan();

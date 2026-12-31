@@ -17,7 +17,7 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=e1864892-plx">
+<link rel="stylesheet" href="/static/app.css?v=0b575ef6-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261231a">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261230e">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261231e">
@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="/static/meta-architect.css?v=20261203a">
 <link rel="stylesheet" href="/static/library-browser.css?v=20261117b">
 <link rel="stylesheet" href="/static/combine-prompts.css?v=20261230e">
-<link rel="stylesheet" href="/static/cleanup.css?v=20261231c">
+<link rel="stylesheet" href="/static/cleanup.css?v=20261231e">
 </head>
 <body>
 
@@ -3075,7 +3075,7 @@
       <span class="material-symbols-outlined ws-header-icon">monitor_heart</span>
       <div>
         <h2 class="ws-title">Library Organizer</h2>
-        <p class="ws-subtitle">Sort your library, one prompt at a time.</p>
+        <p class="ws-subtitle">Fix whole groups at once, or go through prompts one at a time.</p>
       </div>
     </div>
     <div class="ws-header-actions">
@@ -3097,6 +3097,7 @@
         <div class="pulse-stats-row pulse-stats-resolved"><span class="material-symbols-outlined">check_circle</span><span id="pulseResolvedCount">0 resolved this session</span></div>
       </div>
     </div>
+    <div class="pulse-bulk" id="pulseBulk" aria-label="Fix many at once"></div>
     <div class="pulse-board" id="pulseBoard">
       <div class="pulse-rail" id="pulseRail"></div>
       <div class="pulse-stack" id="pulseStack"></div>
@@ -4786,8 +4787,8 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/cleanup.js?v=154c978f"></script>
-<script defer src="/static/app.js?v=9774f056"></script>
+<script defer src="/static/cleanup.js?v=893d40b2"></script>
+<script defer src="/static/app.js?v=7a44f4ba"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
