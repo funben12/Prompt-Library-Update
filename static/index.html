@@ -17,7 +17,7 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=0b575ef6-plx">
+<link rel="stylesheet" href="/static/app.css?v=5c55baf8-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261231a">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261230e">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261231e">
@@ -37,7 +37,7 @@
 <link rel="stylesheet" href="/static/meta-architect.css?v=20261203a">
 <link rel="stylesheet" href="/static/library-browser.css?v=20261117b">
 <link rel="stylesheet" href="/static/combine-prompts.css?v=20261230e">
-<link rel="stylesheet" href="/static/cleanup.css?v=20261231e">
+<link rel="stylesheet" href="/static/cleanup.css?v=20270101a">
 </head>
 <body>
 
@@ -3098,6 +3098,11 @@
         <div class="pulse-stats-row pulse-stats-resolved"><span class="material-symbols-outlined">check_circle</span><span id="pulseResolvedCount">0 resolved this session</span></div>
       </div>
     </div>
+    <div class="pulse-mode" id="pulseMode" role="group" aria-label="How to tidy your library">
+      <button type="button" class="pulse-mode-btn is-active" data-pulse-mode="bulk" aria-pressed="true"><span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span><span class="pulse-mode-text"><b>Clean up in bulk</b><small>Delete what is safe to remove, fix many at once</small></span></button>
+      <button type="button" class="pulse-mode-btn" data-pulse-mode="cards" aria-pressed="false"><span class="material-symbols-outlined" aria-hidden="true">style</span><span class="pulse-mode-text"><b>Card by card</b><small>Decide on one prompt at a time</small></span></button>
+    </div>
+    <div class="pulse-bulkhost" id="pulseBulkHost"></div>
     <div class="pulse-bulk" id="pulseBulk" aria-label="Fix many at once"></div>
     <div class="pulse-board" id="pulseBoard">
       <div class="pulse-rail" id="pulseRail"></div>
@@ -4788,8 +4793,8 @@
 <!-- App script -->
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
-<script defer src="/static/cleanup.js?v=893d40b2"></script>
-<script defer src="/static/app.js?v=7a44f4ba"></script>
+<script defer src="/static/cleanup.js?v=215e9cda"></script>
+<script defer src="/static/app.js?v=f503c88b"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>

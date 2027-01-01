@@ -46,7 +46,8 @@
 
     const S = { open: false, scan: null, bin: null, view: 'overview', picked: new Set(), shown: PAGE, last: null, shift: false, undo: null, undoSort: null,
         confirm: false, busy: false, expanded: new Set(), full: {}, q: null, edit: {}, rv: 'safe', kept: keptGet() };
-    let root = null;
+    let root = null;          // the root being shown: the overlay or the one mounted inside the Library Organizer
+    let ovRoot = null, emRoot = null;
     let undoTimer = null;
 
     // Views that fix many prompts at once: same Library Organizer rules, applied to a whole group after a preview
@@ -66,13 +67,19 @@
     const LISTS = ['exact', 'near', 'unused', 'dormant', 'unfinished'];
 
     /* ---------- build, open, close ---------- */
-    function build() {
-        root = document.createElement('div');
-        root.id = 'cleanupWorkspace';
-        root.className = 'clp-overlay';
-        root.setAttribute('role', 'dialog');
-        root.setAttribute('aria-modal', 'true');
-        root.setAttribute('aria-label', 'Clean up library');
+    function build(host) {
+        const r = document.createElement('div');
+        if (host) {
+            r.className = 'clp-overlay clp-embedded open';
+            r.setAttribute('role', 'region');
+        } else {
+            r.id = 'cleanupWorkspace';
+            r.className = 'clp-overlay';
+            r.setAttribute('role', 'dialog');
+            r.setAttribute('aria-modal', 'true');
+        }
+        r.setAttribute('aria-label', 'Clean up library');
+        root = r;
         root.innerHTML =
             '<div class="clp-box" tabindex="-1">' +
             '<header class="clp-head"><div><div class="clp-eyebrow">Library</div><h2 class="clp-title">Clean up</h2>' +
@@ -81,15 +88,34 @@
             '<div class="clp-main"><nav class="clp-rail" id="clpRail" aria-label="Clean-up sections"></nav>' +
             '<section class="clp-pane"><div class="clp-pane-head" id="clpPaneHead"></div><div class="clp-list" id="clpList"></div></section></div>' +
             '<footer class="clp-foot" id="clpFoot"></footer></div>';
-        document.body.appendChild(root);
-        root.addEventListener('click', onClick);
-        root.addEventListener('change', onChange);
-        root.addEventListener('input', e => { const t = e.target.closest('input[data-edit]'); if (t) (S.edit[S.view] = S.edit[S.view] || {})[Number(t.dataset.edit)] = t.value; });
-        document.addEventListener('keydown', onKey, true);
+        (host || document.body).appendChild(r);
+        r.addEventListener('click', onClick);
+        r.addEventListener('change', onChange);
+        r.addEventListener('input', e => { const t = e.target.closest('input[data-edit]'); if (t) (S.edit[S.view] = S.edit[S.view] || {})[Number(t.dataset.edit)] = t.value; });
+        if (host) emRoot = r; else ovRoot = r;
+        return r;
+    }
+
+    // Same screen, living inside the Library Organizer instead of on top of it
+    async function mount(host, startView) {
+        if (!host) return;
+        if (!emRoot || emRoot.parentNode !== host) { if (emRoot) emRoot.remove(); build(host); }
+        root = emRoot;
+        S.open = true; S.embedded = true; S.view = 'overview'; S.q = null; S.picked.clear(); S.confirm = false; S.expanded.clear(); S.shown = PAGE; S.last = null;
+        S.kept = keptGet(); S.edit = {};
+        await refresh();
+        if (typeof startView === 'string' && (META[startView] || startView === 'overview' || group(startView))) goView(startView);
+    }
+
+    function unmount() {
+        if (!S.embedded) return;
+        S.open = false; S.embedded = false;
+        if (ovRoot) root = ovRoot;
     }
 
     async function open(startView) {
-        if (!root) build();
+        if (!ovRoot) build();
+        root = ovRoot; S.embedded = false;
         S.open = true; S.view = 'overview'; S.q = null; S.picked.clear(); S.confirm = false; S.expanded.clear(); S.shown = PAGE; S.last = null;
         S.kept = keptGet(); S.edit = {};
         document.body.classList.add('clp-lock');
@@ -100,7 +126,7 @@
     }
 
     function close() {
-        if (!root) return;
+        if (!root || S.embedded) return;
         S.open = false;
         root.classList.remove('open');
         document.body.classList.remove('clp-lock');
@@ -471,7 +497,7 @@
 
     function onKey(e) {
         if (!S.open) return;
-        if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+        if (e.key === 'Escape') { if (!S.embedded) { e.stopPropagation(); close(); } return; }
         if (S.view !== 'quick' || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.target.closest && e.target.closest('input, select, textarea')) return;
         const k = e.key.toLowerCase();
@@ -650,6 +676,9 @@
     // Tells other screens (the Library Organizer) that prompts changed
     function changed() { try { window.dispatchEvent(new CustomEvent('pl:library-changed')); } catch (e) { /* older WebView */ } }
 
+    document.addEventListener('keydown', onKey, true);
+    window.PL_mountCleanup = mount;
+    window.PL_unmountCleanup = unmount;
     window.PL_openCleanup = open;
     window.PL_closeCleanup = close;
     window.__clp = S;

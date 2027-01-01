@@ -16239,6 +16239,7 @@ Must avoid: [Anything sensitive or previously declined]`
     let _pulseFilter = 'all';
     let _pulseIndex = 0;
     let _pulseResolved = 0;
+    let _pulseMode = 'bulk';
 
     // Swipe deck: right keeps, left adds the Archive category, delete waits in a marked pile until confirmed
     const PULSE_ARCHIVE = 'Archive';
@@ -16354,19 +16355,41 @@ Must avoid: [Anything sensitive or previously declined]`
         if (resolvedEl) resolvedEl.textContent = _pulseResolved + ' resolved this session';
     }
 
-    // Group fixes: each button opens the matching Clean up list (static/cleanup.js) with suggestions, a preview and undo
+    // Two ways to tidy: bulk (the Clean up screen mounted inside this workspace, static/cleanup.js) or card by card (the swipe deck)
+    function _pulseSetMode(mode, view) {
+        const ws = $('#pulseWorkspace');
+        const wrap = ws && ws.querySelector('.pulse-wrap');
+        if (!wrap) return;
+        if (mode === 'bulk' && !window.PL_mountCleanup) mode = 'cards';
+        _pulseMode = mode;
+        wrap.dataset.mode = mode;
+        ws.querySelectorAll('[data-pulse-mode]').forEach(b => {
+            const on = b.dataset.pulseMode === mode;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (mode === 'bulk') {
+            _pulseDeckDrop();
+            window.PL_mountCleanup($('#pulseBulkHost'), view || 'overview');
+        } else {
+            if (window.PL_unmountCleanup) window.PL_unmountCleanup();
+            _pulseRenderStack();
+        }
+    }
+
+    // Group fixes: each button jumps to the matching bulk list (static/cleanup.js) with suggestions, a preview and undo
     function _pulseRenderBulk(issues) {
         const el = $('#pulseBulk');
         if (!el) return;
         if (!window.PL_openCleanup) { el.hidden = true; return; }
         el.hidden = false;
         const rows = [
+            ['overview', 'delete_sweep', '', 'Copies, unused and unfinished', 'Delete what is safe'],
             ['sort', 'category', issues.uncategorised.length, 'have no category', 'Suggest categories'],
             ['tags', 'label_important', issues.untagged.length, 'have no tags', 'Suggest tags'],
             ['desc', 'description', issues.undescribed.length, 'have no description', 'Fill descriptions'],
             ['stale', 'history', issues.stale.length, 'not changed for 90 days', 'Review together'],
-        ].filter(r => r[2] > 0);
-        rows.push(['overview', 'cleaning_services', issues.duplicates.length || '', 'copies, unused and unfinished', 'Open Clean up']);
+        ].filter(r => r[2] > 0 || r[0] === 'overview');
         el.innerHTML = '<div class="pulse-bulk-title">Fix many at once</div><div class="pulse-bulk-row">' + rows.map(r =>
             '<button type="button" class="pulse-bulk-btn" data-pulse-bulk="' + r[0] + '"><span class="material-symbols-outlined" aria-hidden="true">' + r[1] + '</span>' +
             '<span class="pulse-bulk-text"><span>' + (r[2] !== '' ? '<b>' + r[2] + '</b> ' : '') + r[3] + '</span><small>' + r[4] + '</small></span></button>').join('') + '</div>';
@@ -16419,7 +16442,7 @@ Must avoid: [Anything sensitive or previously declined]`
 
     function _pulseRenderStack() {
         const stack = $('#pulseStack');
-        if (!stack || !_pulseData) return;
+        if (!stack || !_pulseData || _pulseMode === 'bulk') return;
         const issues = _pulseLiveIssues();
 
         if (_pulseFilter === 'duplicates') {
@@ -16750,6 +16773,7 @@ Must avoid: [Anything sensitive or previously declined]`
         $$('.nav-item[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === 'pulse'));
         _pulseLoadDeck();
         _pulseScan();
+        _pulseSetMode('bulk');
     };
 
     async function closePulseWorkspace() {
@@ -16759,6 +16783,7 @@ Must avoid: [Anything sensitive or previously declined]`
             _pulsePendingDel.clear();
         }
         _pulseDeckDrop();
+        if (window.PL_unmountCleanup) window.PL_unmountCleanup();
         $('#pulseWorkspace')?.classList.remove('open');
         document.body.style.overflow = '';
         $$('.nav-item[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === 'library'));
@@ -16772,7 +16797,11 @@ Must avoid: [Anything sensitive or previously declined]`
         $('#pulseRescanBtn')?.addEventListener('click', _pulseScan);
         $('#pulseBulk')?.addEventListener('click', e => {
             const b = e.target.closest('[data-pulse-bulk]');
-            if (b && window.PL_openCleanup) window.PL_openCleanup(b.dataset.pulseBulk);
+            if (b) _pulseSetMode('bulk', b.dataset.pulseBulk);
+        });
+        $('#pulseMode')?.addEventListener('click', e => {
+            const b = e.target.closest('[data-pulse-mode]');
+            if (b && b.dataset.pulseMode !== _pulseMode) _pulseSetMode(b.dataset.pulseMode);
         });
         // Clean up changes the library, so rescan while the organiser is open
         window.addEventListener('pl:library-changed', () => {
