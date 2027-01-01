@@ -88,10 +88,11 @@
   /* New and edit prompt: one full screen column that scrolls */
   .plk-remote #promptModal .modal-main-wrap { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; }
   .plk-remote #promptModal .pe-box { width: 100%; height: 100%; max-height: none; border-radius: 0; }
-  .plk-remote #promptModal .pe-head { padding: var(--sp-3) var(--sp-3) var(--sp-2); }
   .plk-remote #promptModal .pe-title { font-size: 24px; }
-  .plk-remote #promptModal .pe-layout { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; }
-  .plk-remote #promptModal .pe-write, .plk-remote #promptModal .pe-rail { flex: 0 0 auto; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: visible; border-left: 0; }
+  .plk-remote #promptModal .pe-desk { padding: 0; overflow-x: hidden; }
+  .plk-remote #promptModal .pe-paper { padding: var(--sp-3) var(--sp-3) var(--sp-5); border-radius: 0; box-shadow: none; }
+  .plk-remote #promptModal .pe-stage { min-height: 44px; }
+  .plk-remote #promptModal .pe-write { flex: 0 0 auto; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: visible; border-left: 0; }
   .plk-remote #promptModal .pe-foot { padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
   .plk-remote .pe-kbd { display: none; }
   .plk-remote #promptModal .pe-write :has(> button) { flex-wrap: wrap; }

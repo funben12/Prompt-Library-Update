@@ -11323,15 +11323,12 @@ body.plx-workspace-open{overflow:hidden}
    PROMPT EDITOR WORKBENCH: write on the left, details on the right, tools open over the details
    One fixed size so nothing jumps when a tool opens. Motion tokens: --ease-move in, --ease-leave out.
    ============================================================================ */
-#promptModal .modal-main-wrap { position: relative; width: min(1180px, 96vw); height: min(780px, 92vh); max-height: none; }
-#promptModal .modal-main-wrap.panel-open, #promptModal .modal-main-wrap.pvp-open { width: min(1180px, 96vw); }
+#promptModal .modal-main-wrap { position: relative; width: min(1320px, 96vw); height: min(920px, 94vh); max-height: none; }
+#promptModal .modal-main-wrap.panel-open, #promptModal .modal-main-wrap.pvp-open { width: min(1320px, 96vw); }
 #promptModal .pe-box { flex: 1 1 auto; max-height: none; width: auto; min-width: 0; }
 #promptModal .pe-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Head: the title is the document, the description sits under it */
-#promptModal .pe-head { padding: var(--sp-4) var(--sp-5) var(--sp-3); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
-#promptModal .pe-eyebrow { display: flex; align-items: center; justify-content: space-between; }
-#promptModal .pe-eyebrow h2 { font-family: var(--ff-body, inherit); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-variation-settings: normal; }
 #promptModal .pe-title, #promptModal .pe-desc { width: 100%; border: 0; background: transparent; box-shadow: none; padding: 4px 0; color: var(--ink); outline: none; border-radius: 0; resize: none; }
 #promptModal .pe-title { font-family: var(--ff-display); font-size: var(--fs-2xl, 28px); font-weight: 400; letter-spacing: -0.02em; line-height: 1.2; }
 #promptModal .pe-desc { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; field-sizing: content; min-height: 1.5em; max-height: 4.5em; }
@@ -11340,20 +11337,18 @@ body.plx-workspace-open{overflow:hidden}
 #promptModal .pe-title.is-invalid, #promptModal .pe-desc.is-invalid { box-shadow: 0 1px 0 var(--danger); }
 
 /* Two columns: the prompt gets the room, details stay in view */
-#promptModal .pe-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
-#promptModal .pe-write { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-3) var(--sp-5) var(--sp-3); gap: var(--sp-2); }
 #promptModal .pe-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 #promptModal .pe-bar .prompt-block-tabs { border: 0; background: transparent; padding: 0; gap: 2px; }
 #promptModal .pe-bar .prompt-block-tab { padding: 6px 10px; margin: 0; border-radius: var(--r-sm); border: 0; }
 #promptModal .pe-bar .prompt-block-tab.active { background: var(--accent-soft); }
 #promptModal .pe-insert { display: flex; align-items: center; gap: 6px; }
 #promptModal .pe-insert-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); margin-right: 2px; }
-#promptModal .pe-block { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#promptModal .pe-block { display: flex; flex-direction: column; }
 #promptModal .pe-block .prompt-block-pane { flex: 1 1 auto; min-height: 0; padding: var(--sp-2); }
 #promptModal .pe-block .prompt-block-pane.active { display: flex; flex-direction: column; overflow-y: auto; }
-#promptModal .pe-block #ptab-system .editor-grid-2 { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
-#promptModal .pe-block #promptContent { height: 100%; min-height: 220px; resize: none; }
-#promptModal .pe-block #editorPreview { overflow-y: auto; }
+#promptModal .pe-block #ptab-system .editor-grid-2 { min-height: 0; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
+#promptModal .pe-block #promptContent { field-sizing: content; height: auto; min-height: 300px; max-height: 56vh; resize: none; }
+#promptModal .pe-block #editorPreview { overflow-y: auto; max-height: 56vh; }
 
 /* Blanks strip */
 #promptModal .pe-vars { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; }
@@ -11367,19 +11362,12 @@ body.plx-workspace-open{overflow:hidden}
 @keyframes pe-chip-in { from { opacity: 0; transform: scale(0.85); } }
 
 /* Details rail */
-#promptModal .pe-rail { position: relative; border-left: 1px solid var(--line); background: var(--surface-2); min-height: 0; display: flex; flex-direction: column; }
-#promptModal .pe-rail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-5); }
-#promptModal .pe-sec { display: flex; flex-direction: column; gap: var(--sp-3); }
-#promptModal .pe-sec + .pe-sec { padding-top: var(--sp-4); border-top: 1px solid var(--line); }
-#promptModal .pe-sec .form-group { margin: 0; }
-#promptModal .pe-sec-title { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
 #promptModal .pe-inline { display: flex; gap: 6px; align-items: center; }
 #promptModal .pe-inline .form-input { flex: 1; min-width: 0; }
 #promptModal .pe-tags-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 #promptModal .pe-tags-head .form-label { margin: 0; }
 #promptModal .pe-tags-ai { display: inline-flex; gap: 4px; }
 #promptModal .pe-tags-ai .material-symbols-outlined { font-size: 14px; }
-#promptModal .pe-sec-more .advanced-section { margin: 0; }
 
 /* Tools slide in over the details rail: same footprint, no layout shift */
 #promptModal .modal-side-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 390px; min-width: 0; flex: none; border-left: 1px solid var(--line); background: var(--surface-2); z-index: 3; box-shadow: -12px 0 24px -16px oklch(0% 0 0 / 0.35);
@@ -11401,8 +11389,6 @@ body.plx-workspace-open{overflow:hidden}
 #promptModal .pe-box .btn:active, #promptModal .pe-insert .panel-toggle-btn:active { transform: scale(0.96); }
 
 @media (max-width: 900px) {
-  #promptModal .pe-layout { grid-template-columns: 1fr; overflow-y: auto; }
-  #promptModal .pe-rail { border-left: 0; border-top: 1px solid var(--line); }
   #promptModal .pe-kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -11411,13 +11397,11 @@ body.plx-workspace-open{overflow:hidden}
 }
 
 /* Editor tweaks: panels live inside the layout so they stop above the footer; tiles fit the narrower panel */
-#promptModal .pe-layout { position: relative; }
 #promptModal .cp-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #promptModal .cp-tile-grid > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #promptModal .colour-swatches { gap: 5px; }
 #promptModal .colour-swatches .swatch { width: 22px; height: 22px; }
 #promptModal .pe-kbd { border: 0; background: none; }
-#promptModal .pe-head { padding-bottom: var(--sp-2); }
 
 #promptModal #varsCountBadge { display: none; }
    LIBRARY WORKSPACE (desk view): cards on a recessed desk, a collection rail, focus and a docked detail panel
@@ -11615,20 +11599,7 @@ body.plx-workspace-open{overflow:hidden}
 /* ============================================================================
    WORKSHOP: stage strip, starters, rail tabs, material ghost. Idea, Build, Blanks, Check, File.
    ============================================================================ */
-#promptModal .pe-eyebrow { gap: var(--sp-4); }
-#promptModal .pe-stages { position: relative; display: flex; gap: 2px; margin-left: auto; padding-bottom: 6px; }
-#promptModal .pe-stage { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 6px; border: 0; background: transparent; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; border-radius: var(--r-sm); transition: color 150ms ease, background 150ms ease, transform 150ms var(--ease-move); }
-#promptModal .pe-stage:hover { color: var(--ink); background: var(--surface-2); }
-#promptModal .pe-stage:active { transform: scale(0.96); }
-#promptModal .pe-stage.active { color: var(--ink); }
-#promptModal .pe-stage-n { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 11px var(--ff-mono, monospace); border: 1px solid var(--line-strong, var(--line)); color: var(--ink-3); transition: background 200ms var(--ease-move), color 200ms var(--ease-move), border-color 200ms var(--ease-move); }
-#promptModal .pe-stage.done .pe-stage-n { background: var(--accent); border-color: var(--accent); color: #fff; }
-#promptModal .pe-stage.pop .pe-stage-n { animation: pe-pop 260ms var(--ease-move); }
 @keyframes pe-pop { 40% { transform: scale(1.22); } }
-#promptModal .pe-stage-v { font: 600 11px var(--ff-mono, monospace); color: var(--accent); }
-#promptModal .pe-stage-v:empty { display: none; }
-#promptModal .pe-stage-mark { position: absolute; left: 0; bottom: 0; width: 100px; height: 2px; background: var(--accent); border-radius: 2px; transform-origin: left center; transform: translateX(var(--mx, 0px)) scaleX(var(--ms, 0)); transition: transform 240ms var(--ease-move); }
-@media (max-width: 1000px) { #promptModal .pe-stage-t { display: none; } }
 
 /* Starters: shown while the bench is empty */
 #promptModal .pe-starters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -11647,22 +11618,10 @@ body.plx-workspace-open{overflow:hidden}
 #promptModal .pe-addblank:active { transform: scale(0.96); }
 
 /* Rail tabs replace the closed More section: File, Score, Tokens, Chain, Notes */
-#promptModal .pe-rail-tabs { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 0 var(--sp-2); border-bottom: 1px solid var(--line); background: transparent; }
-#promptModal .pe-rail-tabs .editor-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 2px 7px; font-size: 11px; white-space: nowrap; }
-#promptModal .pe-rail-tabs .editor-tab .material-symbols-outlined { font-size: 17px; }
-#promptModal .pe-rail-scroll > .editor-pane.active { display: flex; flex-direction: column; gap: var(--sp-5); }
-#promptModal .pe-rail-scroll > .editor-pane:not(.pe-pane-file).active { display: block; }
-#promptModal .pe-rail-scroll > .editor-pane.active { animation: pe-pane-in 180ms var(--ease-move) backwards; }
-@keyframes pe-pane-in { from { opacity: 0; transform: translateY(4px); } }
 
 /* The chosen material flies to the prompt */
 .pe-ghost { position: fixed; left: 0; top: 0; z-index: 400; pointer-events: none; padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-md, 0 6px 16px oklch(0% 0 0 / 0.25)); will-change: transform, opacity; }
-@media (prefers-reduced-motion: reduce) { #promptModal .pe-stage-mark, #promptModal .pe-stage-n { transition: none; } #promptModal .pe-stage.pop .pe-stage-n, #promptModal .pe-rail-scroll > .editor-pane.active, #promptModal .pe-chip.is-new { animation: none; } }
-#promptModal .pe-pane-file .pe-sec-title { display: none; }
-#promptModal .pe-pane-file { gap: var(--sp-4); }
-#promptModal .pe-pane-file .pe-sec { gap: var(--sp-3); }
-#promptModal .pe-pane-file .pe-sec + .pe-sec { padding-top: var(--sp-3); }
-#promptModal .pe-rail-scroll { padding: var(--sp-3) var(--sp-4); }
+@media (prefers-reduced-motion: reduce) { #promptModal .pe-stage-mark, #promptModal .pe-stage-n { transition: none; } #promptModal .pe-stage.pop .pe-stage-n, #promptModal .pe-chip.is-new { animation: none; } }
 
 /* Editor perf: skip layout and paint for off-screen component categories and tiles */
 #promptModal .cp-cat-section { content-visibility: auto; contain-intrinsic-size: auto 240px; }
@@ -11753,3 +11712,61 @@ body.plx-workspace-open{overflow:hidden}
   #detailPanel .var-fill-progress-fill, #detailPanel .use-dock .var-preview-box, #detailPanel .use-template-chev { transition: none; }
 }
 #detailPanel .use-facts .meta-label { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 400; margin: 0; }
+
+/* Editor as one page: a stage list on the left, a sheet of paper that scrolls, tools slide over the right */
+#promptModal .pe-top { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-5); border-bottom: 1px solid var(--line); }
+#promptModal .pe-top h2 { font-family: var(--ff-body, inherit); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin: 0; }
+#promptModal .pe-body { position: relative; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 216px minmax(0, 1fr); overflow: hidden; }
+#promptModal .pe-stages { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-4) var(--sp-3); border-right: 1px solid var(--line); overflow-y: auto; }
+#promptModal .pe-stage { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; border-radius: var(--r-sm); transition: color 150ms ease, background 150ms ease; }
+#promptModal .pe-stage:hover { color: var(--ink); }
+#promptModal .pe-stage:hover:not(.active) { background: var(--surface-2); }
+#promptModal .pe-stage.active { color: var(--accent); }
+#promptModal .pe-stage-n { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 11px var(--ff-mono, monospace); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-3); transition: background 200ms var(--ease-move), color 200ms var(--ease-move), border-color 200ms var(--ease-move); }
+#promptModal .pe-stage.active .pe-stage-n { border-color: var(--accent); color: var(--accent); }
+#promptModal .pe-stage.done .pe-stage-n { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+#promptModal .pe-stage.pop .pe-stage-n { animation: pe-pop 260ms var(--ease-move); }
+#promptModal .pe-stage-t { flex: 1; min-width: 0; line-height: 20px; }
+#promptModal .pe-stage-t small { display: block; font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--ink-3); }
+#promptModal .pe-stage-v { font: 600 12px/20px var(--ff-mono, monospace); color: var(--accent); }
+#promptModal .pe-stage-v:empty { display: none; }
+#promptModal .pe-stage-mark { position: absolute; left: 0; top: 0; width: 100px; height: 100px; background: var(--accent-soft); border-radius: 6px; transform-origin: left top; transform: translate(var(--mx, 0px), var(--my, 0px)) scale(var(--ms, 0), var(--mh, 0)); transition: transform 240ms var(--ease-move); }
+#promptModal .pe-desk { min-width: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--surface-3); padding: var(--sp-5); transition: padding-right 220ms var(--ease-move); container-type: inline-size; }
+[data-theme="dark"] #promptModal .pe-desk { background: var(--bg); }
+#promptModal .pe-body:has(.modal-side-panel.open) .pe-desk { padding-right: calc(390px + var(--sp-4)); }
+#promptModal .pe-paper { max-width: 900px; margin: 0 auto; padding: 36px 48px 48px; background: var(--surface); border-radius: 6px; box-shadow: 0 1px 0 var(--line-strong), var(--shadow-md); }
+#promptModal .pe-head { padding-bottom: var(--sp-4); display: flex; flex-direction: column; gap: 2px; }
+#promptModal .pe-head .pe-title { font-size: 34px; }
+#promptModal .pe-write { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+#promptModal .pe-section { margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
+#promptModal .pe-section-title { margin: 0 0 var(--sp-4); font-family: var(--ff-display); font-size: 20px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); }
+#promptModal .pe-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); align-items: start; }
+#promptModal #pane-file { display: flex; flex-direction: column; gap: var(--sp-5); }
+#promptModal #pane-file .pe-sec { display: flex; flex-direction: column; gap: var(--sp-4); }
+#promptModal #pane-file .pe-sec:first-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); }
+#promptModal #pane-file .pe-sec-title { display: none; }
+#promptModal #pane-file .form-group { margin: 0; }
+#promptModal .pe-pane > .form-label { display: block; margin-bottom: var(--sp-2); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+@container (max-width: 700px) {
+  #promptModal .pe-paper { padding: 24px 24px 32px; }
+  #promptModal .pe-head .pe-title { font-size: 28px; }
+  #promptModal .pe-two, #promptModal #pane-file .pe-sec:first-child, #promptModal .pe-block #ptab-system .editor-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  #promptModal .pe-block #promptContent { min-height: 220px; }
+}
+@media (max-width: 1000px) {
+  #promptModal .pe-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #promptModal .pe-stages { flex-direction: row; gap: 2px; padding: var(--sp-2) var(--sp-3); border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  #promptModal .pe-stage { flex: none; align-items: center; gap: 6px; padding: 6px 10px; white-space: nowrap; }
+  #promptModal .pe-stage-t small { display: none; }
+  #promptModal .pe-stage.active { background: var(--accent-soft); }
+  #promptModal .pe-stage-mark { display: none; }
+  #promptModal .pe-body:has(.modal-side-panel.open) .pe-desk { padding-right: var(--sp-5); }
+  #promptModal .pe-desk { padding: var(--sp-4); }
+  #promptModal .modal-side-panel { max-width: 100%; }
+}
+@media (max-width: 560px) {
+  #promptModal .pe-foot .btn { flex: none; }
+  #promptModal .pe-next { flex: 1; min-width: 0; font-size: 12px; }
+  #promptModal .pe-foot { padding-inline: var(--sp-3); gap: var(--sp-2); }
+}
+@media (prefers-reduced-motion: reduce) { #promptModal .pe-desk { transition: none; } }

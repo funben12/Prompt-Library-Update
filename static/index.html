@@ -17,7 +17,7 @@
 
 <!-- Neumorphism typography: Space Mono (display/UI) + JetBrains Mono (code/mono) -->
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/app.css?v=8e4e777b-plx">
+<link rel="stylesheet" href="/static/app.css?v=d09ed986-plx">
 <link rel="stylesheet" href="/static/builder-pro.css?v=20261231a">
 <link rel="stylesheet" href="/static/builder-pro-custom-blocks.css?v=20261230e">
 <link rel="stylesheet" href="/static/workspace-picker.css?v=20261231e">
@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="/static/components-simple.css?v=20261231b">
 <link rel="stylesheet" href="/static/workspace-sidebar.css?v=20261230a">
 <link rel="stylesheet" href="/static/settings.css?v=20261231b">
-<link rel="stylesheet" href="/static/phone-link.css?v=20270101e">
+<link rel="stylesheet" href="/static/phone-link.css?v=20270101f">
 <link rel="stylesheet" href="/static/workspace-previews.css?v=20261116m">
 <link rel="stylesheet" href="/static/prompt-pack-builder.css?v=20261116m">
 <link rel="stylesheet" href="/static/skill-foundry.css?v=20261231g">
@@ -1196,29 +1196,34 @@
   <div class="modal-box pe-box">
     <form id="promptForm" novalidate>
       <input type="hidden" id="promptId" />
-      <header class="pe-head">
-        <div class="pe-eyebrow">
-          <h2 id="modalTitle">New prompt</h2>
-          <nav class="pe-stages" id="peStages" aria-label="Where you are in making this prompt">
-            <button type="button" class="pe-stage" data-stage="idea"><span class="pe-stage-n">1</span><span class="pe-stage-t">Idea</span></button>
-            <button type="button" class="pe-stage" data-stage="build"><span class="pe-stage-n">2</span><span class="pe-stage-t">Build</span></button>
-            <button type="button" class="pe-stage" data-stage="blanks"><span class="pe-stage-n">3</span><span class="pe-stage-t">Blanks</span><span class="pe-stage-v" id="peStageBlanks"></span></button>
-            <button type="button" class="pe-stage" data-stage="check"><span class="pe-stage-n">4</span><span class="pe-stage-t">Check</span><span class="pe-stage-v" id="peStageCheck"></span></button>
-            <button type="button" class="pe-stage" data-stage="file"><span class="pe-stage-n">5</span><span class="pe-stage-t">File</span></button>
-            <span class="pe-stage-mark" aria-hidden="true"></span>
-          </nav>
-          <button class="icon-btn" id="closePromptModal" type="button" aria-label="Close (Esc)" title="Close (Esc)">
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
+      <header class="pe-top">
+        <h2 id="modalTitle">New prompt</h2>
+        <button class="icon-btn" id="closePromptModal" type="button" aria-label="Close (Esc)" title="Close (Esc)">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </header>
+
+      <div class="pe-body">
+        <nav class="pe-stages" id="peStages" aria-label="Parts of this prompt">
+          <button type="button" class="pe-stage" data-stage="idea"><span class="pe-stage-n">1</span><span class="pe-stage-t">Idea<small>Name and description</small></span></button>
+          <button type="button" class="pe-stage" data-stage="build"><span class="pe-stage-n">2</span><span class="pe-stage-t">Write<small>Prompt and inserts</small></span></button>
+          <button type="button" class="pe-stage" data-stage="blanks"><span class="pe-stage-n">3</span><span class="pe-stage-t">Blanks<small>What people fill in</small></span><span class="pe-stage-v" id="peStageBlanks"></span></button>
+          <button type="button" class="pe-stage" data-stage="check"><span class="pe-stage-n">4</span><span class="pe-stage-t">Check<small>Score and tokens</small></span><span class="pe-stage-v" id="peStageCheck"></span></button>
+          <button type="button" class="pe-stage" data-stage="file"><span class="pe-stage-n">5</span><span class="pe-stage-t">File it<small>Folder, tags, colour</small></span></button>
+          <button type="button" class="pe-stage" data-stage="more"><span class="pe-stage-n">6</span><span class="pe-stage-t">Extras<small>Chain, rating, notes</small></span></button>
+          <span class="pe-stage-mark" aria-hidden="true"></span>
+        </nav>
+
+        <div class="pe-desk" id="peDesk">
+        <div class="pe-paper">
+        <div class="pe-head" data-pe-sec="idea">
         <label class="pe-sr" for="promptTitle">Title (required)</label>
         <input type="text" id="promptTitle" class="pe-title" placeholder="Name your prompt" autocomplete="off" required />
         <label class="pe-sr" for="promptDesc">Description (optional)</label>
         <textarea id="promptDesc" class="pe-desc" rows="1" placeholder="Add a short description (optional)"></textarea>
-      </header>
+        </div>
 
-      <div class="pe-layout">
-        <section class="pe-write" aria-label="Prompt">
+        <section class="pe-write" aria-label="Prompt" data-pe-sec="build">
           <div class="pe-bar">
             <div class="prompt-block-tabs" id="promptBlockTabs">
               <button type="button" class="prompt-block-tab active" data-ptab="system">System prompt</button>
@@ -1229,11 +1234,8 @@
               <button type="button" class="panel-toggle-btn" id="compPanelToggleBtn" title="Components: build your prompt from templates">
                 <span class="material-symbols-outlined">extension</span>Components
               </button>
-              <button type="button" class="panel-toggle-btn" id="ctxPanelToggleBtn" title="Context Bank: insert a saved context block at the cursor">
-                <span class="material-symbols-outlined">database</span>Context
-              </button>
-              <button type="button" class="panel-toggle-btn" id="snipPanelToggleBtn" title="Snippets: insert a saved snippet at the cursor">
-                <span class="material-symbols-outlined">bolt</span>Snippets
+              <button type="button" class="panel-toggle-btn" id="ctxPanelToggleBtn" title="Context Bank: insert saved context or a snippet at the cursor">
+                <span class="material-symbols-outlined">database</span>Context Bank
               </button>
               <button type="button" class="btn btn-ghost btn-sm" id="insertVaultTemplateBtn" hidden>
                 <span class="material-symbols-outlined">description</span> Use template
@@ -1268,11 +1270,11 @@
           <div class="pe-starters" id="peStarters" hidden>
             <span class="pe-starters-label">Start from</span>
             <button type="button" class="pe-starter" data-starter="comp"><span class="material-symbols-outlined">extension</span>A component</button>
-            <button type="button" class="pe-starter" data-starter="snip"><span class="material-symbols-outlined">bolt</span>A snippet</button>
+            <button type="button" class="pe-starter" data-starter="ctx"><span class="material-symbols-outlined">database</span>Saved text</button>
             <button type="button" class="pe-starter" data-starter="blank"><span class="material-symbols-outlined">data_object</span>A blank</button>
             <span class="pe-starters-or">or just start typing</span>
           </div>
-          <div class="pe-vars" id="peVars">
+          <div class="pe-vars" id="peVars" data-pe-sec="blanks">
             <span class="vars-badge" id="varsCountBadge" hidden><span id="varsCountText">0</span></span>
             <span class="pe-vars-label">Blanks</span>
             <button type="button" class="pe-addblank" id="peAddBlank" title="Add a blank at the cursor"><span class="material-symbols-outlined">add</span>Blank</button>
@@ -1284,16 +1286,45 @@
           </div>
         </section>
 
-        <aside class="pe-rail" aria-label="Details">
-          <div class="pe-rail-tabs editor-tabs" id="editorTabs" role="tablist" aria-label="Details and checks">
-            <button type="button" class="editor-tab active" data-pane="file" role="tab"><span class="material-symbols-outlined">inventory_2</span>File</button>
-            <button type="button" class="editor-tab" data-pane="score" role="tab"><span class="material-symbols-outlined">speed</span>Score</button>
-            <button type="button" class="editor-tab" data-pane="tokens" role="tab"><span class="material-symbols-outlined">pin</span>Tokens</button>
-            <button type="button" class="editor-tab" data-pane="chain" role="tab"><span class="material-symbols-outlined">account_tree</span>Chain</button>
-            <button type="button" class="editor-tab" data-pane="meta" role="tab"><span class="material-symbols-outlined">sticky_note_2</span>Notes</button>
+        <section class="pe-section" data-pe-sec="check" aria-label="Check">
+          <h3 class="pe-section-title">Check</h3>
+          <div class="pe-two">
+            <div class="pe-pane" id="pane-score">
+              <div class="score-header">
+                <div class="score-total-ring">
+                  <svg class="score-ring-svg" viewBox="0 0 40 40" aria-hidden="true">
+                    <circle class="score-ring-bg" cx="20" cy="20" r="18"/>
+                    <circle class="score-ring-fill" cx="20" cy="20" r="18"
+                      id="scoreRingFill"/>
+                  </svg>
+                  <span class="score-total-num" id="scoreTotalNum">—</span>
+                </div>
+                <p class="score-tagline" id="scoreTagline">Write a prompt to see your score.</p>
+              </div>
+              <div id="scoreDimensions" class="score-dimensions"></div>
+            </div>
+            <div class="pe-pane" id="pane-tokens">
+              <div class="token-summary-strip">
+                <div class="token-summary-stat">
+                  <span class="token-summary-label">Characters</span>
+                  <span class="token-summary-val" id="tokenCharCount">0</span>
+                </div>
+                <div class="token-summary-divider"></div>
+                <div class="token-summary-stat">
+                  <span class="token-summary-label">Est. tokens</span>
+                  <span class="token-summary-val" id="tokenAvgCount">0</span>
+                </div>
+                <div class="token-summary-hint">Average across models &mdash; heuristic estimate</div>
+              </div>
+              <div class="token-model-list" id="tokenModelList">
+                <!-- rows injected by JS -->
+              </div>
+            </div>
           </div>
-          <div class="pe-rail-scroll">
-            <div class="editor-pane active pe-pane-file" id="pane-file">
+        </section>
+        <section class="pe-section" data-pe-sec="file" aria-label="File it">
+          <h3 class="pe-section-title">File it</h3>
+            <div class="pe-pane" id="pane-file">
             <div class="pe-sec">
               <div class="pe-sec-title">File it</div>
               <div class="form-group">
@@ -1370,7 +1401,12 @@
               </div>
             </div>
             </div>
-            <div class="editor-pane" id="pane-chain">
+        </section>
+        <section class="pe-section" data-pe-sec="more" aria-label="Extras">
+          <h3 class="pe-section-title">Extras</h3>
+          <div class="pe-two">
+            <div class="pe-pane" id="pane-chain">
+              <div class="form-label">Chain</div>
               <p style="font-size: var(--fs-sm); color: var(--ink-3); margin-bottom: var(--sp-3);">
                 Add prompts that should run after this one.
               </p>
@@ -1383,8 +1419,7 @@
               </div>
               <input type="hidden" id="promptChainIds" value="[]" />
             </div>
-
-            <div class="editor-pane" id="pane-meta">
+            <div class="pe-pane" id="pane-meta">
               <div class="form-label">Rating</div>
               <div class="stars" id="editorStars"></div>
               <input type="hidden" id="promptRating" value="0" />
@@ -1393,41 +1428,10 @@
                 <textarea id="promptNotes" class="form-textarea" rows="5" placeholder="Notes, reminders, ideas..."></textarea>
               </div>
             </div>
-
-            <div class="editor-pane" id="pane-score">
-              <div class="score-header">
-                <div class="score-total-ring">
-                  <svg class="score-ring-svg" viewBox="0 0 40 40" aria-hidden="true">
-                    <circle class="score-ring-bg" cx="20" cy="20" r="18"/>
-                    <circle class="score-ring-fill" cx="20" cy="20" r="18"
-                      id="scoreRingFill"/>
-                  </svg>
-                  <span class="score-total-num" id="scoreTotalNum">—</span>
-                </div>
-                <p class="score-tagline" id="scoreTagline">Write a prompt to see your score.</p>
-              </div>
-              <div id="scoreDimensions" class="score-dimensions"></div>
-            </div>
-
-            <div class="editor-pane" id="pane-tokens">
-              <div class="token-summary-strip">
-                <div class="token-summary-stat">
-                  <span class="token-summary-label">Characters</span>
-                  <span class="token-summary-val" id="tokenCharCount">0</span>
-                </div>
-                <div class="token-summary-divider"></div>
-                <div class="token-summary-stat">
-                  <span class="token-summary-label">Est. tokens</span>
-                  <span class="token-summary-val" id="tokenAvgCount">0</span>
-                </div>
-                <div class="token-summary-hint">Average across models &mdash; heuristic estimate</div>
-              </div>
-              <div class="token-model-list" id="tokenModelList">
-                <!-- rows injected by JS -->
-              </div>
-            </div>
           </div>
-        </aside>
+        </section>
+        </div>
+        </div>
   <!-- Fill form preview side panel (left) -->
   <div class="modal-side-panel" id="promptVarPreviewPanel">
     <div class="modal-side-panel-inner">
@@ -1509,62 +1513,6 @@
       </div>
       <div class="cp-panel-body" id="compPanelBody">
         <!-- injected by _compPanelRender() -->
-      </div>
-    </div>
-  </div>
-
-  <!-- Snippets side panel -->
-  <div class="modal-side-panel" id="promptSnippetsPanel">
-    <div class="modal-side-panel-inner">
-      <div class="sp-header">
-        <span class="sp-title">
-          <span class="material-symbols-outlined">bolt</span>
-          Snippets
-        </span>
-        <button type="button" class="icon-btn" id="closeSnipPanel" aria-label="Close Snippets panel">
-          <span class="material-symbols-outlined">close</span>
-        </button>
-      </div>
-      <div class="ctx-panel-search">
-        <input type="search" id="snipPanelSearch" class="form-input" placeholder="Search snippets…" />
-      </div>
-      <div class="ctx-panel-cats" id="snipPanelCats">
-        <button class="chip active" data-cpf="all">All</button>
-        <button class="chip" data-cpf="Signatures">Signatures</button>
-        <button class="chip" data-cpf="Disclaimers">Disclaimers</button>
-        <button class="chip" data-cpf="Boilerplate">Boilerplate</button>
-        <button class="chip" data-cpf="Greetings">Greetings</button>
-        <button class="chip" data-cpf="Closings">Closings</button>
-        <button class="chip" data-cpf="Other">Other</button>
-      </div>
-      <div class="ctx-panel-list" id="snipPanelList">
-        <div class="ctx-panel-empty">
-          <span class="material-symbols-outlined" style="font-size:32px">bolt</span>
-          <span>Loading snippets…</span>
-        </div>
-      </div>
-      <div class="ctx-panel-add-row">
-        <details id="snipPanelAddDetails">
-          <summary class="btn btn-ghost btn-sm" style="list-style:none; cursor:pointer; display:inline-flex; gap:4px; align-items:center;">
-            <span class="material-symbols-outlined" style="font-size:14px">add</span>
-            Quick-add snippet
-          </summary>
-          <div style="margin-top:var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-2);">
-            <input type="text" id="snipPanelNewTitle" class="form-input" placeholder="Snippet title" />
-            <select id="snipPanelNewCat" class="form-input">
-              <option>Signatures</option>
-              <option>Disclaimers</option>
-              <option>Boilerplate</option>
-              <option>Greetings</option>
-              <option>Closings</option>
-              <option>Other</option>
-            </select>
-            <textarea id="snipPanelNewContent" class="form-textarea" rows="4" placeholder="Snippet content…" style="resize:vertical"></textarea>
-            <button type="button" class="btn btn-accent btn-sm" id="snipPanelSaveBtn" style="width:100%;">
-              <span class="material-symbols-outlined" style="font-size:14px">save</span> Save snippet
-            </button>
-          </div>
-        </details>
       </div>
     </div>
   </div>
@@ -4794,7 +4742,7 @@
 <script src="/static/qrcode.min.js"></script>
 <script defer src="/static/combine-prompts.js?v=5620e7a8"></script>
 <script defer src="/static/cleanup.js?v=215e9cda"></script>
-<script defer src="/static/app.js?v=dd14e79e"></script>
+<script defer src="/static/app.js?v=6a145335"></script>
 <script defer src="/static/randomiser-motion.js?v=7762e00d"></script>
 <script defer src="/static/vartypes-3d.js?v=cca51719"></script>
 <script defer src="/static/deck-shuffles.js?v=23f50d79"></script>
