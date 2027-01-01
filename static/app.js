@@ -24985,6 +24985,8 @@ Must avoid: [Anything sensitive or previously declined]`
         // WebView launches, so also check the DB-backed flag before deciding.
         // The tour waits for the licence screen: it starts once the app is licensed.
         if (localStorage.getItem(TOUR_KEY)) return;
+        // The tour points at desktop controls, so a phone opened from the computer skips it
+        if (!['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)) return;
         const launch = function() {
             const go = function() {
                 setTimeout(function() {
@@ -25206,17 +25208,55 @@ Must avoid: [Anything sensitive or previously declined]`
             });
         }
 
+        // Saved places: one address per network, recognised by the address in use now
+        function paintPlaces(box, st) {
+            const places = st.places || [];
+            const here = places.find(p => p.here);
+            box.innerHTML = '<div class="phs-sec">Places</div>' +
+                places.map(p => '<div class="phs-place' + (p.here ? ' is-here' : '') + '">' +
+                    '<span class="material-symbols-outlined" aria-hidden="true">' + (p.here ? 'my_location' : 'location_on') + '</span>' +
+                    '<span class="phs-place-text"><b>' + esc(p.name) + '</b><span class="phs-mono">' + esc(p.ip) + '</span></span>' +
+                    (p.here ? '<span class="phs-place-tag">Here now</span>' : '') +
+                    '<button class="phs-place-x" type="button" data-name="' + esc(p.name) + '" aria-label="Remove ' + esc(p.name) + '"><span class="material-symbols-outlined">close</span></button></div>').join('') +
+                (here || !st.ip ? '' : '<form class="phs-place-form"><input class="form-input" id="phsPlaceName" maxlength="24" placeholder="Name this place, e.g. Home" aria-label="Name this place"><button class="btn" type="submit">Save</button></form>') +
+                '<p class="phs-note">Each place has its own address. A phone scans the code once at each place and adds its own Home Screen icon there. Saving a name again updates its address.</p>';
+            const send = async (path, name) => {
+                const r = await fetch('/api/phone/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) });
+                const d = await r.json();
+                if (r.ok) render(d); else toast(d.error || 'Could not save', 'warning');
+            };
+            box.querySelectorAll('.phs-place-x').forEach(b => { b.onclick = () => send('places/remove', b.dataset.name); });
+            const form = box.querySelector('.phs-place-form');
+            if (form) form.onsubmit = e => { e.preventDefault(); const v = form.querySelector('input').value.trim(); if (v) send('places', v); };
+        }
+
+        // Follow the network: redraw the link and QR code when the address changes
+        function watchAddress(st, paint) {
+            clearInterval(poll);
+            poll = setInterval(async () => {
+                if (!overlay.classList.contains('active')) { clearInterval(poll); return; }
+                try {
+                    const d = await api('status');
+                    if (d.ip !== st.ip) { render(d); if (d.ip) toast('Network changed. New code shown.'); return; }
+                    if (paint && d.enabled) paint(d);
+                } catch (e) { /* keep last values */ }
+            }, 3000);
+        }
+
         async function render(st) {
             const body = overlay.querySelector('.phs-body');
             body.innerHTML = '';
+            clearInterval(poll);
             if (!st.ip) {
-                body.innerHTML = '<p class="phs-note">No network found. Connect this computer to Wi-Fi or a hotspot, then reopen this.</p>';
+                body.innerHTML = '<p class="phs-note">No network found. Connect this computer to Wi-Fi or a hotspot. This updates by itself.</p>';
+                watchAddress(st);
                 return;
             }
             if (!st.enabled) {
                 body.innerHTML = '<p class="phs-note">Use your library on a phone or tablet over your Wi-Fi. Nothing is copied to the device, and it works without internet. A phone connects once with a scan and a six digit code, and is then remembered.</p>' +
                     '<button class="btn btn-primary" id="phsOn" type="button">Turn on phone access</button>';
                 body.querySelector('#phsOn').onclick = async () => render(await api('enable', 'POST'));
+                watchAddress(st);
                 return;
             }
             body.innerHTML = '<div class="phs-qr" id="phsQr"></div>' +
@@ -25224,6 +25264,7 @@ Must avoid: [Anything sensitive or previously declined]`
                 '<div class="phs-code-wrap"><span class="phs-code" id="phsCode" aria-label="Pairing code"></span>' +
                 '<button class="btn btn-ghost" id="phsNew" type="button">New code</button></div>' +
                 '<p class="phs-note phs-paired" id="phsPaired"></p>' +
+                '<div class="phs-places" id="phsPlaces"></div>' +
                 '<input class="form-input phs-url" id="phsUrl" readonly aria-label="Link for your phone">' +
                 '<div class="phs-actions"><button class="btn" id="phsCopy" type="button">Copy link</button>' +
                 '<button class="btn" id="phsOff" type="button">Turn off</button></div>' +
@@ -25236,19 +25277,16 @@ Must avoid: [Anything sensitive or previously declined]`
                 const c = body.querySelector('#phsCode'), p = body.querySelector('#phsPaired');
                 if (!c) return;
                 c.textContent = d.code ? d.code.slice(0, 3) + ' ' + d.code.slice(3) : '';
-                p.innerHTML = d.devices ? d.devices + (d.devices === 1 ? ' phone is' : ' phones are') + ' connected. <button class="phs-link" id="phsForget" type="button">Disconnect all</button>' : 'No phone connected yet.';
+                p.innerHTML = d.devices ? d.devices + (d.devices === 1 ? ' phone connection' : ' phone connections') + ' saved. <button class="phs-link" id="phsForget" type="button">Disconnect all</button>' : 'No phone connected yet.';
                 const f = p.querySelector('#phsForget');
                 if (f) f.onclick = async () => { if (f.dataset.sure) { render(await api('forget', 'POST')); return; } f.dataset.sure = '1'; f.textContent = 'Tap again to disconnect all'; setTimeout(() => { f.dataset.sure = ''; f.textContent = 'Disconnect all'; }, 4000); };
             };
             paint(st);
+            paintPlaces(body.querySelector('#phsPlaces'), st);
             body.querySelector('#phsNew').onclick = async () => paint(await api('newcode', 'POST'));
             body.querySelector('#phsCopy').onclick = () => { navigator.clipboard.writeText(st.url).then(() => toast('Link copied'), () => url.select()); };
             body.querySelector('#phsOff').onclick = async () => render(await api('disable', 'POST'));
-            clearInterval(poll);
-            poll = setInterval(async () => {
-                if (!overlay.classList.contains('active')) { clearInterval(poll); return; }
-                try { const d = await api('status'); if (d.enabled) paint(d); } catch (e) { /* keep last values */ }
-            }, 3000);
+            watchAddress(st, paint);
             if (await loadQrLib()) {
                 const box = body.querySelector('#phsQr');
                 if (box) new window.QRCode(box, { text: st.url, width: 164, height: 164, correctLevel: window.QRCode.CorrectLevel.M });

@@ -10960,6 +10960,17 @@
 .phs-paired { text-align: center; }
 .phs-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .phs-mono { font-family: var(--ff-mono); word-break: break-all; }
+.phs-places { display: flex; flex-direction: column; gap: var(--sp-2); }
+.phs-place { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+.phs-place.is-here { border-color: var(--accent); background: var(--accent-soft); }
+.phs-place > .material-symbols-outlined { color: var(--accent); font-size: 20px; }
+.phs-place-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); color: var(--ink-3); }
+.phs-place-text b { color: var(--ink); font-size: var(--fs-base); overflow-wrap: anywhere; }
+.phs-place-tag { font-size: 11px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.phs-place-x { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: transparent; color: var(--ink-3); border-radius: var(--r-sm); cursor: pointer; }
+.phs-place-x .material-symbols-outlined { font-size: 18px; }
+.phs-place-form { display: flex; gap: var(--sp-2); }
+.phs-place-form .form-input { flex: 1; min-width: 0; }
 
 /* NEARBY SHARE -- settings inside the phone modal, and the incoming prompt card */
 .phs-nearby { padding: 0 var(--sp-5) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }

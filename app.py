@@ -33,6 +33,7 @@ _phone = {'loaded': False, 'enabled': False, 'token': None, 'devices': [],
 PHONE_CODE_TTL = 600     # seconds a pairing code stays valid
 PHONE_MAX_FAILS = 5      # wrong codes before a fresh code is issued
 PHONE_MAX_DEVICES = 12
+PHONE_MAX_PLACES = 8     # named networks, each with the address this computer had there
 
 
 def _phone_load():
@@ -54,6 +55,14 @@ def _phone_save():
     set_setting('phone_enabled', '1' if _phone['enabled'] else '0')
     set_setting('phone_token', _phone['token'] or '')
     set_setting('phone_devices', json.dumps(_phone['devices']))
+
+
+def _phone_places():
+    try:
+        places = json.loads(get_setting('phone_places') or '[]')
+        return [p for p in places if isinstance(p, dict) and p.get('name') and p.get('ip')][:PHONE_MAX_PLACES]
+    except Exception:
+        return []
 
 
 def _phone_new_code():
@@ -186,7 +195,10 @@ def phone_ping():
 def phone_manifest():
     key = request.args.get('k') or request.cookies.get('plp_dev') or ''
     start = '/?k=' + key if (key and not _is_loopback(request.remote_addr) and _phone_device_ok(key)) else '/'
-    data = {'name': 'Prompt Library', 'short_name': 'Prompts', 'start_url': start, 'scope': '/',
+    here = (request.host or '').split(':')[0]
+    place = next((p['name'] for p in _phone_places() if p['ip'] == here), None)
+    data = {'name': f'Prompt Library ({place})' if place else 'Prompt Library',
+            'short_name': f'{place} prompts' if place else 'Prompts', 'start_url': start, 'scope': '/',
             'display': 'standalone', 'background_color': '#ece7df', 'theme_color': '#0b5c60',
             'icons': [{'src': '/static/icon-192.png', 'sizes': '192x192', 'type': 'image/png', 'purpose': 'any'},
                       {'src': '/static/apple-touch-icon.png', 'sizes': '180x180', 'type': 'image/png'}]}
@@ -199,7 +211,8 @@ def _phone_payload():
     port = request.environ.get('SERVER_PORT', '5000')
     on = _phone['enabled'] and bool(_phone['token'])
     host = socket.gethostname().split('.')[0]
-    return {'enabled': on, 'ip': ip, 'port': port,
+    places = [{'name': p['name'], 'ip': p['ip'], 'here': p['ip'] == ip} for p in _phone_places()]
+    return {'places': places, 'enabled': on, 'ip': ip, 'port': port,
             'url': f"http://{ip}:{port}/?t={_phone['token']}" if (ip and on) else None,
             'code': _phone_code() if on else None,
             'codeSeconds': max(0, int(PHONE_CODE_TTL - (time.time() - _phone['code_at']))) if on else 0,
@@ -235,6 +248,27 @@ def phone_disable():
 def phone_newcode():
     _phone_load()
     _phone_new_code()
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/places', methods=['POST'])
+def phone_place_save():
+    # Remember this network's address under a name; saving the name again updates the address
+    ip = _lan_ip()
+    name = ' '.join(str(_json_body().get('name') or '').split())[:24]
+    if not ip or not name:
+        return jsonify({'error': 'A name and a network are needed'}), 400
+    places = [p for p in _phone_places() if p['name'].lower() != name.lower() and p['ip'] != ip]
+    if len(places) >= PHONE_MAX_PLACES:
+        return jsonify({'error': 'Remove a saved place first'}), 400
+    set_setting('phone_places', json.dumps(places + [{'name': name, 'ip': ip}]))
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/places/remove', methods=['POST'])
+def phone_place_remove():
+    name = str(_json_body().get('name') or '')
+    set_setting('phone_places', json.dumps([p for p in _phone_places() if p['name'] != name]))
     return jsonify(_phone_payload())
 
 

@@ -5,6 +5,65 @@
     var h = location.hostname;
     if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1') return;
 
+    // Turns on the phone layout in phone-link.css
+    document.documentElement.classList.add('plk-remote');
+
+    // Browsers hide the clipboard on a plain http address, so stand in for it
+    if (!navigator.clipboard) {
+        var writeText = function (text) {
+            return new Promise(function (resolve, reject) {
+                var ta = el('textarea');
+                ta.value = text;
+                ta.readOnly = true;
+                ta.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px';
+                document.body.appendChild(ta);
+                ta.focus({ preventScroll: true });
+                ta.setSelectionRange(0, ta.value.length);
+                var ok = document.execCommand('copy');
+                ta.remove();
+                if (ok) resolve(); else reject(new Error('copy refused'));
+            });
+        };
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: writeText } });
+    }
+
+    // Thumb bar: each button presses a control the library already has
+    var TABS = [
+        ['library', 'menu_book', 'Library', '.nav-item[data-view="library"]'],
+        ['favorites', 'star', 'Favourites', '.nav-item[data-view="favorites"]'],
+        ['new', 'add', 'New', '#newPromptBtn'],
+        ['menu', 'menu', 'Menu', '#sidebarToggleBtn']
+    ];
+    function tabBar() {
+        var bar = el('nav', 'plk-bar');
+        bar.setAttribute('aria-label', 'Phone');
+        TABS.forEach(function (t) {
+            var b = el('button', 'plk-tab plk-tab-' + t[0],
+                '<span class="material-symbols-outlined" aria-hidden="true">' + t[1] + '</span><span>' + t[2] + '</span>');
+            b.type = 'button';
+            b.onclick = function (e) {
+                e.stopPropagation();
+                var target = document.querySelector(t[3]);
+                if (target) target.click();
+            };
+            bar.appendChild(b);
+        });
+        document.body.appendChild(bar);
+        var items = document.querySelectorAll('.nav-item[data-view="library"], .nav-item[data-view="favorites"]');
+        function paint() {
+            ['library', 'favorites'].forEach(function (v) {
+                var nav = document.querySelector('.nav-item[data-view="' + v + '"]');
+                var on = !!nav && nav.classList.contains('active');
+                var tab = bar.querySelector('.plk-tab-' + v);
+                tab.classList.toggle('is-on', on);
+                if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+            });
+        }
+        var watch = new MutationObserver(paint);
+        items.forEach(function (n) { watch.observe(n, { attributes: true, attributeFilter: ['class'] }); });
+        paint();
+    }
+
     var root = null, misses = 0, shown = '', timer = null, busy = false;
     var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -103,6 +162,12 @@
     }
 
     function start() {
+        tabBar();
+        // iPhone names the Home Screen icon from this tag, so give each place its own name
+        fetch('/phone.webmanifest', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (m) {
+            var meta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (meta && m.short_name) meta.content = m.short_name;
+        }).catch(function () {});
         check(false);
         loop();
         setTimeout(homeTip, 2500);
