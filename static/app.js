@@ -3077,8 +3077,8 @@ STYLE/THEME: [[reserved for future use]]`;
             $('#promptRating').value = val;
         });
 
-        // Reset advanced tab to variables, and prompt-block to system prompt
-        switchEditorTab('variables');
+        // Start at the top of the page, on the system prompt
+        _peToTop();
         switchPromptBlockTab('system');
 
         // Clear chat turns display
@@ -3115,7 +3115,7 @@ STYLE/THEME: [[reserved for future use]]`;
         modal.classList.toggle('from-card', _peFromId != null);
         if (_peFromId == null) { wrap.style.transformOrigin = ''; return; }
         // The editor is centred, so its origin is the card centre measured from the editor's own top left.
-        const ww = Math.min(1180, window.innerWidth * 0.96), wh = Math.min(780, window.innerHeight * 0.92);
+        const ww = Math.min(1320, window.innerWidth * 0.96), wh = Math.min(920, window.innerHeight * 0.94);
         wrap.style.transformOrigin = Math.round(r.left + r.width / 2 - (window.innerWidth - ww) / 2) + 'px ' + Math.round(r.top + r.height / 2 - (window.innerHeight - wh) / 2) + 'px';
     }
 
@@ -3156,7 +3156,7 @@ STYLE/THEME: [[reserved for future use]]`;
             updateEditorPreview();
             updateTokenCounter(p.content || '');
             renderVarMetaList({});
-            switchEditorTab('variables');
+            _peToTop();
             switchPromptBlockTab('system');
             _peOriginFromCard(id); $('#promptModal').classList.add('active');
             setTimeout(() => { $('#promptTitle').focus(); _peSync(); _peStageAt('idea'); }, 60);
@@ -3212,7 +3212,7 @@ STYLE/THEME: [[reserved for future use]]`;
                 switchPromptBlockTab('system');
             }
 
-            switchEditorTab('variables');
+            _peToTop();
             _peOriginFromCard(id); $('#promptModal').classList.add('active');
         } catch (err) {
             toast('Could not load prompt for editing', 'error');
@@ -3220,12 +3220,30 @@ STYLE/THEME: [[reserved for future use]]`;
     }
     window.PL_editPrompt = editPrompt;
 
-    function switchEditorTab(name) {
-        // 'content' was the old system-prompt pane, now always visible as prompt-block.
-        // Both it and 'variables' (now its own side panel) map to the first advanced tab, Chain.
-        const target = (name === 'content' || name === 'variables') ? 'file' : name;
-        $$('.editor-tab').forEach(t => t.classList.toggle('active', t.dataset.pane === target));
-        $$('.editor-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${target}`));
+    // The editor is one scrolling page. Opening it starts at the top.
+    function _peToTop() {
+        const desk = $('#peDesk');
+        if (desk) desk.scrollTop = 0;
+    }
+
+    // Scroll the page to a stage. The scroll spy waits until the move is over.
+    let _peSpyOff = 0;
+    function _peGo(name) {
+        const desk = $('#peDesk'), sec = desk && desk.querySelector('[data-pe-sec="' + name + '"]');
+        if (!sec) return;
+        _peSpyOff = Date.now() + 500;
+        const y = desk.scrollTop + sec.getBoundingClientRect().top - desk.getBoundingClientRect().top - 24;
+        desk.scrollTo({ top: name === 'idea' ? 0 : y, behavior: _peReduced() ? 'auto' : 'smooth' });
+        _peStageAt(name);
+    }
+    function _peSpy() {
+        if (Date.now() < _peSpyOff) return;
+        const desk = $('#peDesk'), secs = [...desk.querySelectorAll('[data-pe-sec]')];
+        const line = desk.getBoundingClientRect().top + 140;
+        let at = secs[0];
+        secs.forEach(s => { if (s.getBoundingClientRect().top <= line) at = s; });
+        if (desk.scrollTop > 0 && desk.scrollTop + desk.clientHeight >= desk.scrollHeight - 2) at = secs[secs.length - 1];
+        _peStageAt(at.dataset.peSec);
     }
 
     function _syncVarsCount(n) {
@@ -3235,12 +3253,12 @@ STYLE/THEME: [[reserved for future use]]`;
         el.hidden = !n;
     }
 
-    // Stage strip: Idea, Build, Blanks, Check, File. It shows what is done and follows where you are working.
+    // Stage list: Idea, Write, Blanks, Check, File it, Extras. It shows what is done and follows where you are working.
     function _peStages(title, content, vars) {
         const st = $('#peStages');
         if (!st) return;
         const filed = !!($('#promptFolder')?.value || getChipCategories().length || getTagInputValues('tagsTagInput').length);
-        const done = { idea: !!title, build: !!content, blanks: vars.length > 0, check: !!content, file: filed };
+        const done = { idea: !!title, build: !!content, blanks: vars.length > 0, check: !!content, file: filed, more: !!(($('#promptNotes')?.value || '').trim() || Number($('#promptRating')?.value) || ($('#promptChainIds')?.value || '[]') !== '[]') };
         st.querySelectorAll('.pe-stage').forEach(b => {
             const d = !!done[b.dataset.stage];
             if (d && !b.classList.contains('done')) { b.classList.add('done', 'pop'); setTimeout(() => b.classList.remove('pop'), 280); }
@@ -3255,7 +3273,9 @@ STYLE/THEME: [[reserved for future use]]`;
         if (!b) return;
         st.querySelectorAll('.pe-stage').forEach(x => x.classList.toggle('active', x === b));
         st.style.setProperty('--mx', b.offsetLeft + 'px');
+        st.style.setProperty('--my', b.offsetTop + 'px');
         st.style.setProperty('--ms', String(b.offsetWidth / 100));
+        st.style.setProperty('--mh', String(b.offsetHeight / 100));
     }
     // Insert a blank at the cursor; the word inside is selected so typing renames it, or a selection is wrapped.
     function _peInsertBlank() {
@@ -5721,30 +5741,28 @@ Here are my prompts:
             if (!b) return;
             const closeTools = () => { $$('#promptModal .modal-side-panel.open').forEach(x => x.classList.remove('open')); $$('.panel-toggle-btn').forEach(x => x.classList.remove('active')); };
             const k = b.dataset.stage;
-            if (k === 'idea') { closeTools(); $('#promptTitle')?.focus(); }
-            else if (k === 'build') { closeTools(); switchPromptBlockTab('system'); $('#promptContent')?.focus(); }
-            else if (k === 'blanks') { if (!$('#promptVarsPanel')?.classList.contains('open')) $('#varsPanelToggleBtn')?.click(); }
-            else if (k === 'check') { closeTools(); switchEditorTab('score'); }
-            else if (k === 'file') { closeTools(); switchEditorTab('file'); }
-            _peStageAt(k);
+            _peGo(k);
+            if (k === 'blanks') { if (!$('#promptVarsPanel')?.classList.contains('open')) $('#varsPanelToggleBtn')?.click(); return; }
+            closeTools();
+            if (k === 'build') switchPromptBlockTab('system');
+            const to = { idea: '#promptTitle', build: '#promptContent', file: '#promptFolder' }[k];
+            if (to) $(to)?.focus({ preventScroll: true });
         });
         $('#promptForm')?.addEventListener('focusin', e => {
             const t = e.target;
-            if (t.closest('.pe-head')) _peStageAt('idea');
-            else if (t.closest('.pe-block')) _peStageAt('build');
-            else if (t.closest('#peVars')) _peStageAt('blanks');
-            else if (t.closest('.pe-rail-scroll')) _peStageAt($('#pane-score.active, #pane-tokens.active') ? 'check' : 'file');
+            const sec = t.closest('[data-pe-sec]');
+            if (sec) _peStageAt(sec.dataset.peSec);
         });
-        $$('.editor-tab').forEach(t => t.addEventListener('click', () => _peStageAt(t.dataset.pane === 'score' || t.dataset.pane === 'tokens' ? 'check' : 'file')));
-        $('.pe-rail')?.addEventListener('click', () => setTimeout(_peSync, 0));
-        $('.pe-rail')?.addEventListener('change', () => setTimeout(_peSync, 0));
+        $('#peDesk')?.addEventListener('scroll', _peSpy, { passive: true });
+        $('.pe-paper')?.addEventListener('click', () => setTimeout(_peSync, 0));
+        $('.pe-paper')?.addEventListener('change', () => setTimeout(_peSync, 0));
         $('#peAddBlank')?.addEventListener('click', _peInsertBlank);
         $('#peStarters')?.addEventListener('click', e => {
             const b = e.target.closest('.pe-starter');
             if (!b) return;
             const k = b.dataset.starter;
             if (k === 'comp') $('#compPanelToggleBtn')?.click();
-            else if (k === 'snip') $('#snipPanelToggleBtn')?.click();
+            else if (k === 'ctx') $('#ctxPanelToggleBtn')?.click();
             else _peInsertBlank();
         });
         // The Check stage shows the live score.
@@ -5770,16 +5788,6 @@ Here are my prompts:
         $('#promptContent')?.addEventListener('input', () => updatePromptScore($('#promptContent')?.value || ''));
         $('#promptContent')?.addEventListener('input', () => updateTokenCounter($('#promptContent')?.value || ''));
         $('#insertVaultTemplateBtn')?.addEventListener('click', insertVaultPromptTemplate);
-
-        $$('.editor-tab').forEach(t => {
-            t.addEventListener('click', () => {
-                if (t.classList.contains('premium-locked') && !state.isPremium) {
-                    showPremiumModal();
-                    return;
-                }
-                switchEditorTab(t.dataset.pane);
-            });
-        });
 
         bindColourSwatches();
 
@@ -8877,9 +8885,68 @@ Must avoid: [Anything sensitive or previously declined]`
         },
     ];
 
+    // ── Snippets live in the Context Bank ────────────────────────────────────────
+    // Old store: pl_snippets. It is copied in once and left in place as a safety copy.
+    const SNIP_CATS = ['Signatures', 'Disclaimers', 'Boilerplate', 'Greetings', 'Closings'];
+    const SNIP_TEMPLATES = [{
+            category: 'Signatures',
+            title: 'Standard Email Sign-off',
+            content: 'Best regards,\n[Your name]\n[Your title]'
+        },
+        {
+            category: 'Disclaimers',
+            title: 'AI-Generated Content Notice',
+            content: 'This content was drafted with AI assistance and reviewed by a human before publishing.'
+        },
+        {
+            category: 'Greetings',
+            title: 'Warm Opening Line',
+            content: 'Hope this finds you well — appreciate you taking the time to read this.'
+        },
+        {
+            category: 'Closings',
+            title: 'Call-to-Action Closer',
+            content: "Let me know if you'd like to take this further — happy to jump on a call this week."
+        },
+        {
+            category: 'Boilerplate',
+            title: 'Confidentiality Notice',
+            content: 'This message is intended only for the addressee and may contain confidential information. If received in error, please delete and notify the sender.'
+        },
+        {
+            category: 'Other',
+            title: 'Placeholder Bracket Reminder',
+            content: '[Replace this bracketed text with your specific detail before sending.]'
+        },
+    ];
+
+    function _ctxMergeSnippets() {
+        const mark = 'ctx_snips_merged';
+        if (_ctxCopyUnread || localStorage.getItem('pl_' + mark) || (window.PL_prefs && window.PL_prefs.get(mark))) return;
+        _ctxLoad();
+        if (!_ctxBlocks.some(b => b.from === 'snippet')) {
+            let old = null;
+            try { old = JSON.parse(localStorage.getItem('pl_snippets')); } catch { old = null; }
+            const key = b => (b.title || '').trim() + '\u0001' + (b.content || '').trim();
+            const have = new Set(_ctxBlocks.map(key));
+            const add = (Array.isArray(old) ? old : SNIP_TEMPLATES).filter(s => s && !have.has(key(s))).map((s, i) => ({
+                id: 'snip_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+                title: s.title || 'Untitled',
+                category: s.category || 'Other',
+                content: s.content || '',
+                created: s.created || new Date().toISOString(),
+                from: 'snippet'
+            }));
+            if (add.length) { _ctxBlocks = _ctxBlocks.concat(add); _ctxSave(); }
+        }
+        localStorage.setItem('pl_' + mark, '1');
+        if (window.PL_prefs) window.PL_prefs.set(mark, '1');
+    }
+
     function _ctxSeedTemplates() {
         const seeded = localStorage.getItem('pl_ctx_seeded');
-        if (seeded || _ctxCopyUnread) return;
+        if (_ctxCopyUnread) return;
+        if (seeded) { _ctxMergeSnippets(); return; }
         // Keep blocks added from the side panel before the first visit.
         _ctxLoad();
         _ctxBlocks = _ctxBlocks.concat(CTX_TEMPLATES.map((t, i) => ({
@@ -8891,12 +8958,13 @@ Must avoid: [Anything sensitive or previously declined]`
         })));
         _ctxSave();
         localStorage.setItem('pl_ctx_seeded', '1');
+        _ctxMergeSnippets();
     }
 
 
 
     // ── Categories, sort and wrap ────────────────────────────────────────────────
-    const CTX_CAT_ORDER = ['Persona', 'Company', 'Audience', 'Product', 'Style', 'Writing', 'Business', 'Marketing', 'Coding', 'Meta', 'Other'];
+    const CTX_CAT_ORDER = ['Persona', 'Company', 'Audience', 'Product', 'Style', 'Writing', 'Business', 'Marketing', 'Coding', 'Meta', ...SNIP_CATS, 'Other'];
     const CTX_WRAP_KEY = 'pl_ctx_wrap';
     const CTX_NEW_CAT = '__new';
     let _ctxSort = 'recent';
@@ -8987,6 +9055,8 @@ Must avoid: [Anything sensitive or previously declined]`
 
     function _ctxWrapText(block) {
         const body = (block.content || '').trim();
+        // A snippet goes in exactly as written, never with a heading round it.
+        if (block.from === 'snippet' || SNIP_CATS.includes(_ctxCat(block))) return block.content || '';
         const title = (block.title || 'Untitled').trim();
         const style = _ctxWrapStyle();
         const open = _ctxWrapOpen(title, style);
@@ -9663,7 +9733,7 @@ Must avoid: [Anything sensitive or previously declined]`
        ============================================================================ */
 
     function _panelOpen(panelId, btnId) {
-        ['#promptCtxPanel', '#promptComponentsPanel', '#promptSnippetsPanel', '#promptVarsPanel'].forEach(sel => {
+        ['#promptCtxPanel', '#promptComponentsPanel', '#promptVarsPanel'].forEach(sel => {
             const el = $(sel);
             if (el) el.classList.remove('open');
         });
@@ -9671,8 +9741,7 @@ Must avoid: [Anything sensitive or previously declined]`
         $(panelId)?.classList.add('open');
         $(btnId)?.classList.add('active');
         if (panelId === '#promptCtxPanel') _ctxPanelRefresh();
-        if (panelId === '#promptSnippetsPanel') _snipPanelRefresh();
-        const find = { '#promptCtxPanel': '#ctxPanelSearch', '#promptComponentsPanel': '#compPanelSearch', '#promptSnippetsPanel': '#snipPanelSearch' }[panelId];
+        const find = { '#promptCtxPanel': '#ctxPanelSearch', '#promptComponentsPanel': '#compPanelSearch' }[panelId];
         if (find) setTimeout(() => $(find)?.focus({ preventScroll: true }), 180);
     }
 
@@ -9724,7 +9793,7 @@ Must avoid: [Anything sensitive or previously declined]`
         const ta = $('#promptContent');
         if (!block || !ta) return;
         _ctxInsertAt(ta, _ctxWrapText(block));
-        toast('Context block inserted', 'success');
+        toast('Inserted', 'success');
     }
 
     // ── Shared Context Bank picker: a floating list any workspace can open to drop a block into its text ─────────
@@ -9875,14 +9944,6 @@ Must avoid: [Anything sensitive or previously declined]`
             }
         });
 
-        // Snippets panel toggle
-        $('#snipPanelToggleBtn')?.addEventListener('click', () => {
-            if ($('#promptSnippetsPanel')?.classList.contains('open'))
-                _panelClose('#promptSnippetsPanel', '#snipPanelToggleBtn');
-            else
-                _panelOpen('#promptSnippetsPanel', '#snipPanelToggleBtn');
-        });
-
         // Variables panel toggle
         $('#varsPanelToggleBtn')?.addEventListener('click', () => {
             if ($('#promptVarsPanel')?.classList.contains('open'))
@@ -9895,7 +9956,6 @@ Must avoid: [Anything sensitive or previously declined]`
         $('#closeVarsPanel')?.addEventListener('click', () => _panelClose('#promptVarsPanel', '#varsPanelToggleBtn'));
         $('#closeCtxPanel')?.addEventListener('click', () => _panelClose('#promptCtxPanel', '#ctxPanelToggleBtn'));
         $('#closeCompPanel')?.addEventListener('click', () => _panelClose('#promptComponentsPanel', '#compPanelToggleBtn'));
-        $('#closeSnipPanel')?.addEventListener('click', () => _panelClose('#promptSnippetsPanel', '#snipPanelToggleBtn'));
 
         // Context panel search + category filter
         $('#ctxPanelSearch')?.addEventListener('input', _ctxPanelRefresh);
@@ -9921,19 +9981,6 @@ Must avoid: [Anything sensitive or previously declined]`
                 ctxPanelPick(e);
             }
         });
-
-        // Snippets panel search + category filter
-        $('#snipPanelSearch')?.addEventListener('input', _snipPanelRefresh);
-
-        $$('#snipPanelCats .chip[data-cpf]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                $$('#snipPanelCats .chip').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                _snipPanelRefresh();
-            });
-        });
-
-        $('#snipPanelSaveBtn')?.addEventListener('click', _snipPanelSaveNew);
 
         // Components panel search
         $('#compPanelSearch')?.addEventListener('input', _compPanelRender);
@@ -10076,7 +10123,6 @@ Must avoid: [Anything sensitive or previously declined]`
             window.closePromptModal = function() {
                 _panelClose('#promptCtxPanel', '#ctxPanelToggleBtn');
                 _panelClose('#promptComponentsPanel', '#compPanelToggleBtn');
-                _panelClose('#promptSnippetsPanel', '#snipPanelToggleBtn');
                 _panelClose('#promptVarsPanel', '#varsPanelToggleBtn');
                 origClose();
             };
@@ -18077,156 +18123,6 @@ Must avoid: [Anything sensitive or previously declined]`
             else closeBoardWorkspace();
         });
     }
-    /* ============================================================================
-       SNIPPETS STORE
-       Powers the prompt-editor side panel (search, insert-at-cursor, Quick-add).
-       The standalone Snippets workspace was replaced by Quick Fill (2026-07).
-       ls key: pl_snippets  →  [{id, title, category, content, created}]
-       ============================================================================ */
-
-    const SNIP_LS_KEY = 'pl_snippets';
-    let _snipBlocks = [];
-
-    function _snipLoad() {
-        try {
-            _snipBlocks = JSON.parse(localStorage.getItem(SNIP_LS_KEY) || '[]');
-        } catch {
-            _snipBlocks = [];
-        }
-    }
-
-    function _snipSave() {
-        localStorage.setItem(SNIP_LS_KEY, JSON.stringify(_snipBlocks));
-    }
-
-    function _snipUID() {
-        return 'snip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-    }
-
-    // ── Starter templates ────────────────────────────────────────────────────────
-    const SNIP_TEMPLATES = [{
-            category: 'Signatures',
-            title: 'Standard Email Sign-off',
-            content: 'Best regards,\n[Your name]\n[Your title]'
-        },
-        {
-            category: 'Disclaimers',
-            title: 'AI-Generated Content Notice',
-            content: 'This content was drafted with AI assistance and reviewed by a human before publishing.'
-        },
-        {
-            category: 'Greetings',
-            title: 'Warm Opening Line',
-            content: 'Hope this finds you well — appreciate you taking the time to read this.'
-        },
-        {
-            category: 'Closings',
-            title: 'Call-to-Action Closer',
-            content: "Let me know if you'd like to take this further — happy to jump on a call this week."
-        },
-        {
-            category: 'Boilerplate',
-            title: 'Confidentiality Notice',
-            content: 'This message is intended only for the addressee and may contain confidential information. If received in error, please delete and notify the sender.'
-        },
-        {
-            category: 'Other',
-            title: 'Placeholder Bracket Reminder',
-            content: '[Replace this bracketed text with your specific detail before sending.]'
-        },
-    ];
-
-    function _snipSeedTemplates() {
-        const seeded = localStorage.getItem('pl_snip_seeded');
-        if (seeded) return;
-        _snipBlocks = SNIP_TEMPLATES.map((t, i) => ({
-            id: 'tpl_' + i + '_' + Math.random().toString(36).slice(2, 6),
-            title: t.title,
-            category: t.category,
-            content: t.content,
-            created: new Date().toISOString(),
-        }));
-        _snipSave();
-        localStorage.setItem('pl_snip_seeded', '1');
-    }
-
-    // ── Modal side panel: insert snippet at cursor ──────────────────────────────
-    function _snipPanelRefresh() {
-        const list = $('#snipPanelList');
-        if (!list) return;
-        _snipSeedTemplates();
-        _snipLoad();
-        const query = ($('#snipPanelSearch')?.value || '').toLowerCase();
-        const catBtn = document.querySelector('#snipPanelCats .chip.active');
-        const cat = catBtn?.dataset?.cpf || 'all';
-
-        let blocks = _snipBlocks;
-        if (cat !== 'all') blocks = blocks.filter(b => b.category === cat);
-        if (query) blocks = blocks.filter(b =>
-            (b.title || '').toLowerCase().includes(query) ||
-            (b.content || '').toLowerCase().includes(query));
-
-        if (!blocks.length) {
-            list.innerHTML = '<div style="color:var(--ink-3);font-size:var(--fs-sm);padding:var(--sp-3);text-align:center;">No snippets found.<br>Use Quick-add below to create one.</div>';
-            return;
-        }
-
-        list.innerHTML = blocks.map(b =>
-            '<div class="ctx-panel-item" data-spid="' + escapeAttr(b.id) + '" ' +
-            'style="padding:8px var(--sp-3);cursor:pointer;border-bottom:1px solid var(--border,#374151);">' +
-            '<div style="font-size:var(--fs-sm);font-weight:600;">' + escapeHtml(b.title) + '</div>' +
-            '<div style="font-size:11px;color:var(--ink-3);">' + escapeHtml(b.category || 'Other') + '</div>' +
-            '</div>'
-        ).join('');
-
-        list.querySelectorAll('[data-spid]').forEach(item => {
-            item.addEventListener('click', () => {
-                const block = _snipBlocks.find(b => b.id === item.dataset.spid);
-                if (!block) return;
-                const ta = $('#promptContent');
-                if (ta) {
-                    const ins = block.content || '';
-                    const pos = ta.selectionStart ?? ta.value.length;
-                    ta.value = ta.value.slice(0, pos) + ins + ta.value.slice(pos);
-                    ta.selectionStart = ta.selectionEnd = pos + ins.length;
-                    ta.dispatchEvent(new Event('input'));
-                }
-                toast('Snippet inserted', 'success');
-            });
-        });
-    }
-
-    function _snipPanelSaveNew() {
-        const title = ($('#snipPanelNewTitle')?.value || '').trim();
-        const category = $('#snipPanelNewCat')?.value || 'Other';
-        const content = ($('#snipPanelNewContent')?.value || '').trim();
-        if (!title) {
-            toast('Give the snippet a title', 'warning');
-            return;
-        }
-        if (!content) {
-            toast('Add content to the snippet', 'warning');
-            return;
-        }
-        _snipLoad();
-        _snipBlocks.unshift({
-            id: _snipUID(),
-            title,
-            category,
-            content,
-            created: new Date().toISOString()
-        });
-        _snipSave();
-        if ($('#snipPanelNewTitle')) $('#snipPanelNewTitle').value = '';
-        if ($('#snipPanelNewContent')) $('#snipPanelNewContent').value = '';
-        const details = $('#snipPanelAddDetails');
-        if (details) details.open = false;
-        _snipPanelRefresh();
-        toast('Snippet saved', 'success');
-    }
-
-
-
     // Mask a licence key for display: keep the first 8 and last 4 chars.
     function _maskLicenceKey(k) {
         if (!k) return '';
@@ -24646,7 +24542,7 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Save your first <em>prompt</em>',
-            desc: 'Click the + button or press Ctrl+N. Along the top of the editor sit Components, Context, Snippets and Variables, each opening a side panel beside your prompt.',
+            desc: 'Click the + button or press Ctrl+N. Write on one page, top to bottom. Components, Context Bank and Set up blanks each open a side panel beside your prompt.',
             icon: 'edit_note',
             target: '#newPromptBtn'
         },
