@@ -1,691 +1,610 @@
-/* Workspace picker: the full screen dashboard for choosing a workspace.
+/* Workspace picker: say what you want to do and get the right workspace, or browse all of them.
    Reads everything from window.PLWS (workspace-registry.js). Previews come from window.PLWS_PREVIEW when it exists.
-   Root element #wsPickerOverlay is filled once on first open. Every id and class is prefixed wsp (ids wsp) and lives inside it.
+   Matching is local keyword scoring: no cloud, no API key. Shelves, favourites and recents are PLWS data, untouched.
+   Root element #wsPickerOverlay is filled once on first open. Every id and class is prefixed wsp.
    Opens with window.PL_openWorkspacePicker(opts) or Ctrl+Shift+K (Cmd+Shift+K on a Mac). Closes with window.PL_closeWorkspacePicker(). */
 (function () {
     'use strict';
     const ROOT_ID = 'wsPickerOverlay';
-    const TABS = [
-        { id: 'tags', label: 'Tags', icon: 'sell', kind: 'tag', plural: 'tags' },
-        { id: 'categories', label: 'Categories', icon: 'category', kind: 'category', plural: 'categories' },
-        { id: 'folders', label: 'Folders', icon: 'folder', kind: 'folder', plural: 'folders' }
-    ];
-    const NONE = '__none';
-    const PALETTE = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'violet', 'magenta', 'fuchsia', 'rose', 'lavender'];
-    const SWATCHES = PALETTE.slice(0, 12);
-    const NONE_LABEL = { categories: 'Uncategorised', tags: 'No tags', folders: 'Unfiled' };
-    const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const ms = (name, cls) => '<span class="material-symbols-outlined' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + esc(name) + '</span>';
-    const colourOf = n => (PALETTE.indexOf(n) >= 0 ? n : 'teal');
-    const chipVars = n => '--chip-c:var(--c-' + colourOf(n) + ');--chip-soft:var(--c-' + colourOf(n) + '-soft)';
-    const attr = k => String(k).replace(/["\\]/g, '\\$&');
-    const norm = s => String(s || '').toLowerCase().trim();
-    const isMac = /Mac|iPhone|iPad/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));
-    const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-
-    const st = {
-        open: false, tab: 'categories', filter: { tags: 'all', categories: 'all', folders: 'all' }, q: '',
-        railOpen: false, opener: null, menuBtn: null, layer: null, dragId: null, raf: 0, dirty: {}
-    };
-    const previewCache = new Map();
-    let root = null, shell = null, railEl = null, mainEl = null, tabsEl = null, panelEl = null, layerEl = null, menuEl = null, liveEl = null, searchEl = null;
-
-    /* ---------- small helpers ---------- */
     const P = () => window.PLWS;
     const premium = () => document.body.classList.contains('is-premium');
     const toast = (msg, kind) => { if (typeof window.PL_toast === 'function') { try { window.PL_toast(msg, kind || 'info'); } catch (e) { /* toast is optional */ } } };
-    function say(msg, kind) {
-        if (liveEl) { liveEl.textContent = ''; setTimeout(() => { if (liveEl) liveEl.textContent = msg; }, 30); }
-        toast(msg, kind);
-    }
-    function ago(t) {
-        const s = Math.max(0, (Date.now() - t) / 1000);
-        if (s < 60) return 'just now';
-        const m = Math.floor(s / 60);
-        if (m < 60) return m + ' min ago';
-        const h = Math.floor(m / 60);
-        if (h < 24) return h + ' h ago';
-        const d = Math.floor(h / 24);
-        if (d < 7) return d + ' d ago';
-        try { return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); } catch (e) { return d + ' d ago'; }
-    }
-    const kindOfTab = tab => (TABS.find(t => t.id === tab) || TABS[1]).kind;
-    const listOf = kind => (kind === 'tag' ? P().tags() : kind === 'category' ? P().categories() : P().folders());
-    const byId = (list, id) => list.find(x => x.id === id) || null;
-    const validTab = t => (TABS.some(x => x.id === t) ? t : null);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const ms = (name, cls) => '<span class="material-symbols-outlined' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + esc(name) + '</span>';
+    const norm = s => String(s || '').toLowerCase().trim();
+    const isMac = /Mac|iPhone|iPad/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));
+    const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) || typeof Element.prototype.animate !== 'function';
 
-    /* ---------- folder tree ---------- */
-    function foldersCollapsed() { const v = P().ui('wsp.fc'); return new Set(Array.isArray(v) ? v : []); }
-    function folderKids() {
-        const fs = P().folders(), ids = new Set(fs.map(f => f.id)), kids = new Map();
-        fs.forEach(f => {
-            const p = f.parentId && ids.has(f.parentId) && f.parentId !== f.id ? f.parentId : '';
-            if (!kids.has(p)) kids.set(p, []);
-            kids.get(p).push(f);
-        });
-        return kids;
-    }
-    function folderTree() {
-        const kids = folderKids(), col = foldersCollapsed(), seen = new Set(), out = [];
-        (function walk(p, depth, hidden) {
-            (kids.get(p) || []).forEach(f => {
-                if (seen.has(f.id)) return;
-                seen.add(f.id);
-                const k = kids.get(f.id) || [];
-                out.push({ f, depth, hasKids: k.length > 0, hidden, collapsed: col.has(f.id) });
-                walk(f.id, depth + 1, hidden || col.has(f.id));
-            });
-        })('', 0, false);
-        P().folders().forEach(f => { if (!seen.has(f.id)) out.push({ f, depth: 0, hasKids: false, hidden: false, collapsed: false }); });
-        return out;
-    }
-    function folderSet(id) {
-        const kids = folderKids(), out = new Set([id]), queue = [id];
-        while (queue.length) { (kids.get(queue.pop()) || []).forEach(f => { if (!out.has(f.id)) { out.add(f.id); queue.push(f.id); } }); }
-        return out;
-    }
-    function folderPath(id) {
-        const fs = P().folders(), names = [];
-        let cur = byId(fs, id), guard = 0;
-        while (cur && guard++ < 12) { names.unshift(cur.name); cur = cur.parentId ? byId(fs, cur.parentId) : null; }
-        return names.join(' / ');
-    }
+    /* ---------- what people want to do (verb, then how). Each answer names a workspace and a few alternatives ---------- */
+    const TREE = [
+        { v: 'Write', i: 'edit_note', o: [
+            ['from a plain description', 'Prompt Generator', ['Prompt Forge', 'Prompt from Example'], 'Turns a sentence about your task into a complete prompt.'],
+            ['with a proven framework', 'Prompt Forge', ['Prompt Components'], 'Builds it step by step from a framework such as RTF or CO-STAR.'],
+            ['from an example I already like', 'Prompt from Example', ['Prompt Generator'], 'Paste good output and get back the prompt that would produce it.'],
+            ['that writes other prompts', 'Meta Prompting', ['Meta Prompt Architect'], 'A reusable prompt that writes new prompts for you.'],
+            ['for an AI teammate or agent', 'AI Teammate Studio', ['Agents', 'Prompt Builder Pro'], 'Give an AI a mission, memory, tools and boundaries.']] },
+        { v: 'Improve', i: 'auto_fix_high', o: [
+            ['so it works better', 'Prompt Optimizer', ['Prompt Auditor', 'Gauntlet Loop'], 'Applies techniques and scores the result.'],
+            ['so it is shorter', 'Rewrite', ['Cost Lens'], 'Same behaviour with fewer words.', 'shorten'],
+            ['by changing its tone', 'Rewrite', ['Prompt Optimizer'], 'Formal, casual, technical and more.', 'tone'],
+            ['by translating it', 'Rewrite', ['Prompt Optimizer'], 'Another language, with blanks left untouched.', 'translate'],
+            ['for a different AI', 'Rewrite', ['Model Compare'], 'Rewrites it for another provider\'s habits.', 'adapt']] },
+        { v: 'Check', i: 'fact_check', o: [
+            ['how good it is', 'Prompt Auditor', ['Prompt X-Ray', 'Prompt Testing Workspace'], 'A rubric score with the weak spots named.'],
+            ['how it is built', 'Prompt X-Ray', ['Prompt Auditor'], 'Splits a prompt into role, task, rules and more.'],
+            ['by stress testing it', 'Prompt Testing Workspace', ['Gauntlet Loop'], 'Challenge one prompt until it holds.'],
+            ['what it will cost', 'Cost Lens', ['Rewrite'], 'Token and money estimates.']] },
+        { v: 'Compare', i: 'compare_arrows', o: [
+            ['two prompts line by line', 'Diff Lens', ['Combine Prompts'], 'See exactly what changed.'],
+            ['by merging them into one', 'Combine Prompts', ['Prompt Splicer'], 'Keep the best of each.'],
+            ['by branching and keeping history', 'Prompt Forking', ['Prompt Lab'], 'Branch, compare and evolve without losing lineage.'],
+            ['as variants side by side', 'Prompt Lab', ['Model Compare'], 'A/B test wordings.']] },
+        { v: 'Test', i: 'science', o: [
+            ['on every AI I use', 'Model Compare', ['Prompt Lab'], 'One prompt, every provider, side by side.'],
+            ['on a whole list of inputs', 'Batch Runner', ['Quick Fill'], 'Run it across a list and export the results.'],
+            ['freely, with no plan', 'Playground', ['Prompt IDE'], 'A multi panel testing ground.'],
+            ['what I ran before', 'Run History', ['Diff Lens'], 'Every run in one searchable list.']] },
+        { v: 'Fill in', i: 'dynamic_form', o: [
+            ['the blanks, fast', 'Quick Fill', ['Prompt Board'], 'One blank at a time, then copy.'],
+            ['from a board of pinned prompts', 'Prompt Board', ['Quick Fill'], 'Curated boards of the prompts you use most.']] },
+        { v: 'Share', i: 'ios_share', o: [
+            ['as a pack for others', 'Prompt Pack Builder', ['Project Setup Kit'], 'Bundle prompts and export them.'],
+            ['as context for an AI', 'Project Setup Kit', ['Context Bank'], 'Set up an AI project with the files it needs.'],
+            ['as a Claude skill', 'Skill Foundry', ['Prompt Workflow Studio'], 'Build, review and export a skill.'],
+            ['as a documented workflow', 'Prompt Workflow Studio', ['Prompt Chain'], 'Turn prompts into a reusable workflow.']] },
+        { v: 'Protect', i: 'shield', o: [
+            ['back up my library', 'Backup & Restore', ['Integrity Check'], 'Snapshot and restore in one click.'],
+            ['lock a prompt', 'Version Lock', ['Backup & Restore'], 'Guard against accidental edits or deletes.'],
+            ['check for damage', 'Integrity Check', ['Backup & Restore'], 'Finds orphaned rows and missing folders.'],
+            ['see which keys are saved', 'Credential Vault', ['Integrity Check'], 'Which providers have a key, and clear any.']] },
+        { v: 'Organise', i: 'collections_bookmark', o: [
+            ['tidy duplicates and untagged', 'Library Organizer', ['Library Browser'], 'Find and fix duplicates and stale prompts.'],
+            ['browse by tag or folder', 'Library Browser', ['Library Organizer'], 'Your prompts by tag, folder and category.'],
+            ['pin into boards', 'Prompt Board', ['Library Browser'], 'Curated boards.'],
+            ['chain steps together', 'Prompt Chain', ['Prompt Workflow Studio'], 'Multi step pipelines.']] }
+    ];
+    // Single words people type, mapped to workspace names (any name containing the text).
+    const SYN = {
+        shorten: ['Rewrite'], short: ['Rewrite'], shorter: ['Rewrite'], trim: ['Rewrite'], condense: ['Rewrite'], reduce: ['Rewrite'], fewer: ['Rewrite'], simplify: ['Rewrite'], rewrite: ['Rewrite'],
+        translate: ['Rewrite'], translation: ['Rewrite'], language: ['Rewrite'], french: ['Rewrite'], german: ['Rewrite'], spanish: ['Rewrite'],
+        backup: ['Backup'], restore: ['Backup'], safe: ['Backup', 'Lock'], recover: ['Backup'],
+        cost: ['Cost Lens'], price: ['Cost Lens'], token: ['Cost Lens'], tokens: ['Cost Lens'], money: ['Cost Lens'], cheap: ['Cost Lens'],
+        compare: ['Model Compare', 'Diff Lens'], versus: ['Model Compare', 'Diff Lens'], diff: ['Diff Lens'], difference: ['Diff Lens'], changed: ['Diff Lens'],
+        tone: ['Rewrite'], style: ['Rewrite'], formal: ['Rewrite'], casual: ['Rewrite'], friendly: ['Rewrite'], voice: ['Rewrite'],
+        blank: ['Quick Fill'], blanks: ['Quick Fill'], fill: ['Quick Fill'], variable: ['Quick Fill'], variables: ['Quick Fill'], placeholder: ['Quick Fill'],
+        share: ['Pack Builder'], export: ['Pack Builder', 'Project Setup Kit'], pack: ['Pack Builder', 'Project Setup Kit'], bundle: ['Pack Builder'],
+        skill: ['Skill Foundry'], agent: ['Agents', 'Teammate'], agents: ['Agents'], teammate: ['Teammate'], bot: ['Teammate', 'Agents'], assistant: ['Teammate'],
+        tidy: ['Organizer'], duplicate: ['Organizer'], duplicates: ['Organizer'], clean: ['Organizer'], organise: ['Organizer', 'Browser'], organize: ['Organizer', 'Browser'],
+        history: ['Run History'], past: ['Run History'], runs: ['Run History'], earlier: ['Run History'],
+        key: ['Credential'], keys: ['Credential'], credential: ['Credential'], api: ['Credential'], password: ['Credential'],
+        lock: ['Version Lock'], protect: ['Version Lock', 'Backup'], freeze: ['Version Lock'],
+        damage: ['Integrity'], broken: ['Integrity'], repair: ['Integrity'], health: ['Integrity'], corrupt: ['Integrity'],
+        score: ['Auditor'], audit: ['Auditor'], quality: ['Auditor'], grade: ['Auditor'], rate: ['Auditor'], review: ['Auditor'],
+        structure: ['X-Ray'], breakdown: ['X-Ray'], xray: ['X-Ray'], anatomy: ['X-Ray'],
+        batch: ['Batch Runner'], bulk: ['Batch Runner'], many: ['Batch Runner'], list: ['Batch Runner'], spreadsheet: ['Batch Runner'],
+        chain: ['Prompt Chain'], pipeline: ['Prompt Chain'], steps: ['Prompt Chain'], sequence: ['Prompt Chain'],
+        branch: ['Forking'], fork: ['Forking'], version: ['Forking', 'Version Lock'], lineage: ['Forking'],
+        variant: ['Prompt Lab'], variants: ['Prompt Lab'], experiment: ['Prompt Lab'], ab: ['Prompt Lab'],
+        merge: ['Combine'], combine: ['Combine', 'Splicer'], join: ['Combine'], splice: ['Splicer'], mix: ['Splicer', 'Combine'],
+        create: ['Prompt Generator', 'Prompt Forge'], make: ['Prompt Generator', 'Prompt Forge'], new: ['Prompt Generator'], write: ['Prompt Generator', 'Prompt Forge'], draft: ['Prompt Generator'],
+        better: ['Optimizer'], improve: ['Optimizer'], optimise: ['Optimizer'], optimize: ['Optimizer'], stronger: ['Optimizer'], fix: ['Optimizer', 'Integrity'],
+        test: ['Testing Workspace', 'Playground', 'Gauntlet'], stress: ['Testing Workspace', 'Gauntlet'], loop: ['Gauntlet'],
+        board: ['Prompt Board'], pin: ['Prompt Board'], favourite: ['Prompt Board'],
+        context: ['Context Bank', 'Project Setup Kit'], setup: ['Project Setup Kit'], project: ['Project Setup Kit'], memory: ['Context Bank'],
+        code: ['Prompt IDE'], edit: ['Prompt IDE'], ide: ['Prompt IDE'],
+        framework: ['Prompt Forge'], template: ['Prompt Forge', 'Prompt Components'], block: ['Components', 'Builder Pro'], blocks: ['Components', 'Builder Pro'], canvas: ['Builder Pro', 'Components'], node: ['Builder Pro'],
+        meta: ['Meta Prompt'], example: ['from Example'], provider: ['Rewrite', 'Model Compare'], model: ['Rewrite', 'Model Compare'], adapt: ['Rewrite'], chatgpt: ['Rewrite'], claude: ['Rewrite'], gemini: ['Rewrite'],
+        workflow: ['Workflow Studio', 'Prompt Chain'], document: ['Workflow Studio'], browse: ['Library Browser'], find: ['Library Browser'], search: ['Library Browser']
+    };
+    const STOP = new Set('i want to a an the my me it its of for on in with and or is be do how can some something prompt prompts workspace workspaces please help need like would'.split(' '));
+    // What to do with the prompt you have open. Only offered as suggestions.
+    const OPEN_ACTS = [
+        ['Fill in the blanks', 'dynamic_form', 'Quick Fill'], ['Check it', 'fact_check', 'Prompt Auditor'], ['Make it better', 'rocket_launch', 'Prompt Optimizer'],
+        ['Make it shorter', 'compress', 'Rewrite', 'shorten'], ['Try it on every AI', 'compare_arrows', 'Model Compare'], ['Share it as a pack', 'ios_share', 'Prompt Pack Builder']
+    ];
 
-    /* ---------- data for the current view ---------- */
-    function orgMap() { const m = new Map(); P().catalog().forEach(w => m.set(w.id, P().orgOf(w.id))); return m; }
-    function matchesFilter(org, tab, f, fset) {
-        if (f === 'all') return true;
-        if (tab === 'categories') return f === NONE ? !org.category : org.category === f;
-        if (tab === 'tags') return f === NONE ? org.tags.length === 0 : org.tags.indexOf(f) >= 0;
-        if (f === NONE) return !org.folder;
-        return !!org.folder && fset.has(org.folder);
-    }
-    function normaliseFilter() {
-        TABS.forEach(t => {
-            const f = st.filter[t.id];
-            if (f === 'all' || f === NONE) return;
-            if (!byId(listOf(t.kind), f)) st.filter[t.id] = 'all';
-        });
-    }
-    function filtered() {
-        const tab = st.tab, f = st.filter[tab], orgs = orgMap(), fset = tab === 'folders' && f !== 'all' && f !== NONE ? folderSet(f) : null;
-        const q = norm(st.q), cats = P().categories(), tags = P().tags();
-        return P().catalog().filter(w => {
-            const o = orgs.get(w.id);
-            if (!matchesFilter(o, tab, f, fset)) return false;
-            if (!q) return true;
-            const cat = byId(cats, o.category);
-            const hay = [w.name, w.desc, cat ? cat.name : '', o.tags.map(t => (byId(tags, t) || {}).name || '').join(' ')].join(' ').toLowerCase();
-            return q.split(/\s+/).every(part => hay.indexOf(part) >= 0);
-        });
-    }
-    function counts(tab) {
-        const orgs = orgMap(), cat = P().catalog(), out = { all: cat.length, none: 0, by: {} };
-        if (tab === 'folders') {
-            P().folders().forEach(f => {
-                const set = folderSet(f.id);
-                out.by[f.id] = cat.filter(w => { const o = orgs.get(w.id).folder; return o && set.has(o); }).length;
-            });
-        } else {
-            cat.forEach(w => {
-                const o = orgs.get(w.id);
-                if (tab === 'categories') { if (o.category) out.by[o.category] = (out.by[o.category] || 0) + 1; }
-                else o.tags.forEach(t => { out.by[t] = (out.by[t] || 0) + 1; });
-            });
-        }
-        cat.forEach(w => {
-            const o = orgs.get(w.id);
-            if ((tab === 'categories' && !o.category) || (tab === 'tags' && !o.tags.length) || (tab === 'folders' && !o.folder)) out.none++;
-        });
-        return out;
-    }
+    const st = { open: false, view: 'home', verb: null, how: null, q: '', sel: 0, opener: null, layer: null, menuOpen: null, carryOn: false, browseQ: '', browseShelf: 'all', peek: null, dragFav: null };
+    let root, shell, mainEl, titleSub, layerEl, browseBtn, searchSetup = false;
 
-    /* ---------- previews (isolated: the only place that touches PLWS_PREVIEW) ---------- */
-    function previewHtml(id, variant) {
-        const size = window.matchMedia && window.matchMedia('(max-width: 640px)').matches ? 'small' : 'card';
-        const key = id + '|' + size;
-        if (previewCache.has(key)) return previewCache.get(key);
-        let out = '';
+    /* ---------- catalogue helpers ---------- */
+    const cat = () => (P() ? P().catalog() : []);
+    const byName = n => { const t = norm(n); return cat().find(w => norm(w.name) === t) || null; };
+    const nameHas = s => { const t = norm(s); return cat().filter(w => norm(w.name).indexOf(t) >= 0); };
+    function previewHtml(id) {
         try {
             const api = window.PLWS_PREVIEW;
-            if (api && typeof api.html === 'function') {
-                const h = api.html(id, { size });
-                out = typeof h === 'string' ? h : (h && h.outerHTML) || '';
-            }
-        } catch (e) { out = ''; }
-        if (!out) {
-            const w = P().get(id), cat = byId(P().categories(), P().orgOf(id).category);
-            out = '<span class="wsp-prev-ph" style="' + chipVars(cat ? cat.color : 'teal') + '">' + ms((w && w.icon) || 'grid_view') + '</span>';
-        } else previewCache.set(key, out);
-        return out;
+            if (api && typeof api.html === 'function') { const h = api.html(id, { size: 'card' }); return typeof h === 'string' ? h : (h && h.outerHTML) || ''; }
+        } catch (e) { /* previews are decoration */ }
+        return '';
+    }
+    function openPromptInfo() {
+        try {
+            const p = window.PL_carry && window.PL_carry.openPrompt();
+            if (p && p.title && String(p.title).trim()) return { title: String(p.title).trim() };
+        } catch (e) { /* no open prompt */ }
+        return null;
     }
 
-    /* ---------- card ---------- */
-    function chip(name, colour, cls) { return '<span class="wsp-chip' + (cls ? ' ' + cls : '') + '" style="' + chipVars(colour) + '"><span class="wsp-chip-dot" aria-hidden="true"></span>' + esc(name) + '</span>'; }
-    function cardHtml(w, variant, section, ctx) {
-        const o = ctx.orgs.get(w.id), cat = byId(ctx.cats, o.category);
-        const tags = o.tags.map(t => byId(ctx.tags, t)).filter(Boolean);
-        const cur = ctx.current === w.id, fav = P().isFav(w.id), gated = w.pro && !ctx.premium;
-        const opened = ctx.opened.get(w.id);
-        const label = w.name + ', ' + (cat ? cat.name : 'Uncategorised');
-        const shown = tags.slice(0, 3);
-        const draggable = st.tab === 'folders' ? ' draggable="true"' : '';
-        return '<div class="wsp-tile wsp-tile-' + variant + '" data-id="' + esc(w.id) + '"' + (cur ? ' data-current="true"' : '') + draggable + '>' +
-            '<button type="button" class="wsp-card" data-act="open" data-id="' + esc(w.id) + '" data-fk="card:' + section + ':' + esc(w.id) + '" aria-label="' + esc(label) + '"' + (cur ? ' aria-current="true"' : '') + '>' +
-                '<span class="wsp-prev" aria-hidden="true">' + previewHtml(w.id, variant) + '<span class="wsp-open-hint">Open ' + ms('arrow_outward') + '</span></span>' +
-                (cur ? '<span class="wsp-flag">Current</span>' : '') +
-                '<span class="wsp-card-body">' +
-                    '<span class="wsp-card-head">' + ms(w.icon || 'grid_view', 'wsp-card-icon') + '<span class="wsp-card-name">' + esc(w.name) + '</span>' +
-                        (gated ? '<span class="wsp-pro">' + ms('lock') + 'PRO</span>' : '') + '</span>' +
-                    '<span class="wsp-desc">' + esc(w.desc) + '</span>' +
-                    '<span class="wsp-chips">' + (cat ? chip(cat.name, cat.color, 'wsp-chip-cat') : '') + shown.map(t => chip(t.name, t.color)).join('') +
-                        (tags.length > 3 ? '<span class="wsp-chip wsp-chip-more wsp-mono">+' + (tags.length - 3) + '</span>' : '') + '</span>' +
-                    '<span class="wsp-meta wsp-mono">' + (opened ? 'Opened ' + esc(ago(opened)) : 'Not opened yet') + '</span>' +
-                '</span>' +
-            '</button>' +
-            '<div class="wsp-actions">' +
-                '<button type="button" class="wsp-act" data-act="organise" data-id="' + esc(w.id) + '" data-fk="org:' + section + ':' + esc(w.id) + '" aria-label="Organise ' + esc(w.name) + ': move to a folder, set category and tags" title="Organise">' + ms('drive_file_move') + '</button>' +
-                '<button type="button" class="wsp-act wsp-fav" data-act="fav" data-id="' + esc(w.id) + '" data-fk="fav:' + section + ':' + esc(w.id) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Remove ' : 'Add ') + esc(w.name) + (fav ? ' from favourites' : ' to favourites') + '" title="' + (fav ? 'Remove from favourites' : 'Add to favourites') + '">' + ms('star') + '</button>' +
-            '</div>' +
-        '</div>';
-    }
-    function context() {
-        const opened = new Map();
-        P().data().recent.forEach(r => { if (!opened.has(r.id)) opened.set(r.id, r.at); });
-        return { orgs: orgMap(), cats: P().categories(), tags: P().tags(), current: P().current(), premium: premium(), opened };
-    }
-
-    /* ---------- main area ---------- */
-    function secHead(title, count, key, collapsed) {
-        const inner = '<span class="wsp-sec-title">' + esc(title) + '</span><span class="wsp-count wsp-mono">' + count + '</span>';
-        if (!key) return '<div class="wsp-sec-head">' + inner + '</div>';
-        return '<h3 class="wsp-sec-head"><button type="button" class="wsp-sec-toggle" data-act="sec" data-key="' + key + '" data-fk="sec:' + key + '" aria-expanded="' + !collapsed + '" aria-controls="wspSec-' + key + '">' +
-            ms('expand_more', 'wsp-sec-chev') + inner + '</button></h3>';
-    }
-    function rowSection(key, title, list, ctx, emptyHtml) {
-        const collapsed = !!P().ui('wsp.sec.' + key);
-        return '<section class="wsp-sec" aria-label="' + esc(title) + '">' + secHead(title, list.length, key, collapsed) +
-            '<div class="wsp-sec-body" id="wspSec-' + key + '"' + (collapsed ? ' hidden' : '') + '>' +
-            (list.length ? '<div class="wsp-grid wsp-grid-featured">' + list.map(w => cardHtml(w, 'featured', key, ctx)).join('') + '</div>' : emptyHtml) +
-            '</div></section>';
-    }
-    function emptyState(kind) {
-        const tab = st.tab, f = st.filter[tab], q = norm(st.q);
-        if (!q && tab === 'folders' && f !== 'all' && f !== NONE) {
-            return '<div class="wsp-empty" role="status">' + ms('folder_open', 'wsp-empty-icon') + '<h4>This folder is empty</h4><p>Drag a workspace card onto this folder, or use Organise on a card to move one here.</p></div>';
+    /* ---------- local matching ---------- */
+    function words(s) { return norm(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean); }
+    function hit(wordList, tok) {
+        for (let i = 0; i < wordList.length; i++) {
+            const w = wordList[i];
+            if (w.indexOf(tok) === 0) return true;
+            if (tok.length >= 5 && w.length >= 4 && w.indexOf(tok.slice(0, 4)) === 0 && Math.abs(w.length - tok.length) <= 4) return true;
         }
-        if (!q && f !== 'all' && tab !== 'folders') {
-            return '<div class="wsp-empty" role="status">' + ms(tab === 'tags' ? 'sell' : 'category', 'wsp-empty-icon') + '<h4>Nothing here yet</h4><p>No workspaces use this ' + kindOfTab(tab) + '. Use Organise on a card to add one.</p>' +
-                '<button type="button" class="wsp-btn" data-act="clear-filters" data-fk="empty:clear">Clear filters</button></div>';
-        }
-        return '<div class="wsp-empty" role="status">' + ms('search_off', 'wsp-empty-icon') + '<h4>No workspaces match</h4><p>' + (q ? 'Try a different word, or clear the filters.' : 'Clear the filters to see everything.') + '</p>' +
-            '<button type="button" class="wsp-btn" data-act="clear-filters" data-fk="empty:clear">Clear filters</button></div>';
+        return false;
     }
-    function resultsTitle() {
-        if (norm(st.q)) return 'Search results';
-        const tab = st.tab, f = st.filter[tab];
-        if (f === 'all') return 'All workspaces';
-        if (f === NONE) return NONE_LABEL[tab];
-        const it = byId(listOf(kindOfTab(tab)), f);
-        return it ? it.name : 'All workspaces';
+    let docs = null;
+    function buildDocs() {
+        docs = new Map();
+        cat().forEach(w => docs.set(w.id, { w, name: words(w.name), desc: words(w.desc), intent: [], syn: [] }));
+        let n = 0;
+        TREE.forEach(g => g.o.forEach(o => {
+            const w = byName(o[1]); if (!w) return;
+            const d = docs.get(w.id); d.intent.push.apply(d.intent, words(g.v + ' ' + o[0] + ' ' + o[3]));
+            if (d.pos == null) d.pos = n++;
+        }));
+        Object.keys(SYN).forEach(k => SYN[k].forEach(s => nameHas(s).forEach(w => { const d = docs.get(w.id); if (d) d.syn.push(k); })));
     }
-    function renderMain() {
-        const top = mainEl.scrollTop, ctx = context(), list = filtered();
-        const rows = !norm(st.q) && st.filter[st.tab] === 'all';
-        let h = '';
-        if (rows) {
-            const recent = P().recent(4).map(r => r.w);
-            if (recent.length) h += rowSection('recent', 'Recent', recent, ctx, '');
-            const favs = P().favourites();
-            h += rowSection('fav', 'Favourites', favs, ctx, '<p class="wsp-hint">' + ms('star') + 'Star a workspace to keep it here.</p>');
-        }
-        h += '<section class="wsp-sec" aria-label="' + esc(resultsTitle()) + '">' + secHead(resultsTitle(), list.length, '', false) +
-            (list.length ? '<div class="wsp-grid">' + list.map(w => cardHtml(w, 'standard', 'all', ctx)).join('') + '</div>' : emptyState()) + '</section>';
-        mainEl.innerHTML = h;
-        mainEl.scrollTop = top;
-    }
-
-    /* ---------- rail ---------- */
-    function railRow(o) {
-        const acts = o.manage ? '<span class="wsp-rail-acts">' +
-            '<button type="button" class="wsp-mini" data-act="rename" data-kind="' + o.kind + '" data-id="' + esc(o.id) + '" data-fk="ren:' + esc(o.id) + '" aria-label="Rename ' + o.kind + ' ' + esc(o.name) + '" title="Rename">' + ms('edit') + '</button>' +
-            '<button type="button" class="wsp-mini" data-act="delete" data-kind="' + o.kind + '" data-id="' + esc(o.id) + '" data-fk="del:' + esc(o.id) + '" aria-label="Delete ' + o.kind + ' ' + esc(o.name) + '" title="Delete">' + ms('delete') + '</button></span>' : '';
-        const lead = o.icon ? ms(o.icon, 'wsp-rail-icon') : o.none ? '<span class="wsp-dot wsp-dot-none" aria-hidden="true"></span>' : '<span class="wsp-dot" style="' + chipVars(o.colour) + '" aria-hidden="true"></span>';
-        const drop = o.drop ? ' data-drop="true" data-folder-id="' + esc(o.id === NONE ? '' : o.id) + '"' : '';
-        const exp = o.depthMode ? (o.hasKids ? '<button type="button" class="wsp-exp" data-act="fold" data-id="' + esc(o.id) + '" data-fk="fold:' + esc(o.id) + '" aria-expanded="' + !o.collapsed + '" aria-label="' + (o.collapsed ? 'Expand ' : 'Collapse ') + esc(o.name) + '">' + ms('expand_more') + '</button>' : '<span class="wsp-exp-gap"></span>') : '';
-        return '<div class="wsp-rail-row' + (o.sel ? ' is-sel' : '') + (o.hidden ? ' wsp-fold-hidden' : '') + '" style="--depth:' + (o.depth || 0) + '"' + drop + '>' + exp +
-            '<button type="button" class="wsp-rail-main" data-act="filter" data-id="' + esc(o.id) + '" data-fk="flt:' + esc(o.id) + '" aria-pressed="' + !!o.sel + '">' +
-                lead + '<span class="wsp-rail-name">' + esc(o.name) + '</span><span class="wsp-rail-count wsp-mono">' + o.count + '</span></button>' + acts + '</div>';
-    }
-    function renderRail() {
-        const tab = st.tab, t = TABS.find(x => x.id === tab), kind = t.kind, f = st.filter[tab], c = counts(tab);
-        let rows = railRow({ id: 'all', name: 'All workspaces', count: c.all, icon: 'apps', sel: f === 'all' });
-        const items = listOf(kind);
-        if (tab === 'folders') {
-            folderTree().forEach(n => {
-                rows += railRow({ id: n.f.id, name: n.f.name, count: c.by[n.f.id] || 0, icon: n.collapsed ? 'folder' : 'folder_open', kind, manage: true, drop: true, sel: f === n.f.id, depth: n.depth, depthMode: true, hasKids: n.hasKids, collapsed: n.collapsed, hidden: n.hidden });
+    // Returns [{w, score, why}] best first. Every meaningful word in the query must match something.
+    function match(q) {
+        if (!docs) buildDocs();
+        let toks = words(q);
+        const meaningful = toks.filter(t => !STOP.has(t));
+        toks = meaningful.length ? meaningful : toks;
+        if (!toks.length) return [];
+        const out = [];
+        docs.forEach(d => {
+            let score = 0, matched = 0, why = '';
+            toks.forEach(t => {
+                let s = 0;
+                if (hit(d.name, t)) s = 6;
+                else if (d.intent.indexOf(t) >= 0) s = 6.5;
+                else if (d.syn.some(x => x === t || (x.length >= 4 && t.indexOf(x) === 0))) s = 5;
+                else if (hit(d.intent, t)) s = 3;
+                else if (hit(d.desc, t)) s = 2;
+                if (s) { matched++; score += s; }
             });
-        } else {
-            items.forEach(it => { rows += railRow({ id: it.id, name: it.name, count: c.by[it.id] || 0, colour: it.color, kind, manage: true, sel: f === it.id }); });
-        }
-        if (c.none > 0 || f === NONE) rows += railRow({ id: NONE, name: NONE_LABEL[tab], count: c.none, none: tab !== 'folders', icon: tab === 'folders' ? 'folder_off' : '', drop: tab === 'folders', sel: f === NONE });
-        const empty = items.length ? '' : '<div class="wsp-rail-empty">' + ms(t.icon, 'wsp-empty-icon') + '<p class="wsp-rail-empty-title">No ' + t.plural + ' yet</p><p>' +
-            (tab === 'tags' ? 'Tags group workspaces by what they do.' : tab === 'categories' ? 'Categories sort workspaces by job.' : 'Folders keep related workspaces together. Drag a card onto one to file it.') +
-            '</p><button type="button" class="wsp-btn" data-act="new-kind" data-kind="' + kind + '" data-fk="rail:empty-new">' + ms('add') + 'Create ' + kind + '</button></div>';
-        railEl.innerHTML = '<div class="wsp-rail-head"><span class="wsp-label">' + esc(t.label) + ' <span class="wsp-count wsp-mono">' + items.length + '</span></span>' +
-            '<button type="button" class="wsp-new" data-act="new-menu" data-fk="rail:new" aria-haspopup="menu" aria-expanded="' + !!st.menuBtn + '">' + ms('add') + '<span>New</span></button></div>' +
-            '<div class="wsp-rail-list" role="group" aria-label="Filter by ' + esc(t.label.toLowerCase()) + '">' + rows + empty + '</div>';
-    }
-    function syncTabs() {
-        const lab = document.getElementById('wspTabs');
-        TABS.forEach(t => {
-            const b = lab.querySelector('[data-tab="' + t.id + '"]');
-            if (!b) return;
-            const on = t.id === st.tab;
-            b.setAttribute('aria-selected', on);
-            b.tabIndex = on ? 0 : -1;
-            b.querySelector('.wsp-tab-count').textContent = listOf(t.kind).length;
+            if (!matched) return;
+            if (norm(d.w.name).indexOf(norm(q)) >= 0) score += 6;
+            if (P().isFav(d.w.id)) score += 0.5;
+            score += 1 - (d.pos == null ? 60 : d.pos) / 100;
+            out.push({ w: d.w, score });
         });
-        panelEl.setAttribute('aria-labelledby', 'wspTab-' + st.tab);
-        panelEl.dataset.rail = st.railOpen ? 'open' : 'closed';
-        const fb = root.querySelector('.wsp-filters-btn');
-        if (fb) fb.setAttribute('aria-expanded', st.railOpen);
+        out.sort((a, b) => b.score - a.score || a.w.name.localeCompare(b.w.name));
+        const top = out.length ? out[0].score : 0;
+        return out.filter(r => r.score >= top * 0.4).slice(0, 6);
     }
-    function syncSub() {
-        const n = P().catalog().length;
-        root.querySelector('#wspSub').innerHTML = '<span class="wsp-mono">' + n + '</span> workspaces';
-        const clr = root.querySelector('.wsp-search-clear');
-        if (clr) clr.hidden = !st.q;
+    function reasonFor(w) {
+        const R = window.PL_rewrite, want = R && norm(st.q) ? R.guess(st.q) : null;
+        let first = null;
+        for (const g of TREE) for (const o of g.o) if (o[1] === w.name) { if (!first) first = o[3]; if (want && o[4] === want) return o[3]; }
+        return first || w.desc;
     }
-    function keepFocus(fn) {
-        const a = document.activeElement, k = a && shell && shell.contains(a) ? a.dataset.fk : null;
-        fn();
-        if (k) { const n = root.querySelector('[data-fk="' + attr(k) + '"]'); if (n) n.focus({ preventScroll: true }); }
-    }
-    function renderAll() { normaliseFilter(); syncTabs(); renderRail(); renderMain(); syncSub(); }
-    function flush() {
-        st.raf = 0;
-        const d = st.dirty; st.dirty = {};
-        if (!st.open) return;
-        normaliseFilter();
-        keepFocus(() => { syncTabs(); if (d.rail) renderRail(); if (d.main) renderMain(); syncSub(); });
-        if (st.layer && typeof st.layer.refresh === 'function') st.layer.refresh();
-    }
-    function schedule(flags) { Object.assign(st.dirty, flags); if (!st.raf) st.raf = requestAnimationFrame(flush); }
 
-    /* ---------- state changes ---------- */
-    function setTab(id, focus) {
-        if (!validTab(id) || id === st.tab) return;
-        st.tab = id;
-        P().ui('wsp.tab', id);
-        closeMenu();
-        renderAll();
-        if (focus) { const b = document.getElementById('wspTab-' + id); if (b) b.focus(); }
+    /* ---------- open a workspace (the preview grows into the screen) ---------- */
+    function growFrom(el, run) {
+        const prev = el && (el.querySelector('.wsp-prev') || el.closest('.wsp-answer, .wsp-peek') && (el.closest('.wsp-answer, .wsp-peek').querySelector('.wsp-prev')));
+        if (calm() || !prev) { run(); return; }
+        const r = prev.getBoundingClientRect(), v = document.createElement('div');
+        v.className = 'wsp-veil';
+        v.innerHTML = prev.innerHTML;
+        v.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+        document.body.appendChild(v);
+        const grow = v.animate([
+            { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: '12px' },
+            { left: '0px', top: '0px', width: window.innerWidth + 'px', height: window.innerHeight + 'px', borderRadius: '0px' }
+        ], { duration: 340, easing: EASE, fill: 'forwards' });
+        let done = false;
+        const finish = () => {
+            if (done) return; done = true;
+            run();
+            const out = v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'forwards' });
+            out.onfinish = out.oncancel = () => v.remove();
+            setTimeout(() => v.remove(), 600);
+        };
+        grow.onfinish = finish; grow.oncancel = finish;
+        setTimeout(finish, 700);
     }
-    function setFilter(id) {
-        st.filter[st.tab] = id;
-        st.railOpen = false;
-        keepFocus(() => { syncTabs(); renderRail(); renderMain(); });
-        mainEl.scrollTop = 0;
-        // On a phone the rail is a sideways strip, so the chosen chip is brought into view.
-        const sel = railEl.querySelector('.is-sel');
-        if (sel && window.matchMedia('(max-width: 640px)').matches) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // Rewrite has four tabs. The way the person got here (a pick, a typed sentence or a button) says which one to open on.
+    function applyRewriteHint(w) {
+        const R = window.PL_rewrite;
+        if (!R || !w || w.id !== 'openRewriteWorkspace') return;
+        let mode = null;
+        if (st.hintMode) mode = st.hintMode;
+        else if (st.view === 'home' && st.verb != null && st.how != null && !norm(st.q)) mode = TREE[st.verb].o[st.how][4] || null;
+        else if (norm(st.q)) mode = R.guess(st.q);
+        st.hintMode = null;
+        R.hint(mode);
     }
-    function clearFilters() {
-        st.q = ''; searchEl.value = '';
-        TABS.forEach(t => { st.filter[t.id] = 'all'; });
-        keepFocus(() => { syncTabs(); renderRail(); renderMain(); syncSub(); });
-    }
-    function toggleSection(key) {
-        P().ui('wsp.sec.' + key, !P().ui('wsp.sec.' + key));
-        keepFocus(renderMain);
-    }
-    function toggleFold(id) {
-        const set = foldersCollapsed();
-        if (set.has(id)) set.delete(id); else set.add(id);
-        P().ui('wsp.fc', Array.from(set));
-        keepFocus(renderRail);
-    }
-    function toggleFav(id) {
-        const w = P().get(id); if (!w) return;
-        const on = P().toggleFav(id);
-        say((on ? 'Added ' : 'Removed ') + w.name + (on ? ' to favourites' : ' from favourites'), 'info');
-    }
-    function fileInFolder(id, folderId) {
-        const w = P().get(id); if (!w) return;
-        const dest = folderId ? byId(P().folders(), folderId) : null;
-        if (folderId && !dest) return;
-        P().assign(id, { folder: dest ? dest.id : null });
-        say(dest ? 'Moved ' + w.name + ' to ' + dest.name : 'Removed ' + w.name + ' from its folder', 'success');
-    }
-    function openWorkspace(id) {
+    function openWorkspace(id, from) {
         const w = P().get(id);
         if (!w) return;
         if (P().current() === id) { closePicker({ restore: false }); return; }
-        let ok = false;
-        try { ok = P().open(id); } catch (e) { console.warn('Workspace picker open failed', e); }
-        if (!ok && !(w.pro && !premium())) toast('That workspace could not be opened', 'error');
-        // The premium prompt sits behind a still open picker, so the picker always steps aside.
-        closePicker({ restore: !ok });
+        // The open prompt is read now. Only the "ideas for your prompt" buttons carry it.
+        const C = window.PL_carry, bring = st.carryOn && C && C.can(id) ? C.openPrompt() : null;
+        st.carryOn = false;
+        growFrom(from, () => {
+            let ok = false;
+            applyRewriteHint(w);
+            try { ok = P().open(id); } catch (e) { console.warn('Workspace picker open failed', e); }
+            if (!ok && !(w.pro && !premium())) toast('That workspace could not be opened', 'error');
+            if (ok && bring) C.say(id, C.deliver(id, bring.content));
+            closePicker({ restore: !ok });
+        });
     }
 
-    /* ---------- layers: dialogs inside the overlay ---------- */
+    /* ---------- pieces of markup ---------- */
+    function starBtn(id) {
+        const on = P().isFav(id);
+        return '<button type="button" class="wsp-star' + (on ? ' on' : '') + '" data-act="star" data-id="' + esc(id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Remove from favourites' : 'Add to favourites') + '" title="' + (on ? 'Remove from favourites' : 'Add to favourites') + '">' + ms('star') + '</button>';
+    }
+    function answerCard(w, why, label) {
+        return '<div class="wsp-answer">' +
+            '<button type="button" class="wsp-card" data-act="open" data-id="' + esc(w.id) + '" data-fk="ans:' + esc(w.id) + '">' +
+                '<span class="wsp-prev">' + previewHtml(w.id) + '</span>' +
+                '<span class="wsp-card-body">' + (label ? '<span class="wsp-tag">' + esc(label) + '</span>' : '') + '<span class="wsp-name">' + ms(w.icon) + esc(w.name) + (w.pro ? '<span class="wsp-pro">Pro</span>' : '') + '</span>' +
+                '<span class="wsp-why">' + esc(why || w.desc) + '</span></span>' +
+            '</button>' + starBtn(w.id) + '</div>';
+    }
+    function alsoRow(names) {
+        const list = names.map(byName).filter(Boolean);
+        if (!list.length) return '';
+        return '<div class="wsp-also"><span class="wsp-label">Also try</span>' + list.map(w => '<button type="button" class="wsp-pill" data-act="open" data-id="' + esc(w.id) + '">' + ms(w.icon) + esc(w.name) + '</button>').join('') + '</div>';
+    }
+    function shelfPath(f) {
+        const all = P().folders(), parts = [f.name];
+        let p = f.parentId, guard = 0;
+        while (p && guard++ < 6) { const x = all.find(y => y.id === p); if (!x) break; parts.unshift(x.name); p = x.parentId; }
+        return parts.join(' / ');
+    }
+    function shelvesSorted() {
+        const all = P().folders();
+        return all.slice().sort((a, b) => shelfPath(a).localeCompare(shelfPath(b)));
+    }
+
+    /* ---------- home ---------- */
+    function sentenceHtml() {
+        const verb = st.verb != null ? TREE[st.verb] : null;
+        const val = st.q;
+        return '<label class="wsp-label" for="wspSay">What brings you here?</label>' +
+            '<div class="wsp-sentence"><span class="wsp-sent-lead">I want to</span>' +
+            '<input id="wspSay" class="wsp-say" type="text" autocomplete="off" spellcheck="false" value="' + esc(val) + '" placeholder="write, check, share, fix\u2026" aria-label="What do you want to do? Type it in your own words" aria-describedby="wspSayHint"></div>' +
+            '<p class="wsp-hint" id="wspSayHint">Type it in your own words, or pick one below. Press Enter to open the best match.</p>' +
+            '<div class="wsp-verbs" role="group" aria-label="Or pick what you want to do">' + TREE.map((t, i) =>
+                '<button type="button" class="wsp-verb" data-act="verb" data-i="' + i + '" aria-pressed="' + (verb === t) + '">' + ms(t.i) + esc(t.v) + '</button>').join('') + '</div>';
+    }
+    function verbResultHtml() {
+        const g = TREE[st.verb];
+        const rows = g.o.map((o, i) => '<button type="button" class="wsp-how' + (st.how === i ? ' on' : '') + '" data-act="how" data-i="' + i + '" data-fk="how:' + i + '">' + ms('subdirectory_arrow_right') + esc(o[0]) + '</button>').join('');
+        let right = '<p class="wsp-quiet">Choose how, and the right workspace appears here.</p>';
+        if (st.how != null) {
+            const o = g.o[st.how], w = byName(o[1]);
+            if (w) right = '<div class="wsp-in" data-k="' + st.verb + '-' + st.how + '">' + answerCard(w, o[3]) + alsoRow(o[2]) + '</div>';
+        }
+        return '<div class="wsp-split wsp-in"><div class="wsp-hows" role="group" aria-label="How">' + rows + '</div><div class="wsp-right">' + right + '</div></div>';
+    }
+    function typedResultHtml() {
+        const res = match(st.q);
+        if (!res.length) {
+            return '<div class="wsp-none wsp-in"><p>Nothing matches \u201c' + esc(st.q.trim()) + '\u201d yet.</p><p class="wsp-quiet">Try a simpler word such as <em>shorter</em>, <em>backup</em> or <em>compare</em>, or look through everything.</p>' +
+                '<button type="button" class="wsp-btn primary" data-act="browse">' + ms('apps') + 'Browse all ' + cat().length + '</button></div>';
+        }
+        st.sel = Math.min(st.sel, res.length - 1);
+        const top = res[0].w, rest = res.slice(1);
+        return '<div class="wsp-split wsp-in"><div class="wsp-list" role="listbox" aria-label="Matches">' + res.map((r, i) =>
+            '<button type="button" role="option" aria-selected="' + (i === st.sel) + '" class="wsp-how wsp-match' + (i === st.sel ? ' on' : '') + '" data-act="sel" data-i="' + i + '" data-id="' + esc(r.w.id) + '" data-fk="m:' + i + '">' + ms(r.w.icon) +
+            '<span class="wsp-match-t"><b>' + esc(r.w.name) + '</b><small>' + esc(reasonFor(r.w)) + '</small></span></button>').join('') + '</div>' +
+            '<div class="wsp-right"><div class="wsp-in" data-k="t-' + esc(res[st.sel].w.id) + '">' + answerCard(res[st.sel].w, reasonFor(res[st.sel].w), i18nBest(st.sel)) + '</div></div></div>';
+    }
+    const i18nBest = i => (i === 0 ? 'Best match' : 'Match');
+    function usualsHtml() {
+        const favs = P().favourites();
+        const rec = P().recent(4);
+        let h = '';
+        h += '<section class="wsp-sec" aria-labelledby="wspUsualsH"><div class="wsp-sec-h"><h3 id="wspUsualsH" class="wsp-label">Your usuals</h3></div>';
+        if (favs.length) {
+            h += '<div class="wsp-pills" id="wspFavs">' + favs.map(w => '<span class="wsp-fav" draggable="true" data-fav="' + esc(w.id) + '"><button type="button" class="wsp-pill" data-act="open" data-id="' + esc(w.id) + '" data-fk="fav:' + esc(w.id) + '">' + ms(w.icon) + esc(w.name) + '</button><button type="button" class="wsp-unstar" data-act="star" data-id="' + esc(w.id) + '" aria-label="Remove ' + esc(w.name) + ' from favourites" title="Remove from favourites">' + ms('close') + '</button></span>').join('') + '</div>';
+        } else {
+            h += '<p class="wsp-quiet">Star a workspace anywhere and it appears here, one click away.</p>';
+        }
+        h += '</section>';
+        if (rec.length) {
+            h += '<section class="wsp-sec" aria-labelledby="wspRecH"><div class="wsp-sec-h"><h3 id="wspRecH" class="wsp-label">Last time</h3></div><div class="wsp-pills">' + rec.map(r => '<button type="button" class="wsp-pill" data-act="open" data-id="' + esc(r.w.id) + '" data-fk="rec:' + esc(r.w.id) + '">' + ms('history') + esc(r.w.name) + '<span class="wsp-when">' + esc(ago(r.at)) + '</span></button>').join('') + '</div></section>';
+        }
+        return h;
+    }
+    function ago(t) {
+        const m = Math.round((Date.now() - t) / 60000);
+        if (m < 2) return 'just now';
+        if (m < 60) return m + ' min ago';
+        const h = Math.round(m / 60);
+        if (h < 24) return h + ' hr ago';
+        const d = Math.round(h / 24);
+        return d === 1 ? 'yesterday' : d + ' days ago';
+    }
+    function shelvesHtml() {
+        const shelves = shelvesSorted();
+        let h = '<section class="wsp-sec" aria-labelledby="wspShelfH"><div class="wsp-sec-h"><h3 id="wspShelfH" class="wsp-label">Your shelves</h3><button type="button" class="wsp-link" data-act="shelf-new" data-fk="shelf:new">' + ms('add') + 'New shelf</button></div>';
+        if (!shelves.length) {
+            h += '<p class="wsp-quiet">Shelves are your own groups of workspaces, for example \u201cWeekly review\u201d. Create one, then file workspaces into it from Browse all.</p>';
+        } else {
+            h += '<div class="wsp-shelves">' + shelves.map(f => {
+                const inside = P().inFolder(f.id);
+                return '<div class="wsp-shelf" data-shelf="' + esc(f.id) + '"><div class="wsp-shelf-h"><b>' + esc(shelfPath(f)) + '</b><span class="wsp-count">' + inside.length + '</span>' +
+                    '<span class="wsp-shelf-acts"><button type="button" class="wsp-ico" data-act="shelf-rename" data-id="' + esc(f.id) + '" aria-label="Rename ' + esc(f.name) + '" title="Rename">' + ms('edit') + '</button>' +
+                    '<button type="button" class="wsp-ico" data-act="shelf-delete" data-id="' + esc(f.id) + '" aria-label="Delete shelf ' + esc(f.name) + '" title="Delete shelf">' + ms('delete') + '</button></span></div>' +
+                    (inside.length ? '<div class="wsp-pills">' + inside.map(w => '<button type="button" class="wsp-pill" data-act="open" data-id="' + esc(w.id) + '">' + ms(w.icon) + esc(w.name) + '</button>').join('') + '</div>' : '<p class="wsp-quiet">Empty. File workspaces here from Browse all.</p>') + '</div>';
+            }).join('') + '</div>';
+        }
+        return h + '</section>';
+    }
+    function promptStripHtml() {
+        const p = openPromptInfo();
+        if (!p) return '';
+        const acts = OPEN_ACTS.map(a => ({ a, w: byName(a[2]) })).filter(x => x.w);
+        return '<div class="wsp-strip"><div class="wsp-strip-t">' + ms('description') + '<span>You have <b>\u201c' + esc(p.title.length > 48 ? p.title.slice(0, 47) + '\u2026' : p.title) + '\u201d</b> open. Pick one and it opens with your prompt already in it, or ignore this and carry on:</span></div>' +
+            '<div class="wsp-pills">' + acts.map(x => '<button type="button" class="wsp-pill" data-act="open" data-carry="1" data-id="' + esc(x.w.id) + '"' + (x.a[3] ? ' data-mode="' + esc(x.a[3]) + '"' : '') + '>' + ms(x.a[1]) + esc(x.a[0]) + '<span class="wsp-when">' + esc(x.w.name) + '</span></button>').join('') + '</div></div>';
+    }
+    /* ---------- guided paths (steps and bar live in guided-paths.js) ---------- */
+    function pathsHtml() {
+        const G = window.PL_paths;
+        if (!G) return '';
+        const list = G.list();
+        if (!list.length) return '';
+        const hasOpen = !!openPromptInfo();
+        const act = G.active();
+        return '<section class="wsp-sec" aria-labelledby="wspPathsH"><div class="wsp-sec-h"><h3 id="wspPathsH" class="wsp-label">Guided paths</h3></div>' +
+            '<p class="wsp-quiet">A job from start to finish. You are taken through the right tools in order, and your prompt goes with you.</p>' +
+            '<ul class="wsp-paths">' + list.map(p => {
+                const needs = p.start === 'prompt';
+                return '<li><button type="button" class="wsp-path' + (act && act.id === p.id ? ' on' : '') + '" data-act="path" data-id="' + esc(p.id) + '" data-fk="path:' + esc(p.id) + '">' + ms(p.icon) +
+                    '<span class="wsp-path-t"><b>' + esc(p.name) + '</b><small>' + p.steps.map(s => esc(s.label)).join(' \u2192 ') + (needs ? (hasOpen ? ' \u00b7 starts with your open prompt' : ' \u00b7 open a prompt first, or paste one') : '') + '</small></span>' +
+                    '<span class="wsp-path-go">' + ms('arrow_forward') + '</span></button></li>';
+            }).join('') + '</ul></section>';
+    }
+    function startPath(id, from) {
+        const G = window.PL_paths;
+        if (!G || !G.get(id)) return;
+        growFrom(from, () => {
+            const ok = G.start(id);
+            closePicker({ restore: !ok });
+        });
+    }
+    function renderHome() {
+        const typing = !!norm(st.q);
+        let h = '<div class="wsp-center">' + (typing ? '' : promptStripHtml()) + sentenceHtml();
+        if (typing) h += '<div class="wsp-results" id="wspResults">' + typedResultHtml() + '</div>';
+        else if (st.verb != null) h += '<div class="wsp-results" id="wspResults">' + verbResultHtml() + '</div>';
+        else h += '<div class="wsp-below">' + pathsHtml() + usualsHtml() + shelvesHtml() + '<p class="wsp-quiet wsp-allhint">Not sure what is there? <button type="button" class="wsp-link" data-act="browse">Browse all ' + cat().length + ' workspaces</button>, grouped by what they do.</p></div>';
+        h += '</div>';
+        return h;
+    }
+
+    /* ---------- browse all ---------- */
+    function browseList() {
+        const q = norm(st.browseQ), shelf = st.browseShelf;
+        let list = cat().slice();
+        if (shelf === 'fav') list = list.filter(w => P().isFav(w.id));
+        else if (shelf === 'none') list = list.filter(w => !P().orgOf(w.id).folder);
+        else if (shelf !== 'all') list = list.filter(w => P().orgOf(w.id).folder === shelf);
+        if (q) list = list.filter(w => norm(w.name + ' ' + w.desc).indexOf(q) >= 0 || match(q).some(r => r.w.id === w.id));
+        return list;
+    }
+    function shelfSelect(w) {
+        const cur = P().orgOf(w.id).folder || '';
+        return '<select class="wsp-shelfsel" data-act="shelfsel" data-id="' + esc(w.id) + '" aria-label="Shelf for ' + esc(w.name) + '"><option value=""' + (cur ? '' : ' selected') + '>No shelf</option>' +
+            shelvesSorted().map(f => '<option value="' + esc(f.id) + '"' + (cur === f.id ? ' selected' : '') + '>' + esc(shelfPath(f)) + '</option>').join('') + '</select>';
+    }
+    function peekHtml(w) {
+        if (!w) return '<div class="wsp-peek-empty">' + ms('visibility') + '<p>Hover or arrow to a workspace to peek inside it.</p></div>';
+        const o = P().orgOf(w.id), shelf = o.folder ? P().folders().find(f => f.id === o.folder) : null;
+        return '<div class="wsp-peek-in wsp-in" data-k="' + esc(w.id) + '"><span class="wsp-prev">' + previewHtml(w.id) + '</span><h3 class="wsp-peek-name">' + ms(w.icon) + esc(w.name) + (w.pro ? '<span class="wsp-pro">Pro</span>' : '') + '</h3><p>' + esc(reasonFor(w)) + '</p>' +
+            (shelf ? '<p class="wsp-quiet">On shelf: ' + esc(shelfPath(shelf)) + '</p>' : '') + '<button type="button" class="wsp-btn primary" data-act="open" data-id="' + esc(w.id) + '">Open ' + esc(w.name) + '</button></div>';
+    }
+    function renderBrowse() {
+        const list = browseList(), cats = P().categories();
+        const shelves = shelvesSorted();
+        const chips = [['all', 'Everything'], ['fav', 'Favourites']].concat(shelves.map(f => [f.id, shelfPath(f)]), [['none', 'Not on a shelf']]);
+        let h = '<div class="wsp-browse"><div class="wsp-b-main"><div class="wsp-b-top"><div><h3 class="wsp-b-h">All ' + cat().length + ' workspaces</h3><p class="wsp-quiet">Grouped by what they do. Star the ones you use, and file them on shelves.</p></div>' +
+            '<div class="wsp-b-find">' + ms('search') + '<input id="wspBFind" type="text" autocomplete="off" spellcheck="false" value="' + esc(st.browseQ) + '" placeholder="Filter by name" aria-label="Filter the list by name"></div></div>' +
+            '<div class="wsp-chips" role="group" aria-label="Show">' + chips.map(c => '<button type="button" class="wsp-chip" data-act="bshelf" data-s="' + esc(c[0]) + '" aria-pressed="' + (st.browseShelf === c[0]) + '">' + esc(c[1]) + '</button>').join('') + '</div>';
+        let shown = 0;
+        const groups = cats.concat([{ id: null, name: 'Other' }]);
+        groups.forEach(c => {
+            const rows = list.filter(w => (P().orgOf(w.id).category || null) === c.id);
+            if (!rows.length) return;
+            shown += rows.length;
+            h += '<section class="wsp-bgroup" aria-label="' + esc(c.name) + '"><h4 class="wsp-label">' + esc(c.name) + ' <span class="wsp-count">' + rows.length + '</span></h4><div class="wsp-brows">' + rows.map(w =>
+                '<div class="wsp-brow' + (st.peek === w.id ? ' on' : '') + '" data-brow="' + esc(w.id) + '" draggable="false">' + starBtn(w.id) +
+                '<button type="button" class="wsp-brow-open" data-act="open" data-id="' + esc(w.id) + '" data-fk="b:' + esc(w.id) + '">' + ms(w.icon) + '<span class="wsp-brow-t"><b>' + esc(w.name) + (w.pro ? '<span class="wsp-pro">Pro</span>' : '') + '</b><small>' + esc(w.desc) + '</small></span></button>' + shelfSelect(w) + '</div>').join('') + '</div></section>';
+        });
+        if (!shown) h += '<p class="wsp-quiet wsp-none-b">Nothing here yet. Pick Everything above to see all workspaces.</p>';
+        h += '</div><aside class="wsp-peek" aria-label="Peek inside">' + peekHtml(st.peek ? P().get(st.peek) : null) + '</aside></div>';
+        return h;
+    }
+
+    /* ---------- render ---------- */
+    function render(keep) {
+        if (!root) return;
+        const active = document.activeElement, fk = active && active.dataset ? active.dataset.fk : null, id = active && active.id;
+        const caret = active && active.id === 'wspSay' ? active.selectionStart : null;
+        const top = mainEl.scrollTop;
+        mainEl.innerHTML = st.view === 'browse' ? renderBrowse() : renderHome();
+        mainEl.scrollTop = keep ? top : 0;
+        browseBtn.innerHTML = st.view === 'browse' ? ms('arrow_back') + 'Back' : ms('apps') + 'Browse all ' + cat().length;
+        browseBtn.setAttribute('aria-pressed', st.view === 'browse');
+        titleSub.textContent = st.view === 'browse' ? 'Every workspace, with its peek and shelf.' : 'Tell it what you want to do and it finds the right workspace.';
+        if (id && mainEl.querySelector('#' + id)) { const el = mainEl.querySelector('#' + id); el.focus({ preventScroll: true }); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); }
+        else if (fk) { const el = mainEl.querySelector('[data-fk="' + fk.replace(/["\\]/g, '\\$&') + '"]'); if (el) el.focus({ preventScroll: true }); }
+    }
+    function setPeek(id) {
+        if (st.peek === id) return;
+        st.peek = id;
+        const aside = mainEl.querySelector('.wsp-peek');
+        if (!aside) return;
+        aside.innerHTML = peekHtml(id ? P().get(id) : null);
+        mainEl.querySelectorAll('.wsp-brow').forEach(r => r.classList.toggle('on', r.dataset.brow === id));
+    }
+
+    /* ---------- dialogs (inside the overlay, never window.prompt) ---------- */
     function openLayer(html, cfg) {
-        closeMenu();
         if (st.layer) closeLayer(false);
-        const active = document.activeElement;
-        st.layer = { restore: active && shell.contains(active) ? active : null, restoreKey: active && active.dataset ? active.dataset.fk : null, refresh: cfg.refresh || null, onSubmit: cfg.onSubmit || null, after: cfg.after || null };
+        const a = document.activeElement;
+        st.layer = { restore: a && shell.contains(a) ? a : null, onSubmit: cfg.onSubmit };
         layerEl.innerHTML = '<div class="wsp-dlg-scrim" data-act="layer-dismiss"></div>' + html;
-        layerEl.hidden = false;
-        shell.inert = true;
-        const first = layerEl.querySelector(cfg.focus || FOCUSABLE);
-        if (first) first.focus();
+        layerEl.hidden = false; shell.inert = true;
+        const f = layerEl.querySelector(cfg.focus || FOCUSABLE); if (f) f.focus();
     }
     function closeLayer(restore) {
         if (!st.layer) return;
-        const L = st.layer, after = L.after;
-        st.layer = null;
-        layerEl.hidden = true;
-        layerEl.innerHTML = '';
-        shell.inert = false;
-        if (restore !== false) {
-            let el = L.restore && L.restore.isConnected ? L.restore : null;
-            if (!el && L.restoreKey) el = root.querySelector('[data-fk="' + attr(L.restoreKey) + '"]');
-            if (!el) el = searchEl;
-            if (el) el.focus({ preventScroll: true });
+        const r = st.layer.restore;
+        st.layer = null; layerEl.hidden = true; layerEl.innerHTML = ''; shell.inert = false;
+        if (restore !== false && r && r.isConnected) r.focus({ preventScroll: true });
+    }
+    function dlg(title, body, foot) {
+        return '<form class="wsp-dlg" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="wsp-dlg-head"><h3>' + esc(title) + '</h3><button type="button" class="wsp-ico" data-act="layer-dismiss" aria-label="Close">' + ms('close') + '</button></div><div class="wsp-dlg-body">' + body + '</div><div class="wsp-dlg-foot">' + foot + '</div></form>';
+    }
+    function newShelfDialog() {
+        const opts = shelvesSorted().map(f => '<option value="' + esc(f.id) + '">' + esc(shelfPath(f)) + '</option>').join('');
+        openLayer(dlg('New shelf',
+            '<label class="wsp-field"><span class="wsp-label">Name</span><input name="name" type="text" maxlength="40" autocomplete="off" placeholder="For example: Weekly review" required></label>' +
+            (opts ? '<label class="wsp-field"><span class="wsp-label">Inside</span><select name="parent"><option value="">Top level</option>' + opts + '</select></label>' : '') +
+            '<p class="wsp-dlg-err" id="wspErr" role="alert" hidden></p>',
+            '<button type="button" class="wsp-btn" data-act="layer-dismiss">Cancel</button><button type="submit" class="wsp-btn primary">Create shelf</button>'),
+            { focus: 'input[name=name]', onSubmit: fd => {
+                const name = String(fd.get('name') || '').trim(), parent = fd.get('parent') || '';
+                const err = layerEl.querySelector('#wspErr');
+                if (!name) { err.textContent = 'Give the shelf a name.'; err.hidden = false; return false; }
+                const f = P().create('folder', name, parent ? { parentId: parent } : undefined);
+                if (!f) { err.textContent = 'A shelf with that name already exists there.'; err.hidden = false; return false; }
+                return true;
+            } });
+    }
+    function renameShelfDialog(id) {
+        const f = P().folders().find(x => x.id === id); if (!f) return;
+        openLayer(dlg('Rename shelf',
+            '<label class="wsp-field"><span class="wsp-label">Name</span><input name="name" type="text" maxlength="40" autocomplete="off" value="' + esc(f.name) + '" required></label><p class="wsp-dlg-err" id="wspErr" role="alert" hidden></p>',
+            '<button type="button" class="wsp-btn" data-act="layer-dismiss">Cancel</button><button type="submit" class="wsp-btn primary">Save name</button>'),
+            { focus: 'input[name=name]', onSubmit: fd => {
+                const ok = P().rename('folder', id, String(fd.get('name') || ''));
+                if (!ok) { const e = layerEl.querySelector('#wspErr'); e.textContent = 'Give the shelf a name.'; e.hidden = false; return false; }
+                return true;
+            } });
+    }
+    function deleteShelfDialog(id) {
+        const f = P().folders().find(x => x.id === id); if (!f) return;
+        const n = P().inFolder(id).length;
+        openLayer(dlg('Delete this shelf?',
+            '<p class="wsp-dlg-text">The shelf <strong>' + esc(f.name) + '</strong> will go. ' + (n ? 'The ' + n + ' workspace' + (n === 1 ? '' : 's') + ' on it are not deleted; they simply stop being on a shelf.' : 'It is empty, so nothing else changes.') + '</p>',
+            '<button type="button" class="wsp-btn" data-act="layer-dismiss">Keep it</button><button type="submit" class="wsp-btn danger">Delete shelf</button>'),
+            { focus: 'button[type=submit]', onSubmit: () => { P().remove('folder', id); return true; } });
+    }
+
+    /* ---------- events ---------- */
+    function onClick(e) {
+        const t = e.target.closest('[data-act]');
+        if (!t || !root.contains(t)) return;
+        const act = t.dataset.act, id = t.dataset.id;
+        if (act === 'close') { closePicker(); return; }
+        if (act === 'layer-dismiss') { closeLayer(); return; }
+        if (act === 'open') { st.hintMode = t.dataset.mode || null; st.carryOn = t.dataset.carry === '1'; openWorkspace(id, t); return; }
+        if (act === 'path') { startPath(id, t); return; }
+        if (act === 'star') { const on = P().toggleFav(id); announce((P().get(id) || {}).name + (on ? ' added to favourites' : ' removed from favourites')); render(true); return; }
+        if (act === 'verb') {
+            const i = +t.dataset.i;
+            st.verb = st.verb === i ? null : i; st.how = null; st.q = ''; st.sel = 0;
+            render(); return;
         }
-        if (typeof after === 'function') after();
+        if (act === 'how') { st.how = +t.dataset.i; render(true); return; }
+        if (act === 'sel') { st.sel = +t.dataset.i; render(true); return; }
+        if (act === 'browse') { toggleBrowse(); return; }
+        if (act === 'bshelf') { st.browseShelf = t.dataset.s; render(true); return; }
+        if (act === 'shelf-new') { newShelfDialog(); return; }
+        if (act === 'shelf-rename') { renameShelfDialog(id); return; }
+        if (act === 'shelf-delete') { deleteShelfDialog(id); return; }
     }
-    function dlgFrame(id, title, body, foot, role) {
-        return '<div class="wsp-dialog" role="' + (role || 'dialog') + '" aria-modal="true" aria-labelledby="' + id + 'T">' +
-            '<div class="wsp-dlg-head"><h3 id="' + id + 'T">' + title + '</h3><button type="button" class="wsp-mini wsp-dlg-x" data-act="layer-dismiss" data-fk="dlg:x" aria-label="Close">' + ms('close') + '</button></div>' +
-            '<div class="wsp-dlg-body">' + body + '</div>' + (foot ? '<div class="wsp-dlg-foot">' + foot + '</div>' : '') + '</div>';
-    }
-
-    // Create or rename a tag, category or folder.
-    function nameDialog(o) {
-        const create = o.mode === 'create', kind = o.kind;
-        const cur = create ? null : byId(listOf(kind), o.id);
-        if (!create && !cur) return;
-        const taken = SWATCHES[listOf(kind).length % SWATCHES.length];
-        const colour = taken;
-        const parent = create && kind === 'folder' && o.parentId ? byId(P().folders(), o.parentId) : null;
-        const title = create ? (parent ? 'New folder inside ' + esc(parent.name) : 'New ' + kind) : 'Rename ' + kind;
-        const swatches = create && kind !== 'folder' ? '<div class="wsp-field"><span class="wsp-label" id="wspColL">Colour</span><div class="wsp-swatches" role="radiogroup" aria-labelledby="wspColL">' +
-            SWATCHES.map(n => '<button type="button" class="wsp-swatch" role="radio" data-swatch="' + n + '" aria-checked="' + (n === colour) + '" tabindex="' + (n === colour ? 0 : -1) + '" aria-label="' + n + '" style="' + chipVars(n) + '"></button>').join('') + '</div></div>' : '';
-        const body = '<form class="wsp-form" novalidate><div class="wsp-field"><label class="wsp-label" for="wspName">Name</label>' +
-            '<input id="wspName" class="wsp-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="' + esc(cur ? cur.name : '') + '" aria-describedby="wspErr"><p class="wsp-err" id="wspErr" role="alert"></p></div>' + swatches + '</form>';
-        const foot = '<button type="button" class="wsp-btn" data-act="layer-dismiss" data-fk="dlg:cancel">Cancel</button><button type="button" class="wsp-btn wsp-btn-primary" data-act="layer-submit" data-fk="dlg:ok">' + (create ? 'Create' : 'Save') + '</button>';
-        openLayer(dlgFrame('wspDlg', title, body, foot), {
-            focus: '#wspName', after: o.then,
-            onSubmit() {
-                const input = layerEl.querySelector('#wspName'), err = layerEl.querySelector('#wspErr'), name = input.value.trim();
-                const fail = m => { err.textContent = m; input.setAttribute('aria-invalid', 'true'); input.focus(); };
-                if (!name) return fail('Enter a name.');
-                if (create) {
-                    const picked = layerEl.querySelector('[data-swatch][aria-checked="true"]');
-                    const extra = kind === 'folder' ? (parent ? { parentId: parent.id } : {}) : { color: picked ? picked.dataset.swatch : colour };
-                    const made = P().create(kind, name, extra);
-                    if (!made) return fail('That name is already in use here.');
-                    closeLayer(false);
-                    say('Created ' + kind + ' ' + made.name, 'success');
-                    focusRailNew();
-                } else {
-                    const dupe = listOf(kind).some(x => x.id !== cur.id && norm(x.name) === norm(name) && (x.parentId || null) === (cur.parentId || null));
-                    if (dupe) return fail('That name is already in use here.');
-                    if (!P().rename(kind, cur.id, name)) return fail('Enter a name.');
-                    closeLayer(false);
-                    say('Renamed ' + kind + ' to ' + name, 'success');
-                    focusRailNew();
-                }
-            }
-        });
-    }
-    function setSwatch(name, focus) {
-        layerEl.querySelectorAll('[data-swatch]').forEach(b => {
-            const on = b.dataset.swatch === name;
-            b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1;
-            if (on && focus) b.focus();
-        });
-    }
-    function focusRailNew() { const b = railEl.querySelector('.wsp-new'); if (b) b.focus({ preventScroll: true }); }
-
-    function confirmDelete(kind, id) {
-        const it = byId(listOf(kind), id);
-        if (!it) return;
-        const orgs = orgMap();
-        let n = 0;
-        orgs.forEach(o => { if (kind === 'category' ? o.category === id : kind === 'tag' ? o.tags.indexOf(id) >= 0 : o.folder === id) n++; });
-        const extra = kind === 'folder' && P().folders().some(f => f.parentId === id) ? ' Folders inside it move up to the top level.' : '';
-        const body = '<p class="wsp-dlg-text">Delete the ' + kind + ' <strong>' + esc(it.name) + '</strong>? It is removed from <span class="wsp-mono">' + n + '</span> ' + (n === 1 ? 'workspace' : 'workspaces') + '. The workspaces themselves are not changed.' + extra + '</p>';
-        const foot = '<button type="button" class="wsp-btn" data-act="layer-dismiss" data-fk="dlg:cancel">Cancel</button><button type="button" class="wsp-btn wsp-btn-danger" data-act="layer-submit" data-fk="dlg:ok">Delete ' + kind + '</button>';
-        openLayer(dlgFrame('wspDlg', 'Delete ' + kind + '?', body, foot, 'alertdialog'), {
-            focus: '[data-fk="dlg:cancel"]',
-            onSubmit() {
-                closeLayer(false);
-                P().remove(kind, id);
-                say('Deleted ' + kind + ' ' + it.name, 'success');
-                focusRailNew();
-            }
-        });
-    }
-
-    // Organise one workspace: folder (the keyboard route to filing), category and tags.
-    function organiseBody(w) {
-        const o = P().orgOf(w.id), folders = folderTree(), cats = P().categories(), tags = P().tags();
-        const opt = (act, id, label, on, extra) => '<button type="button" class="wsp-opt' + (on ? ' is-on' : '') + '" data-act="' + act + '" data-val="' + esc(id) + '" data-fk="opt:' + act + ':' + esc(id) + '" aria-pressed="' + on + '"' + (extra || '') + '>' + label + (on ? ms('check', 'wsp-opt-check') : '') + '</button>';
-        const fl = opt('o-folder', '', ms('folder_off') + 'No folder', !o.folder) + folders.map(n => opt('o-folder', n.f.id, ms('folder') + esc(n.f.name), o.folder === n.f.id, ' style="--depth:' + n.depth + '"')).join('');
-        return '<div class="wsp-field"><span class="wsp-label">Move to folder</span>' +
-            (folders.length ? '<div class="wsp-optlist" role="group" aria-label="Folder">' + fl + '</div>' : '<p class="wsp-dlg-text">No folders yet.</p><button type="button" class="wsp-btn" data-act="o-newfolder" data-fk="opt:newfolder">' + ms('add') + 'New folder</button>') + '</div>' +
-            '<div class="wsp-field"><span class="wsp-label">Category</span><div class="wsp-optrow" role="group" aria-label="Category">' +
-                cats.map(c => '<button type="button" class="wsp-pick' + (o.category === c.id ? ' is-on' : '') + '" style="' + chipVars(c.color) + '" data-act="o-cat" data-val="' + esc(c.id) + '" data-fk="opt:cat:' + esc(c.id) + '" aria-pressed="' + (o.category === c.id) + '"><span class="wsp-chip-dot" aria-hidden="true"></span>' + esc(c.name) + (o.category === c.id ? ms('check') : '') + '</button>').join('') +
-            '</div></div>' +
-            '<div class="wsp-field"><span class="wsp-label">Tags</span>' + (tags.length ? '<div class="wsp-optrow" role="group" aria-label="Tags">' +
-                tags.map(t => '<button type="button" class="wsp-pick' + (o.tags.indexOf(t.id) >= 0 ? ' is-on' : '') + '" style="' + chipVars(t.color) + '" data-act="o-tag" data-val="' + esc(t.id) + '" data-fk="opt:tag:' + esc(t.id) + '" aria-pressed="' + (o.tags.indexOf(t.id) >= 0) + '"><span class="wsp-chip-dot" aria-hidden="true"></span>' + esc(t.name) + (o.tags.indexOf(t.id) >= 0 ? ms('check') : '') + '</button>').join('') + '</div>' : '<p class="wsp-dlg-text">No tags yet.</p>') + '</div>';
-    }
-    function organiseDialog(id) {
-        const w = P().get(id);
-        if (!w) return;
-        const paint = () => {
-            const box = layerEl.querySelector('.wsp-dlg-body'); if (!box) return;
-            const a = document.activeElement, k = a && layerEl.contains(a) ? a.dataset.fk : null;
-            box.innerHTML = organiseBody(w);
-            if (k) { const n = layerEl.querySelector('[data-fk="' + attr(k) + '"]'); if (n) n.focus({ preventScroll: true }); }
-        };
-        openLayer(dlgFrame('wspDlg', 'Organise ' + esc(w.name), organiseBody(w), '<button type="button" class="wsp-btn wsp-btn-primary" data-act="layer-dismiss" data-fk="dlg:done">Done</button>'), { refresh: paint, focus: '.wsp-opt, .wsp-pick, .wsp-btn' });
-        st.layer.workspace = id;
-    }
-
-    /* ---------- New menu (a small button list, not a select) ---------- */
-    function openMenu(btn) {
-        if (st.menuBtn) { closeMenu(); return; }
-        const tab = TABS.find(t => t.id === st.tab), order = [tab].concat(TABS.filter(t => t !== tab));
-        const f = st.filter.folders, sub = st.tab === 'folders' && f !== 'all' && f !== NONE ? byId(P().folders(), f) : null;
-        let h = order.map(t => '<button type="button" role="menuitem" class="wsp-menu-item" data-act="new-kind" data-kind="' + t.kind + '" data-fk="menu:' + t.kind + '">' + ms(t.icon) + 'New ' + t.kind + '</button>').join('');
-        if (sub) h += '<button type="button" role="menuitem" class="wsp-menu-item" data-act="new-kind" data-kind="folder" data-parent="' + esc(sub.id) + '" data-fk="menu:sub">' + ms('create_new_folder') + 'New folder inside ' + esc(sub.name) + '</button>';
-        menuEl.innerHTML = h;
-        menuEl.hidden = false;
-        const r = btn.getBoundingClientRect(), mw = menuEl.offsetWidth, vw = root.clientWidth, vh = root.clientHeight;
-        menuEl.style.left = Math.max(8, Math.min(r.left, vw - mw - 8)) + 'px';
-        const below = r.bottom + 6, mh = menuEl.offsetHeight;
-        menuEl.style.top = (below + mh > vh - 8 ? Math.max(8, r.top - mh - 6) : below) + 'px';
-        st.menuBtn = btn;
-        btn.setAttribute('aria-expanded', 'true');
-        menuEl.querySelector('.wsp-menu-item').focus();
-    }
-    function closeMenu(refocus) {
-        if (!st.menuBtn) return;
-        const b = st.menuBtn;
-        st.menuBtn = null;
-        menuEl.hidden = true;
-        menuEl.innerHTML = '';
-        if (b.isConnected) { b.setAttribute('aria-expanded', 'false'); if (refocus) b.focus(); }
-    }
-
-    /* ---------- open and close ---------- */
-    function buildRoot() {
-        let el = document.getElementById(ROOT_ID);
-        if (!el) { el = document.createElement('div'); el.id = ROOT_ID; document.body.appendChild(el); }
-        root = el;
-        if (el.dataset.wspBuilt) { cacheRefs(); return; }
-        el.setAttribute('role', 'dialog');
-        el.setAttribute('aria-modal', 'true');
-        el.setAttribute('aria-labelledby', 'wspTitle');
-        el.tabIndex = -1;
-        el.innerHTML =
-            '<div class="wsp-shell" id="wspShell">' +
-                '<header class="wsp-top">' +
-                    '<div class="wsp-heading"><h2 class="wsp-title" id="wspTitle">Workspaces</h2><p class="wsp-sub" id="wspSub"></p></div>' +
-                    '<div class="wsp-search" role="search">' + ms('search') +
-                        '<input id="wspSearch" class="wsp-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search workspaces, tags and categories" aria-label="Search workspaces">' +
-                        '<button type="button" class="wsp-search-clear" data-act="search-clear" data-fk="search:clear" aria-label="Clear search" hidden>' + ms('close') + '</button></div>' +
-                    '<div class="wsp-top-end"><span class="wsp-kbd" title="Open the workspace picker from anywhere">' + (isMac ? '<kbd>Cmd</kbd>' : '<kbd>Ctrl</kbd>') + '<kbd>Shift</kbd><kbd>K</kbd></span>' +
-                        '<button type="button" class="wsp-close" data-act="close" data-fk="top:close" aria-label="Close workspace picker">' + ms('close') + '</button></div>' +
-                '</header>' +
-                '<div class="wsp-tabbar"><div class="wsp-tabs" id="wspTabs" role="tablist" aria-label="Organise workspaces by">' +
-                    TABS.map(t => '<button type="button" class="wsp-tab" role="tab" id="wspTab-' + t.id + '" data-tab="' + t.id + '" aria-controls="wspPanel" aria-selected="false" tabindex="-1">' + ms(t.icon) + '<span>' + t.label + '</span><span class="wsp-tab-count wsp-mono"></span></button>').join('') +
-                    '</div><button type="button" class="wsp-filters-btn" data-act="filters" data-fk="top:filters" aria-controls="wspRail" aria-expanded="false">' + ms('tune') + 'Filters</button></div>' +
-                '<div class="wsp-panel" id="wspPanel" role="tabpanel" aria-labelledby="wspTab-categories" data-rail="closed">' +
-                    '<aside class="wsp-rail" id="wspRail" aria-label="Filters"></aside>' +
-                    '<div class="wsp-rail-scrim" data-act="filters-close" aria-hidden="true"></div>' +
-                    '<div class="wsp-main" id="wspMain"></div>' +
-                '</div>' +
-            '</div>' +
-            '<div class="wsp-layer" id="wspLayer" hidden></div>' +
-            '<div class="wsp-menu" id="wspMenu" role="menu" aria-label="Create" hidden></div>' +
-            '<div class="wsp-live" id="wspLive" role="status" aria-live="polite"></div>';
-        el.dataset.wspBuilt = '1';
-        cacheRefs();
-        bind();
-    }
-    function cacheRefs() {
-        shell = root.querySelector('#wspShell'); railEl = root.querySelector('#wspRail'); mainEl = root.querySelector('#wspMain');
-        tabsEl = root.querySelector('#wspTabs'); panelEl = root.querySelector('#wspPanel'); layerEl = root.querySelector('#wspLayer');
-        menuEl = root.querySelector('#wspMenu'); liveEl = root.querySelector('#wspLive'); searchEl = root.querySelector('#wspSearch');
-    }
-    function openPicker(opts) {
-        opts = opts || {};
-        if (!window.PLWS) { console.warn('Workspace picker needs workspace-registry.js'); return; }
-        buildRoot();
-        if (st.open) { if (validTab(opts.tab)) setTab(opts.tab); return; }
-        const a = document.activeElement;
-        st.opener = opts.opener || (a && a !== document.body && !root.contains(a) ? a : null);
-        st.open = true;
-        previewCache.clear();
-        st.tab = validTab(opts.tab) || validTab(P().ui('wsp.tab')) || 'categories';
-        st.q = ''; searchEl.value = '';
-        st.railOpen = false;
-        TABS.forEach(t => { st.filter[t.id] = 'all'; });
-        renderAll();
-        root.classList.add('open');
-        mainEl.scrollTop = 0;
-        if (isTouch()) root.focus({ preventScroll: true }); else searchEl.focus({ preventScroll: true });
-    }
-    function closePicker(o) {
-        if (!st.open) return;
-        closeMenu();
-        if (st.layer) closeLayer(false);
-        st.open = false;
-        st.railOpen = false;
-        st.dragId = null;
-        root.classList.remove('open');
-        const op = st.opener;
-        st.opener = null;
-        if (!(o && o.restore === false) && op && op.isConnected && typeof op.focus === 'function') op.focus({ preventScroll: true });
-    }
-
-    /* ---------- keyboard ---------- */
-    function visibleCards() { return Array.prototype.filter.call(mainEl.querySelectorAll('.wsp-card'), c => c.offsetParent !== null); }
-    function cardNav(e, btn) {
-        const cards = visibleCards(), i = cards.indexOf(btn);
-        let next = null;
-        if (e.key === 'ArrowRight') next = cards[i + 1];
-        else if (e.key === 'ArrowLeft') next = cards[i - 1];
-        else if (e.key === 'Home') next = cards[0];
-        else if (e.key === 'End') next = cards[cards.length - 1];
-        else {
-            const down = e.key === 'ArrowDown', r = btn.getBoundingClientRect(), cx = r.left + r.width / 2;
-            const pool = cards.filter(c => { const q = c.getBoundingClientRect(); return down ? q.top > r.bottom - 6 : q.bottom < r.top + 6; });
-            if (pool.length) {
-                const edge = down ? Math.min.apply(null, pool.map(c => c.getBoundingClientRect().top)) : Math.max.apply(null, pool.map(c => c.getBoundingClientRect().bottom));
-                const row = pool.filter(c => { const q = c.getBoundingClientRect(); return Math.abs((down ? q.top : q.bottom) - edge) < 24; });
-                next = row.sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - cx) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - cx))[0];
-            } else if (!down) next = searchEl;
+    function onChange(e) {
+        const t = e.target;
+        if (t.dataset && t.dataset.act === 'shelfsel') {
+            P().assign(t.dataset.id, { folder: t.value || null });
+            announce('Filed ' + (P().get(t.dataset.id) || {}).name + (t.value ? ' on a shelf' : ' off its shelf'));
+            render(true);
         }
-        if (next) { e.preventDefault(); next.focus(); }
     }
-    function listNav(e, items, cur) {
-        const i = items.indexOf(cur);
-        let n = null;
-        if (e.key === 'ArrowDown') n = items[Math.min(items.length - 1, i + 1)];
-        else if (e.key === 'ArrowUp') n = items[Math.max(0, i - 1)];
-        else if (e.key === 'Home') n = items[0];
-        else if (e.key === 'End') n = items[items.length - 1];
-        if (n) { e.preventDefault(); n.focus(); }
+    function onInput(e) {
+        if (e.target.id === 'wspSay') {
+            const was = !!norm(st.q);
+            st.q = e.target.value; st.verb = null; st.how = null; st.sel = 0;
+            const res = mainEl.querySelector('#wspResults');
+            // While typing only the answer area changes, so the input never loses its place.
+            if (was && norm(st.q) && res) { res.dataset.still = '1'; res.innerHTML = typedResultHtml(); }
+            else render(true);
+        } else if (e.target.id === 'wspBFind') {
+            st.browseQ = e.target.value; render(true);
+        }
     }
-    function trapTab(e) {
-        const scope = st.layer ? layerEl : st.menuBtn ? menuEl : root;
-        const items = Array.prototype.filter.call(scope.querySelectorAll(FOCUSABLE), el => el.offsetParent !== null || el === document.activeElement);
-        if (!items.length) { e.preventDefault(); return; }
-        const first = items[0], last = items[items.length - 1], a = document.activeElement;
-        if (st.menuBtn) { closeMenu(true); e.preventDefault(); return; }
-        if (e.shiftKey && (a === first || !scope.contains(a))) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && (a === last || !scope.contains(a))) { e.preventDefault(); first.focus(); }
+    function onSubmit(e) {
+        e.preventDefault();
+        if (!st.layer || !st.layer.onSubmit) return;
+        const ok = st.layer.onSubmit(new FormData(e.target));
+        if (ok) { closeLayer(); render(true); }
+    }
+    function onHover(e) {
+        const r = e.target.closest && e.target.closest('.wsp-brow');
+        if (r && st.view === 'browse') setPeek(r.dataset.brow);
+    }
+    function onFocusRow(e) {
+        const r = e.target.closest && e.target.closest('.wsp-brow');
+        if (r && st.view === 'browse') setPeek(r.dataset.brow);
     }
     function onRootKey(e) {
-        const t = e.target, key = e.key || '';
-        // Background shortcuts in the app never see keys typed inside the picker.
-        if (!(e.ctrlKey || e.metaKey)) e.stopPropagation();
-        if (key === 'Tab') { trapTab(e); return; }
-        if (st.menuBtn && t.closest && t.closest('.wsp-menu')) {
-            listNav(e, Array.prototype.slice.call(menuEl.querySelectorAll('.wsp-menu-item')), t.closest('.wsp-menu-item'));
-            return;
-        }
-        if (key === 'Enter' && st.layer && t.id === 'wspName') { e.preventDefault(); if (st.layer.onSubmit) st.layer.onSubmit(); return; }
-        if (st.layer) {
-            if (t.dataset && t.dataset.swatch && /^Arrow|^Home$|^End$/.test(key)) {
-                const all = Array.prototype.slice.call(layerEl.querySelectorAll('[data-swatch]')), i = all.indexOf(t);
-                const n = key === 'Home' ? 0 : key === 'End' ? all.length - 1 : (i + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1) + all.length) % all.length;
-                e.preventDefault(); setSwatch(all[n].dataset.swatch, true);
+        const k = e.key;
+        if (e.target.id === 'wspSay') {
+            const res = norm(st.q) ? match(st.q) : [];
+            if (k === 'Enter') {
+                e.preventDefault();
+                if (res.length) openWorkspace(res[Math.min(st.sel, res.length - 1)].w.id, mainEl.querySelector('.wsp-card'));
+                else if (st.verb != null && st.how != null) { const w = byName(TREE[st.verb].o[st.how][1]); if (w) openWorkspace(w.id, mainEl.querySelector('.wsp-card')); }
+                return;
+            }
+            if ((k === 'ArrowDown' || k === 'ArrowUp') && res.length > 1) {
+                e.preventDefault(); st.sel = (st.sel + (k === 'ArrowDown' ? 1 : res.length - 1)) % res.length; render(true); return;
             }
             return;
         }
-        if (t.matches && t.matches('.wsp-tab')) {
-            const ids = TABS.map(x => x.id), i = ids.indexOf(st.tab);
-            let n = -1;
-            if (key === 'ArrowRight') n = (i + 1) % ids.length;
-            else if (key === 'ArrowLeft') n = (i - 1 + ids.length) % ids.length;
-            else if (key === 'Home') n = 0;
-            else if (key === 'End') n = ids.length - 1;
-            if (n >= 0) { e.preventDefault(); setTab(ids[n], true); }
-            return;
-        }
-        if (t.matches && t.matches('.wsp-card') && /^Arrow|^Home$|^End$/.test(key)) { cardNav(e, t); return; }
-        if (t === searchEl && key === 'ArrowDown') { const c = visibleCards()[0]; if (c) { e.preventDefault(); c.focus(); } return; }
-        if (t.closest && t.closest('.wsp-rail') && /^Arrow(Up|Down)$|^Home$|^End$/.test(key)) {
-            listNav(e, Array.prototype.filter.call(railEl.querySelectorAll('.wsp-rail-main'), b => b.offsetParent !== null), t.closest('.wsp-rail-main'));
+        // Arrow keys step through lists of choices.
+        if ((k === 'ArrowDown' || k === 'ArrowUp') && e.target.closest && e.target.closest('.wsp-hows, .wsp-list, .wsp-brows')) {
+            const items = Array.prototype.filter.call(mainEl.querySelectorAll(e.target.closest('.wsp-brows') ? '.wsp-brow-open' : '.wsp-how'), b => b.offsetParent !== null);
+            const i = items.indexOf(e.target);
+            if (i >= 0) { e.preventDefault(); const n = items[i + (k === 'ArrowDown' ? 1 : -1)]; if (n) n.focus(); }
         }
     }
+    function typingInField(e) { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable); }
     function onDocKey(e) {
-        const key = (e.key || '');
+        const key = e.key || '';
         const hot = (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && key.toLowerCase() === 'k';
         if (!st.open) {
             if (!hot) return;
-            // The command palette listens for Ctrl K with or without Shift, so this key is kept from it.
             e.preventDefault(); e.stopPropagation();
             openPicker();
             return;
         }
         if (hot) { e.preventDefault(); e.stopPropagation(); closePicker(); return; }
-        if (key !== 'Escape') return;
-        e.preventDefault(); e.stopPropagation();
-        if (st.layer) closeLayer();
-        else if (st.menuBtn) closeMenu(true);
-        else if (st.railOpen && window.matchMedia('(max-width: 1024px)').matches) { st.railOpen = false; syncTabs(); const b = root.querySelector('.wsp-filters-btn'); if (b) b.focus(); }
-        else if (document.activeElement === searchEl && st.q) { st.q = ''; searchEl.value = ''; schedule({ main: 1 }); }
-        else closePicker();
+        if (key === 'Escape') {
+            e.preventDefault(); e.stopPropagation();
+            if (st.layer) closeLayer();
+            else if (st.view === 'browse') toggleBrowse();
+            else if (st.q || st.verb != null) { st.q = ''; st.verb = null; st.how = null; render(); focusSay(); }
+            else closePicker();
+            return;
+        }
+        if (st.layer || typingInField(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (key === '/' || key === 't') { if (st.view === 'browse') toggleBrowse(); e.preventDefault(); focusSay(); }
+        else if (key === 'b' || key === 'a') { e.preventDefault(); toggleBrowse(); }
     }
     function onFocusIn(e) {
         if (!st.open || !root || root.contains(e.target)) return;
@@ -693,89 +612,89 @@
         const f = scope.querySelector(FOCUSABLE);
         if (f) f.focus(); else root.focus();
     }
+    function focusSay() { const el = mainEl && mainEl.querySelector('#wspSay'); if (el) el.focus({ preventScroll: true }); }
+    function toggleBrowse() {
+        st.view = st.view === 'browse' ? 'home' : 'browse';
+        st.peek = null;
+        render();
+        if (st.view === 'home') focusSay(); else { const f = mainEl.querySelector('#wspBFind'); if (f) f.focus({ preventScroll: true }); }
+    }
+    function announce(msg) { const l = root && root.querySelector('#wspLive'); if (l) { l.textContent = ''; setTimeout(() => { l.textContent = msg; }, 30); } }
 
-    /* ---------- events ---------- */
-    function onClick(e) {
-        const sw = e.target.closest ? e.target.closest('[data-swatch]') : null;
-        if (sw) { setSwatch(sw.dataset.swatch, true); return; }
-        const t = e.target.closest ? e.target.closest('[data-act],[data-tab]') : null;
-        if (st.menuBtn && !(t && (t.dataset.act === 'new-kind' || t.dataset.act === 'new-menu'))) closeMenu();
-        if (!t) return;
-        if (t.dataset.tab) { setTab(t.dataset.tab); return; }
-        const id = t.dataset.id, kind = t.dataset.kind;
-        switch (t.dataset.act) {
-            case 'close': closePicker(); break;
-            case 'open': openWorkspace(id); break;
-            case 'fav': toggleFav(id); break;
-            case 'organise': organiseDialog(id); break;
-            case 'filter': setFilter(id); break;
-            case 'sec': toggleSection(t.dataset.key); break;
-            case 'fold': toggleFold(id); break;
-            case 'rename': nameDialog({ mode: 'rename', kind, id }); break;
-            case 'delete': confirmDelete(kind, id); break;
-            case 'new-menu': openMenu(t); break;
-            case 'new-kind': closeMenu(); nameDialog({ mode: 'create', kind, parentId: t.dataset.parent || null }); break;
-            case 'clear-filters': clearFilters(); break;
-            case 'search-clear': st.q = ''; searchEl.value = ''; searchEl.focus(); keepFocus(() => { renderMain(); syncSub(); }); break;
-            case 'filters': st.railOpen = !st.railOpen; syncTabs(); if (st.railOpen) { const f = railEl.querySelector('.wsp-rail-main'); if (f) f.focus(); } break;
-            case 'filters-close': st.railOpen = false; syncTabs(); break;
-            case 'layer-dismiss': closeLayer(); break;
-            case 'layer-submit': if (st.layer && st.layer.onSubmit) st.layer.onSubmit(); break;
-            case 'o-folder': if (st.layer) { fileInFolder(st.layer.workspace, t.dataset.val); } break;
-            case 'o-cat': if (st.layer) { const w = P().get(st.layer.workspace); const cur = P().orgOf(w.id).category; P().assign(w.id, { category: cur === t.dataset.val ? null : t.dataset.val }); } break;
-            case 'o-tag': if (st.layer) P().toggleTag(st.layer.workspace, t.dataset.val); break;
-            case 'o-newfolder': { const w = st.layer && st.layer.workspace; closeLayer(false); nameDialog({ mode: 'create', kind: 'folder', then: () => { if (w) organiseDialog(w); } }); break; }
-            default: break;
-        }
-    }
+    // Favourites reorder by dragging a pill onto another pill.
     function onDragStart(e) {
-        const tile = e.target.closest ? e.target.closest('.wsp-tile') : null;
-        if (!tile || st.tab !== 'folders') return;
-        st.dragId = tile.dataset.id;
-        try { e.dataTransfer.setData('text/plain', st.dragId); e.dataTransfer.effectAllowed = 'move'; } catch (err) { /* some engines block data access */ }
-        tile.classList.add('is-dragging');
-        panelEl.classList.add('is-dragging');
-        // A closed tablet drawer would hide the folders, so it opens for the drag.
-        if (window.matchMedia('(max-width: 1024px)').matches && !st.railOpen) setTimeout(() => { st.railOpen = true; panelEl.dataset.rail = 'open'; }, 0);
+        const f = e.target.closest && e.target.closest('.wsp-fav');
+        if (!f) return;
+        st.dragFav = f.dataset.fav;
+        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', st.dragFav); } catch (x) { /* some webviews refuse */ }
+        f.classList.add('dragging');
     }
-    function onDragEnd() {
-        st.dragId = null;
-        root.querySelectorAll('.is-dragging, .is-drop').forEach(n => n.classList.remove('is-dragging', 'is-drop'));
-        panelEl.classList.remove('is-dragging');
-    }
-    function dropRow(e) { return e.target.closest ? e.target.closest('.wsp-rail-row[data-drop]') : null; }
-    function onDragOver(e) {
-        const row = dropRow(e);
-        if (!row || !st.dragId) return;
-        e.preventDefault();
-        try { e.dataTransfer.dropEffect = 'move'; } catch (err) { /* ignore */ }
-        railEl.querySelectorAll('.is-drop').forEach(n => { if (n !== row) n.classList.remove('is-drop'); });
-        row.classList.add('is-drop');
-    }
-    function onDragLeave(e) {
-        const row = dropRow(e);
-        if (row && !row.contains(e.relatedTarget)) row.classList.remove('is-drop');
-    }
+    function onDragOver(e) { if (st.dragFav && e.target.closest && e.target.closest('.wsp-fav')) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }
     function onDrop(e) {
-        const row = dropRow(e);
-        if (!row || !st.dragId) return;
+        const f = e.target.closest && e.target.closest('.wsp-fav');
+        if (!f || !st.dragFav) return;
         e.preventDefault();
-        const id = st.dragId;
-        onDragEnd();
-        fileInFolder(id, row.dataset.folderId || '');
+        const from = st.dragFav; st.dragFav = null;
+        const order = P().favourites().map(w => w.id), to = order.indexOf(f.dataset.fav);
+        if (from !== f.dataset.fav && to >= 0) { P().moveFav(from, to); render(true); }
     }
-    function bind() {
-        root.addEventListener('click', onClick);
-        root.addEventListener('submit', e => e.preventDefault());
-        root.addEventListener('keydown', onRootKey);
-        root.addEventListener('dragstart', onDragStart);
-        root.addEventListener('dragend', onDragEnd);
-        root.addEventListener('dragover', onDragOver);
-        root.addEventListener('dragleave', onDragLeave);
-        root.addEventListener('drop', onDrop);
-        searchEl.addEventListener('input', () => { st.q = searchEl.value; keepFocus(() => { renderMain(); syncSub(); }); });
-        // A click on the shell background (not a control) keeps focus inside the dialog.
-        root.addEventListener('mousedown', e => { if (e.target === root || e.target === shell) { e.preventDefault(); } });
+    function onDragEnd() { st.dragFav = null; root.querySelectorAll('.wsp-fav.dragging').forEach(x => x.classList.remove('dragging')); }
+
+    /* ---------- open and close ---------- */
+    function buildRoot() {
+        let el = document.getElementById(ROOT_ID);
+        if (!el) { el = document.createElement('div'); el.id = ROOT_ID; document.body.appendChild(el); }
+        root = el;
+        if (el.dataset.wspBuilt) { cacheRefs(); return; }
+        el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'wspTitle'); el.tabIndex = -1;
+        el.innerHTML =
+            '<div class="wsp-shell" id="wspShell">' +
+                '<header class="wsp-top"><div class="wsp-heading"><h2 class="wsp-title" id="wspTitle">Workspaces</h2><p class="wsp-sub" id="wspSub"></p></div>' +
+                    '<div class="wsp-top-end"><button type="button" class="wsp-btn" id="wspBrowse" data-act="browse" aria-pressed="false"></button>' +
+                    '<span class="wsp-kbd" title="Open the workspace picker from anywhere">' + (isMac ? '<kbd>Cmd</kbd>' : '<kbd>Ctrl</kbd>') + '<kbd>Shift</kbd><kbd>K</kbd></span>' +
+                    '<button type="button" class="wsp-close" data-act="close" aria-label="Close workspace picker">' + ms('close') + '</button></div></header>' +
+                '<div class="wsp-main" id="wspMain"></div>' +
+            '</div><div class="wsp-layer" id="wspLayer" hidden></div><div class="wsp-live" id="wspLive" role="status" aria-live="polite"></div>';
+        el.dataset.wspBuilt = '1';
+        cacheRefs();
+        el.addEventListener('click', onClick);
+        el.addEventListener('change', onChange);
+        el.addEventListener('input', onInput);
+        el.addEventListener('submit', onSubmit);
+        el.addEventListener('keydown', onRootKey);
+        el.addEventListener('mouseover', onHover);
+        el.addEventListener('focusin', onFocusRow);
+        el.addEventListener('dragstart', onDragStart);
+        el.addEventListener('dragover', onDragOver);
+        el.addEventListener('drop', onDrop);
+        el.addEventListener('dragend', onDragEnd);
+        el.addEventListener('mousedown', e => { if (e.target === el || e.target === shell) e.preventDefault(); });
+    }
+    function cacheRefs() {
+        shell = root.querySelector('#wspShell'); mainEl = root.querySelector('#wspMain'); titleSub = root.querySelector('#wspSub');
+        layerEl = root.querySelector('#wspLayer'); browseBtn = root.querySelector('#wspBrowse');
+    }
+    function openPicker(opts) {
+        opts = opts || {};
+        if (!P()) { console.warn('Workspace picker needs workspace-registry.js'); return; }
+        buildRoot();
+        if (st.open) return;
+        const a = document.activeElement;
+        st.opener = opts.opener || (a && a !== document.body && !root.contains(a) ? a : null);
+        st.open = true; docs = null;
+        st.view = opts.view === 'browse' ? 'browse' : 'home';
+        st.q = ''; st.verb = null; st.how = null; st.sel = 0; st.peek = null; st.browseQ = ''; st.browseShelf = 'all';
+        render();
+        root.classList.add('open');
+        if (st.view === 'home') focusSay();
+    }
+    function closePicker(o) {
+        if (!st.open) return;
+        if (st.layer) closeLayer(false);
+        st.open = false;
+        root.classList.remove('open');
+        const op = st.opener; st.opener = null;
+        if (!(o && o.restore === false) && op && op.isConnected && typeof op.focus === 'function') op.focus({ preventScroll: true });
     }
 
     // Registry changes redraw only while open; the next open always starts from a full draw.
@@ -783,13 +702,14 @@
         if (!st.open) return;
         const what = e && e.detail && e.detail.what;
         if (what === 'ui') return;
-        schedule(what === 'fav' || what === 'recent' ? { main: 1 } : { rail: 1, main: 1 });
-        if (st.layer && st.layer.refresh) st.layer.refresh();
+        if (what === 'catalog') docs = null;
+        if (st.layer) return;
+        render(true);
     });
     document.addEventListener('keydown', onDocKey, true);
     document.addEventListener('focusin', onFocusIn);
 
     window.PL_openWorkspacePicker = openPicker;
     window.PL_closeWorkspacePicker = closePicker;
-    window.__wsp = { st, renderAll, filtered, counts, previewHtml };
+    window.__wsp = { st, match, TREE, render: () => render(true) };
 })();

@@ -1,6 +1,6 @@
 /* Workspace registry: the one shared source for the picker, the sidebar organiser and the previews.
    Reads the existing launcher cards (#launcherGrid .launcher-card) as the catalogue, so no workspace list is duplicated.
-   Tag, category, folder, favourite and recent data live in localStorage only (key pl.ws.org.v1). No database, no schema change.
+   Tag, category, folder, favourite and recent data live in localStorage (key pl.ws.org.v1) and are copied to the settings table through /api/settings/ws-org. No schema change.
    Exposes window.PLWS. Fires document event "plws:change" (detail: {what}) after any change. */
 (function () {
     'use strict';
@@ -51,6 +51,28 @@
     // Workspaces opened by function name that do not follow openXWorkspace to #xWorkspace.
     const ROOT_OVERRIDE = { openForkWorkstation: '#forkWorkstation', openPromptForkingWorkspace: '#forkWorkstation' };
 
+    // The four rewriting tools became one workspace. Anything saved against an old id now points at Rewrite (and at the matching tab).
+    const MERGED_INTO = 'openRewriteWorkspace';
+    const MERGED_MODE = { openSimplifyWorkspace: 'shorten', openToneWorkspace: 'tone', openTranslateWorkspace: 'translate', openAdapterWorkspace: 'adapt' };
+    const isMerged = id => Object.prototype.hasOwnProperty.call(MERGED_MODE, id);
+    function migrateIds(o) {
+        const fix = list => list.map(x => (typeof x === 'string' && isMerged(x) ? MERGED_INTO : x)).filter((x, i, all) => all.indexOf(x) === i);
+        o.favourites = fix(o.favourites);
+        const seen = {};
+        o.recent = o.recent.map(r => (r && isMerged(r.id) ? Object.assign({}, r, { id: MERGED_INTO }) : r)).filter(r => r && !seen[r.id] && (seen[r.id] = 1));
+        Object.keys(MERGED_MODE).forEach(old => {
+            if (!o.assign[old]) return;
+            if (!o.assign[MERGED_INTO]) o.assign[MERGED_INTO] = o.assign[old];
+            delete o.assign[old];
+        });
+        return o;
+    }
+    // A starred or recent old tool tells Rewrite which tab to open on, once, when nothing was chosen there yet.
+    function seedRewriteMode(ids) {
+        const old = (ids || []).find(isMerged);
+        try { if (old && !localStorage.getItem('pl.rewrite.v1')) localStorage.setItem('pl.rewrite.v1', JSON.stringify({ mode: MERGED_MODE[old] })); } catch (e) { /* the tab choice is a convenience */ }
+    }
+
     let store = null;
     let cache = null;
     let last = null;
@@ -58,18 +80,51 @@
     function seed() {
         return { v: 1, categories: SEED_CATEGORIES.map(c => ({ ...c })), tags: SEED_TAGS.map(t => ({ ...t })), folders: [], assign: {}, favourites: [], recent: [], ui: {} };
     }
+    function normalise(o) {
+        if (!o || typeof o !== 'object' || o.v !== 1) o = seed();
+        ['categories', 'tags', 'folders', 'favourites', 'recent'].forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
+        if (!o.assign || typeof o.assign !== 'object') o.assign = {};
+        if (!o.ui || typeof o.ui !== 'object') o.ui = {};
+        seedRewriteMode(o.favourites.concat(o.recent.map(x => x && x.id)));
+        return migrateIds(o);
+    }
     function load() {
         if (store) return store;
-        try { store = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { store = null; }
-        if (!store || typeof store !== 'object' || store.v !== 1) store = seed();
-        ['categories', 'tags', 'folders', 'favourites', 'recent'].forEach(k => { if (!Array.isArray(store[k])) store[k] = []; });
-        if (!store.assign || typeof store.assign !== 'object') store.assign = {};
-        if (!store.ui || typeof store.ui !== 'object') store.ui = {};
+        let raw = null;
+        try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
+        store = normalise(raw);
         return store;
     }
     function save(what) {
-        try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* quota or private mode: changes last for this session */ }
+        store.at = Date.now();
+        try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* quota or private mode: the database copy still holds */ }
+        queueSync();
         emit(what || 'store');
+    }
+
+    // The whole store is also kept in the database (/api/settings/ws-org), because WebView localStorage can reset between launches.
+    let syncTimer = null;
+    function pushNow() {
+        syncTimer = null;
+        if (!store) return;
+        try {
+            fetch('/api/settings/ws-org', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(store), keepalive: true }).catch(() => {});
+        } catch (e) { /* the localStorage copy still holds */ }
+    }
+    function queueSync() { clearTimeout(syncTimer); syncTimer = setTimeout(pushNow, 150); }
+    // A window closed straight after a change must still save it.
+    function flushSync() { if (syncTimer) { clearTimeout(syncTimer); pushNow(); } }
+    window.addEventListener('pagehide', flushSync);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSync(); });
+    function hydrateStore() {
+        fetch('/api/settings/ws-org').then(r => (r.ok ? r.json() : null)).then(db => {
+            const mine = load();
+            if (db && typeof db === 'object' && db.v === 1) {
+                // The newer copy wins. A reset browser store has no stamp, so the database copy comes back.
+                if ((db.at || 0) > (mine.at || 0)) { store = normalise(db); try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ok */ } emit('hydrate'); }
+                else if ((mine.at || 0) > (db.at || 0)) pushNow();
+            } else if (mine.at) pushNow();
+        }).catch(() => { /* keep the localStorage copy */ });
     }
 
     // Favourites are also kept in the database through PL_prefs, because WebView localStorage can reset between launches.
@@ -86,10 +141,11 @@
             if (raw === null || raw === undefined) { if (s.favourites.length) mirrorFavs(); return; }
             let ids; try { ids = JSON.parse(raw); } catch (e) { return; }
             if (!Array.isArray(ids)) return;
-            const next = ids.filter(x => typeof x === 'string');
-            if (JSON.stringify(next) === JSON.stringify(s.favourites)) return;
+            seedRewriteMode(ids);
+            const next = migrateIds({ favourites: ids.filter(x => typeof x === 'string'), recent: [], assign: {} }).favourites;
+            if (JSON.stringify(next) === JSON.stringify(s.favourites) || s.at) return;
             s.favourites = next;
-            save('fav');
+            emit('fav');
         }).catch(() => { /* keep the localStorage copy */ });
     }
 
@@ -188,6 +244,17 @@
         isFav(id) { return load().favourites.includes(id); },
         toggleFav(id) { const s = load(); s.favourites = s.favourites.includes(id) ? s.favourites.filter(x => x !== id) : s.favourites.concat(id); save('fav'); mirrorFavs(); return s.favourites.includes(id); },
         favourites() { return load().favourites.map(PLWS.get).filter(Boolean); },
+        // Put a favourite at a new position. Indexes count favourites that still exist; the rest keep their relative order.
+        moveFav(id, to) {
+            const s = load(), from = s.favourites.indexOf(id);
+            if (from === -1) return false;
+            const live = s.favourites.filter(x => PLWS.get(x) || x === id), at = Math.max(0, Math.min(live.length - 1, Math.round(Number(to)) || 0));
+            if (live.indexOf(id) === at) return true;
+            const gone = s.favourites.filter(x => !live.includes(x));
+            live.splice(live.indexOf(id), 1); live.splice(at, 0, id);
+            s.favourites = live.concat(gone);
+            save('fav'); mirrorFavs(); return true;
+        },
         recent(n) { return load().recent.map(r => ({ w: PLWS.get(r.id), at: r.at })).filter(r => r.w).slice(0, n || 4); },
         markOpened(id) { const s = load(); s.recent = [{ id, at: Date.now() }].concat(s.recent.filter(r => r.id !== id)).slice(0, 12); save('recent'); },
 
@@ -235,5 +302,6 @@
     window.PLWS = PLWS;
     // Wrap once the workspace functions exist (app.js defines them during boot).
     window.addEventListener('load', () => { try { wrapOpeners(); } catch (e) { console.warn('PLWS wrap failed', e); } });
-    if (window.PL_prefs) hydrateFavs(); else window.addEventListener('load', hydrateFavs);
+    const startHydrate = () => { hydrateStore(); hydrateFavs(); };
+    if (window.PL_prefs) startHydrate(); else window.addEventListener('load', startHydrate);
 })();

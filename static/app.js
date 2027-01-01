@@ -42,7 +42,7 @@
             tags: []
         },
         view: 'library', // 'library' | 'favorites' | <folder id>
-        viewMode: 'list', // 'list' | 'grid'
+        viewMode: (function () { try { var m = localStorage.getItem('pl.libMode'); return ['list', 'grid', 'desk'].indexOf(m) >= 0 ? m : 'desk'; } catch (e) { return 'desk'; } })(), // 'desk' | 'list' | 'grid'
         sortBy: 'updated',
         groupByFolder: false,
         search: '',
@@ -124,23 +124,16 @@
     /* ============================================================================
        VARIABLE DETECTION + REPLACEMENT
        ============================================================================ */
+    // Blank names in the order they first appear in the text
     function detectVariables(content) {
         if (!content) return [];
-        const found = new Set();
-        const patterns = [
-            /\[\[(.+?)\]\]/g,
-            /\{\{(.+?)\}\}/g,
-            /\(\((.+?)\)\)/g,
-        ];
-        for (const re of patterns) {
-            let m;
-            re.lastIndex = 0;
-            while ((m = re.exec(content)) !== null) {
-                const v = m[1].trim();
-                if (v && v.length < 100) found.add(v);
-            }
-        }
-        return Array.from(found).sort((a, b) => a.localeCompare(b));
+        const found = [];
+        String(content).replace(/\[\[(.+?)\]\]|\{\{(.+?)\}\}|\(\((.+?)\)\)/g, function(m, x, y, z) {
+            const v = (x || y || z).trim();
+            if (v && v.length < 100 && found.indexOf(v) < 0) found.push(v);
+            return m;
+        });
+        return found;
     }
 
     function escapeRegex(s) {
@@ -296,6 +289,19 @@
             el.style.transition = 'all 200ms ease-out';
         }, 2700);
         setTimeout(() => el.remove(), 3000);
+    }
+
+    // Toast with an Undo button. Returns nothing; onUndo runs once if the button is pressed before ms runs out.
+    function toastUndo(msg, onUndo, ms = 6000) {
+        const root = $('#toastContainer');
+        if (!root) return;
+        const el = document.createElement('div');
+        el.className = 'toast info toast-undo';
+        el.innerHTML = `<span class="material-symbols-outlined">info</span><span>${escapeHtml(msg)}</span><button type="button" class="toast-undo-btn">Undo</button>`;
+        root.appendChild(el);
+        const close = () => { el.style.opacity = '0'; el.style.transform = 'translateY(6px)'; el.style.transition = 'opacity 150ms var(--ease-in), transform 150ms var(--ease-in)'; setTimeout(() => el.remove(), 170); };
+        el.querySelector('.toast-undo-btn').addEventListener('click', () => { close(); onUndo(); }, { once: true });
+        setTimeout(close, ms);
     }
 
     /* ============================================================================
@@ -576,6 +582,7 @@
         try {
             state.filters = await api('/prompts/filters');
             renderSidebarFilters();
+            if (window.PL_LW) window.PL_LW.afterRender();
         } catch (err) {
             console.error('loadFilterOptions:', err);
         }
@@ -761,8 +768,8 @@
         const container = $('#promptsContainer');
         if (!container) return;
 
-        container.classList.remove('list-view', 'grid-view');
-        container.classList.add(state.viewMode === 'grid' ? 'grid-view' : 'list-view');
+        container.classList.remove('list-view', 'grid-view', 'desk-view');
+        container.classList.add(state.viewMode === 'grid' ? 'grid-view' : state.viewMode === 'desk' ? 'desk-view' : 'list-view');
 
         const list = getFilteredPrompts();
         const isVault = state.librarySource && state.librarySource.type === 'vault';
@@ -770,6 +777,8 @@
 
         if (!list.length && !(isVault && (state.vaultFolders || []).length)) {
             container.innerHTML = folderTilesHtml + renderEmptyState();
+            staggerCardsOnViewChange(container);
+            if (window.PL_LW) window.PL_LW.afterRender(container);
             return;
         }
 
@@ -778,6 +787,23 @@
         } else {
             container.innerHTML = folderTilesHtml + list.map(renderPromptCard).join('');
         }
+        staggerCardsOnViewChange(container);
+        if (window.PL_LW) window.PL_LW.afterRender(container);
+    }
+
+    // Cards rise in only when the person moves to another view, never on a re-render from a favourite, edit or search.
+    let _lastViewSig = null;
+    function staggerCardsOnViewChange(container) {
+        const sig = String(state.view) + '|' + state.viewMode;
+        const changed = _lastViewSig !== null && sig !== _lastViewSig;
+        _lastViewSig = sig;
+        if (!changed) return;
+        container.querySelectorAll('.prompt-card').forEach((card, i) => {
+            if (i > 5) return;
+            card.style.animationDelay = (i * 40) + 'ms';
+            card.classList.add('stagger-in');
+            card.addEventListener('animationend', () => { card.classList.remove('stagger-in'); card.style.animationDelay = ''; }, { once: true });
+        });
     }
 
     function renderVaultFolderTiles() {
@@ -958,6 +984,12 @@
         }).join('');
     }
 
+    // First lines of the prompt itself, with blanks picked out, so a card shows what is inside without opening it.
+    function cardSnippet(p) {
+        const t = String(p.content || '').replace(/\r/g, '').trim().slice(0, 360);
+        return escapeHtml(t).replace(/(\{\{[^}\n]{1,40}\}\}|\[\[[^\]\n]{1,40}\]\]|\(\([^)\n]{1,40}\)\))/g, '<span class="lw-var">$1</span>');
+    }
+
     function renderPromptCard(p) {
         const allCats = p.categories || [];
         const allTags = p.tags || [];
@@ -988,9 +1020,10 @@
         const metaRow = metaBits.join('<span class="card-meta-sep">&middot;</span>');
 
         return `
-    <article class="prompt-card ${active}" onclick="window.PL_openDetail(${p.id})" data-id="${p.id}">
+    <article class="prompt-card ${active}" onclick="window.PL_openDetail(${p.id})" data-id="${p.id}" tabindex="0"${allCats[0] ? ` data-cat="${escapeAttr(allCats[0])}"` : ''}>
       <div class="card-rule ${colour}"></div>
       <div class="card-body">
+        <div class="card-cat"><i class="card-cat-dot"></i><span>${escapeHtml(allCats[0] || 'Uncategorised')}</span></div>
         <div class="card-title-row">
           <input type="checkbox" class="card-select" onclick="event.stopPropagation()" onchange="window.PL_toggleBulkSelect(${p.id})" ${_bulkSelection.has(p.id) ? 'checked' : ''} aria-label="Select ${escapeAttr(p.title)}" />
           <h3 class="card-title">${escapeHtml(p.title)}</h3>
@@ -998,16 +1031,17 @@
           ${rating > 0 ? `<span class="card-rating">${'\u2605'.repeat(rating)}${'\u2606'.repeat(5 - rating)}</span>` : ''}
         </div>
         ${desc ? `<p class="card-desc">${escapeHtml(desc)}</p>` : ''}
+        <pre class="card-snippet" aria-hidden="true">${cardSnippet(p)}</pre>
         ${forkParent ? `<p class="card-fork-subtitle"><span class="material-symbols-outlined" style="font-size:14px;vertical-align:-2px;">call_split</span> forked from ${escapeHtml(forkParent.title || 'Untitled')}</p>` : ''}
         <div class="card-meta">${metaRow}</div>
         ${tagPills ? `<div class="card-tags" style="margin-top: 4px;">${tagPills}</div>` : ''}
       </div>
       <div class="card-actions" onclick="event.stopPropagation()">
+        <button class="icon-btn card-copy" onclick="window.PL_useFromCard(${p.id})" title="Copy to clipboard">
+          <span class="material-symbols-outlined">content_copy</span><span class="card-copy-label">${varCount > 0 ? 'Fill' : 'Copy'}</span>
+        </button>
         <button class="icon-btn ${isFav ? 'fav-on' : ''}" onclick="window.PL_toggleFav(${p.id})" title="${isFav ? 'Remove from favourites' : 'Add to favourites'}">
           <span class="material-symbols-outlined">star</span>
-        </button>
-        <button class="icon-btn" onclick="window.PL_useFromCard(${p.id})" title="Copy to clipboard">
-          <span class="material-symbols-outlined">content_copy</span>
         </button>
         <button class="icon-btn" onclick="window.PL_pinToBoard(${p.id}, this)" title="Save to a board">
           <span class="material-symbols-outlined">push_pin</span>
@@ -1518,6 +1552,7 @@
                 $$('.prompt-card').forEach(el => {
                     el.classList.toggle('active', Number(el.dataset.id) === id);
                 });
+                if (window.PL_LW) { window.PL_LW.detailChanged(true); window.PL_LW.focusCard(id); }
                 return;
             }
             const p = await api(`/prompts/${id}`);
@@ -1530,17 +1565,27 @@
             $$('.prompt-card').forEach(el => {
                 el.classList.toggle('active', Number(el.dataset.id) === id);
             });
+            if (window.PL_LW) { window.PL_LW.detailChanged(true); window.PL_LW.focusCard(id); }
         } catch (err) {
             console.error('openDetail:', err);
             toast('Could not load prompt', 'error');
         }
     }
 
+    // The prompt open in the right hand panel, for guided paths and the workspace picker.
+    window.PL_openPrompt = function() {
+        const dp = $('#detailPanel');
+        if (!state.detailId || !dp || !dp.classList.contains('open')) return null;
+        const p = state.prompts.find(x => x.id === state.detailId);
+        return p ? { id: p.id, title: p.title, content: p.content } : null;
+    };
+
     function closeDetailPanel() {
         $('#detailPanel').classList.remove('open');
         $('#detailPanel').setAttribute('aria-hidden', 'true');
         state.detailId = null;
         $$('.prompt-card').forEach(el => el.classList.remove('active'));
+        if (window.PL_LW) { window.PL_LW.detailChanged(false); window.PL_LW.blurCards(); }
     }
 
     function renderDetailPanel(p) {
@@ -1577,8 +1622,16 @@
             varBadge.hidden = true;
         }
 
-        // Body with chip highlights
+        // Body with chip highlights. With blanks the template folds away; the fill form leads.
         $('#detailPromptText').innerHTML = renderChips(p.content || '');
+        const tpl = $('#detailTemplate');
+        if (tpl) {
+            tpl.open = vars.length === 0;
+            $('#detailTemplateLabel').textContent = vars.length ? 'Template' : 'Prompt';
+        }
+        _closePanelMore();
+        const pwx = $('#varPreviewWrap');
+        if (pwx) { pwx.classList.remove('expanded'); $('#varPreviewToggle')?.setAttribute('aria-expanded', 'false'); }
 
         // Variable fill section
         const useSec = $('#usePromptSection');
@@ -1588,7 +1641,9 @@
         } else {
             useSec.hidden = true;
             $('#variableFields').innerHTML = '';
+            const pw = $('#varPreviewWrap'); if (pw) pw.hidden = true;
         }
+        if (!vars.length) _setCopyLabel('plain', 0);
 
         // Meta
         $('#metaCreated').textContent = p.created_at ? formatDate(p.created_at) : '-';
@@ -1957,6 +2012,7 @@
         const fields = $$('#variableFields .var-input, #variableFields .var-select, #variableFields .var-checkbox');
         if (!fields.length) {
             if (previewWrap) previewWrap.hidden = true;
+            _setCopyLabel('plain', 0);
             return;
         }
 
@@ -1979,6 +2035,8 @@
         if (progressLabel) progressLabel.textContent = filledCount === total ?
             (total === 1 ? '1 filled ✓' : `All ${total} filled ✓`) :
             `${filledCount} / ${total}`;
+
+        _setCopyLabel(filledCount === total ? 'ready' : 'open', total - filledCount);
 
         // Live preview
         if (!p || !previewWrap || !previewBox) return;
@@ -2226,6 +2284,57 @@
     function switchDetailTab(name) {
         $$('.detail-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
         $$('.detail-tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
+        const dp = $('#detailPanel'); if (dp) dp.dataset.tab = name;
+        _closePanelMore();
+    }
+
+    // Copy button text follows the fill state; Ctrl+Enter and the More menu live here too
+    function _setCopyLabel(mode, open) {
+        const btn = $('#copyToClipboardBtn'), lab = $('#copyBtnLabel');
+        if (!btn || !lab) return;
+        lab.textContent = mode === 'plain' ? 'Copy prompt' : mode === 'ready' ? 'Copy filled prompt' : `Copy with ${open} blank${open !== 1 ? 's' : ''} open`;
+        const was = btn.classList.contains('is-ready');
+        btn.classList.toggle('is-ready', mode === 'ready');
+        if (mode === 'ready' && !was) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
+    }
+    function _flashCopied() {
+        const btn = $('#copyToClipboardBtn'); if (!btn) return;
+        const lab = $('#copyBtnLabel'), ic = $('#copyBtnIcon');
+        const prev = lab.textContent, prevIc = ic.textContent;
+        btn.classList.add('is-copied'); lab.textContent = 'Copied'; ic.textContent = 'check';
+        clearTimeout(btn._cpT);
+        btn._cpT = setTimeout(() => { btn.classList.remove('is-copied'); lab.textContent = prev; ic.textContent = prevIc; _updateVarLivePreview(); }, 1400);
+    }
+    function _closePanelMore() {
+        const m = $('#panelMoreMenu'), b = $('#panelMoreBtn');
+        if (m && !m.hidden) { m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+    }
+    function _initPanelMore() {
+        const b = $('#panelMoreBtn'), m = $('#panelMoreMenu');
+        if (!b || !m) return;
+        b.addEventListener('click', e => {
+            e.stopPropagation();
+            m.hidden = !m.hidden;
+            b.setAttribute('aria-expanded', m.hidden ? 'false' : 'true');
+            if (!m.hidden) { const f = m.querySelector('button'); if (f) f.focus(); }
+        });
+        m.addEventListener('click', () => setTimeout(_closePanelMore, 0));
+        m.addEventListener('keydown', e => {
+            const items = Array.from(m.querySelectorAll('button')), i = items.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+            else if (e.key === 'Escape') { e.stopPropagation(); _closePanelMore(); b.focus(); }
+        });
+        document.addEventListener('click', e => { if (!m.hidden && !m.contains(e.target)) _closePanelMore(); });
+        const tg = $('#varPreviewToggle');
+        if (tg) tg.addEventListener('click', () => {
+            const w = $('#varPreviewWrap'); const on = w.classList.toggle('expanded');
+            tg.setAttribute('aria-expanded', on ? 'true' : 'false');
+        });
+        const dp = $('#detailPanel');
+        if (dp) dp.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && dp.classList.contains('open')) { e.preventDefault(); handleCopyWithVariables(); }
+        });
     }
 
     function renderDetailChain(chainIds) {
@@ -2739,22 +2848,29 @@
             }
             return;
         }
-        if (!confirm('Delete this prompt? This cannot be undone.')) return;
-        try {
-            await api(`/prompts/${id}`, {
-                method: 'DELETE'
-            });
-            if (state.detailId === id) closeDetailPanel();
-            if (_bulkSelection.has(id)) {
-                _bulkSelection.delete(id);
-                renderBulkToolbar();
+        // Reversible, so no confirm box: the prompt leaves the list at once and is removed for good after the Undo window.
+        const at = state.prompts.findIndex(x => x.id === id);
+        const gone = at >= 0 ? state.prompts[at] : null;
+        if (gone) { state.prompts.splice(at, 1); renderPrompts(); }
+        if (state.detailId === id) closeDetailPanel();
+        if (_bulkSelection.has(id)) { _bulkSelection.delete(id); renderBulkToolbar(); }
+        let undone = false;
+        toastUndo('Prompt deleted', () => {
+            undone = true;
+            if (gone && !state.prompts.some(x => x.id === id)) state.prompts.splice(Math.min(at, state.prompts.length), 0, gone);
+            renderPrompts();
+        }, 6000);
+        setTimeout(async () => {
+            if (undone) return;
+            try {
+                await api(`/prompts/${id}`, { method: 'DELETE' });
+                await loadPrompts();
+                await loadFilterOptions();
+            } catch (err) {
+                toast('Could not delete prompt', 'error');
+                await loadPrompts();
             }
-            await loadPrompts();
-            await loadFilterOptions();
-            toast('Prompt deleted', 'info');
-        } catch (err) {
-            toast('Could not delete prompt', 'error');
-        }
+        }, 6200);
     }
 
     async function useFromCard(id) {
@@ -2778,6 +2894,7 @@
                 const text = prependRole(p.content, role, false);
                 const ok = await copyToClipboard(text);
                 if (ok) {
+                    if (window.PL_LW) window.PL_LW.flash(id);
                     api(`/prompts/${id}/use`, {
                         method: 'POST'
                     }).catch(() => {});
@@ -2824,6 +2941,7 @@
                 toast(role ? 'Copied with role' : hasTurns ? 'Copied with conversation' : (vars.length > 0 ? 'Copied with variables filled' : 'Copied to clipboard'), 'success');
                 const useEl = $('#metaUseCount');
                 if (useEl) useEl.textContent = (parseInt(useEl.textContent.replace(/,/g, '')) + 1).toLocaleString();
+                _flashCopied();
             }
         } catch (err) {
             toast('Could not copy', 'error');
@@ -2951,7 +3069,7 @@ STYLE/THEME: [[reserved for future use]]`;
         // Reset varsbadge + previews
         $('#varsCountBadge').hidden = true;
         _syncVarsCount(0);
-        $('#editorPreview').innerHTML = '<span class="hint">Live preview...</span>';
+        $('#editorPreview').innerHTML = '<span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span>';
         $('#varMetaList').innerHTML = '<p style="font-size: var(--fs-sm); color: var(--ink-3);">No variables yet. Use <code>[[name]]</code> in your prompt content.</p>';
         $('#chainList').innerHTML = '<p style="font-size: var(--fs-sm); color: var(--ink-3);">No steps yet.</p>';
         $('#chatTurnsList').innerHTML = '';
@@ -2959,8 +3077,8 @@ STYLE/THEME: [[reserved for future use]]`;
             $('#promptRating').value = val;
         });
 
-        // Reset advanced tab to variables, and prompt-block to system prompt
-        switchEditorTab('variables');
+        // Start at the top of the page, on the system prompt
+        _peToTop();
         switchPromptBlockTab('system');
 
         // Clear chat turns display
@@ -2971,10 +3089,10 @@ STYLE/THEME: [[reserved for future use]]`;
         updateChainSelect(null);
 
         updateTokenCounter('');
-        $('#promptModal').classList.add('active');
+        _peOriginFromCard(null); $('#promptModal').classList.add('active');
         refreshModalCategories(); // sync chips with DB categories
         updateVaultTemplateBtnVisibility(!!(state.librarySource && state.librarySource.type === 'vault'));
-        setTimeout(() => $('#promptTitle').focus(), 50);
+        setTimeout(() => { $('#promptTitle').focus(); _peSync(); _peStageAt('idea'); }, 60);
     }
     window.PL_openNewPromptModal = openNewPromptModal;
 
@@ -2984,8 +3102,35 @@ STYLE/THEME: [[reserved for future use]]`;
     }
     window.PL_openNewPromptInFolder = openNewPromptInFolder;
 
+    // The editor grows out of the card it was opened from and returns to it. New prompts and reduced motion keep the plain open.
+    let _peFromId = null, _peCloseTimer = 0;
+    const _peReduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function _peOriginFromCard(id) {
+        const modal = $('#promptModal'), wrap = $('#promptModalWrap');
+        clearTimeout(_peCloseTimer);
+        modal.classList.remove('leaving');
+        const card = id != null && !_peReduced() ? $(`.prompt-card[data-id="${id}"]`) : null;
+        const r = card ? card.getBoundingClientRect() : null;
+        _peFromId = card && r.width && r.bottom > 0 && r.top < window.innerHeight ? id : null;
+        modal.classList.toggle('from-card', _peFromId != null);
+        if (_peFromId == null) { wrap.style.transformOrigin = ''; return; }
+        // The editor is centred, so its origin is the card centre measured from the editor's own top left.
+        const ww = Math.min(1320, window.innerWidth * 0.96), wh = Math.min(920, window.innerHeight * 0.94);
+        wrap.style.transformOrigin = Math.round(r.left + r.width / 2 - (window.innerWidth - ww) / 2) + 'px ' + Math.round(r.top + r.height / 2 - (window.innerHeight - wh) / 2) + 'px';
+    }
+
     function closePromptModal() {
-        $('#promptModal').classList.remove('active');
+        const modal = $('#promptModal');
+        if (!modal.classList.contains('active') || modal.classList.contains('leaving')) return;
+        const card = _peFromId != null ? $(`.prompt-card[data-id="${_peFromId}"]`) : null;
+        const done = () => {
+            modal.classList.remove('active', 'leaving', 'from-card');
+            _peFromId = null;
+            if (card && card.isConnected) card.focus({ preventScroll: true });
+        };
+        if (_peReduced()) { done(); return; }
+        modal.classList.add('leaving');
+        _peCloseTimer = setTimeout(done, 160);
     }
 
     function encodeVaultPath(relativePath) {
@@ -3011,10 +3156,10 @@ STYLE/THEME: [[reserved for future use]]`;
             updateEditorPreview();
             updateTokenCounter(p.content || '');
             renderVarMetaList({});
-            switchEditorTab('variables');
+            _peToTop();
             switchPromptBlockTab('system');
-            $('#promptModal').classList.add('active');
-            setTimeout(() => $('#promptTitle').focus(), 50);
+            _peOriginFromCard(id); $('#promptModal').classList.add('active');
+            setTimeout(() => { $('#promptTitle').focus(); _peSync(); _peStageAt('idea'); }, 60);
             return;
         }
         try {
@@ -3067,20 +3212,38 @@ STYLE/THEME: [[reserved for future use]]`;
                 switchPromptBlockTab('system');
             }
 
-            switchEditorTab('variables');
-            $('#promptModal').classList.add('active');
+            _peToTop();
+            _peOriginFromCard(id); $('#promptModal').classList.add('active');
         } catch (err) {
             toast('Could not load prompt for editing', 'error');
         }
     }
     window.PL_editPrompt = editPrompt;
 
-    function switchEditorTab(name) {
-        // 'content' was the old system-prompt pane, now always visible as prompt-block.
-        // Both it and 'variables' (now its own side panel) map to the first advanced tab, Chain.
-        const target = (name === 'content' || name === 'variables') ? 'chain' : name;
-        $$('.editor-tab').forEach(t => t.classList.toggle('active', t.dataset.pane === target));
-        $$('.editor-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${target}`));
+    // The editor is one scrolling page. Opening it starts at the top.
+    function _peToTop() {
+        const desk = $('#peDesk');
+        if (desk) desk.scrollTop = 0;
+    }
+
+    // Scroll the page to a stage. The scroll spy waits until the move is over.
+    let _peSpyOff = 0;
+    function _peGo(name) {
+        const desk = $('#peDesk'), sec = desk && desk.querySelector('[data-pe-sec="' + name + '"]');
+        if (!sec) return;
+        _peSpyOff = Date.now() + 500;
+        const y = desk.scrollTop + sec.getBoundingClientRect().top - desk.getBoundingClientRect().top - 24;
+        desk.scrollTo({ top: name === 'idea' ? 0 : y, behavior: _peReduced() ? 'auto' : 'smooth' });
+        _peStageAt(name);
+    }
+    function _peSpy() {
+        if (Date.now() < _peSpyOff) return;
+        const desk = $('#peDesk'), secs = [...desk.querySelectorAll('[data-pe-sec]')];
+        const line = desk.getBoundingClientRect().top + 140;
+        let at = secs[0];
+        secs.forEach(s => { if (s.getBoundingClientRect().top <= line) at = s; });
+        if (desk.scrollTop > 0 && desk.scrollTop + desk.clientHeight >= desk.scrollHeight - 2) at = secs[secs.length - 1];
+        _peStageAt(at.dataset.peSec);
     }
 
     function _syncVarsCount(n) {
@@ -3090,6 +3253,86 @@ STYLE/THEME: [[reserved for future use]]`;
         el.hidden = !n;
     }
 
+    // Stage list: Idea, Write, Blanks, Check, File it, Extras. It shows what is done and follows where you are working.
+    function _peStages(title, content, vars) {
+        const st = $('#peStages');
+        if (!st) return;
+        const filed = !!($('#promptFolder')?.value || getChipCategories().length || getTagInputValues('tagsTagInput').length);
+        const done = { idea: !!title, build: !!content, blanks: vars.length > 0, check: !!content, file: filed, more: !!(($('#promptNotes')?.value || '').trim() || Number($('#promptRating')?.value) || ($('#promptChainIds')?.value || '[]') !== '[]') };
+        st.querySelectorAll('.pe-stage').forEach(b => {
+            const d = !!done[b.dataset.stage];
+            if (d && !b.classList.contains('done')) { b.classList.add('done', 'pop'); setTimeout(() => b.classList.remove('pop'), 280); }
+            else if (!d) b.classList.remove('done');
+        });
+        const bl = $('#peStageBlanks'); if (bl) bl.textContent = vars.length ? String(vars.length) : '';
+        const starters = $('#peStarters'); if (starters) starters.hidden = !!content;
+    }
+    function _peStageAt(name) {
+        const st = $('#peStages');
+        const b = st && st.querySelector('.pe-stage[data-stage="' + name + '"]');
+        if (!b) return;
+        st.querySelectorAll('.pe-stage').forEach(x => x.classList.toggle('active', x === b));
+        st.style.setProperty('--mx', b.offsetLeft + 'px');
+        st.style.setProperty('--my', b.offsetTop + 'px');
+        st.style.setProperty('--ms', String(b.offsetWidth / 100));
+        st.style.setProperty('--mh', String(b.offsetHeight / 100));
+    }
+    // Insert a blank at the cursor; the word inside is selected so typing renames it, or a selection is wrapped.
+    function _peInsertBlank() {
+        const ta = $('#promptContent');
+        if (!ta) return;
+        switchPromptBlockTab('system');
+        ta.focus();
+        const a = ta.selectionStart, z = ta.selectionEnd, sel = ta.value.slice(a, z);
+        const word = sel || 'blank';
+        ta.setRangeText('{{' + word + '}}', a, z, 'end');
+        ta.setSelectionRange(a + 2, a + 2 + word.length);
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    // A small ghost of the chosen material travels in an arc to the prompt (340ms). Skipped for reduced motion.
+    function _peGhost(from) {
+        const ta = $('#promptContent');
+        if (_peReduced() || !ta || !ta.offsetParent || !from.animate) return;
+        const a = from.getBoundingClientRect(), t = ta.getBoundingClientRect();
+        const label = (from.querySelector('.pcw-block-tile-label, .ctx-panel-block-title') || from).textContent.trim().slice(0, 26);
+        if (!label) return;
+        const g = document.createElement('div');
+        g.className = 'pe-ghost'; g.textContent = label;
+        document.body.appendChild(g);
+        const x0 = a.left + 8, y0 = a.top + a.height / 2 - 12, x1 = t.left + 24, y1 = t.top + 20;
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - dist * 0.15;
+        const f = (x, y, sc, o) => ({ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + sc + ')', opacity: o });
+        const an = g.animate([f(x0, y0, 1, 1), f(mx, my, 1.06, 1), f(x1, y1, 0.92, 0)], { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+        an.onfinish = an.oncancel = () => g.remove();
+    }
+
+    // Blank chips under the prompt and the one-line "what to do next" in the editor footer.
+    let _peChipSig = '';
+    function _peSync() {
+        const title = ($('#promptTitle')?.value || '').trim();
+        const content = ($('#promptContent')?.value || '').trim();
+        const vars = detectVariables(content);
+        const chips = $('#peVarChips');
+        const sig = vars.join('\u0001');
+        if (chips && sig !== _peChipSig) {
+            const prev = _peChipSig ? _peChipSig.split('\u0001') : [];
+            _peChipSig = sig;
+            chips.innerHTML = vars.length
+                ? vars.slice(0, 8).map(v => '<button type="button" class="pe-chip' + (prev.includes(v) ? '' : ' is-new') + '" title="Set up this blank">' + escapeHtml(v) + '</button>').join('') + (vars.length > 8 ? '<span class="pe-vars-more">+' + (vars.length - 8) + '</span>' : '')
+                : '<span class="pe-vars-none">Type {{name}} to add a blank people fill in</span>';
+        }
+        _peStages(title, content, vars);
+        const next = $('#peNext');
+        if (!next) return;
+        let msg, ready = false;
+        if (!title) msg = 'Start with a title.';
+        else if (!content) msg = 'Now write the prompt, or insert a component.';
+        else { ready = true; msg = vars.length ? 'Ready to save. ' + vars.length + (vars.length === 1 ? ' blank becomes a field' : ' blanks become fields') + ' when you use it.' : 'Ready to save.'; }
+        if (next.textContent !== msg) next.textContent = msg;
+        next.classList.toggle('is-ready', ready);
+    }
+
     function updateEditorPreview() {
         const content = $('#promptContent').value || '';
         const preview = $('#editorPreview');
@@ -3097,9 +3340,10 @@ STYLE/THEME: [[reserved for future use]]`;
         const badgeTxt = $('#varsCountText');
 
         if (!content.trim()) {
-            preview.innerHTML = '<span class="hint">Live preview...</span>';
+            preview.innerHTML = '<span class="hint">Your prompt shows here as you type. Blanks like {{name}} become fields to fill in.</span>';
             badge.hidden = true;
             _syncVarsCount(0);
+            _peSync();
             return;
         }
 
@@ -3114,6 +3358,34 @@ STYLE/THEME: [[reserved for future use]]`;
         }
         // Sync the variable meta list as you type
         renderVarMetaList();
+        _peSync();
+    }
+
+    // Marks a field wrong in place: red edge, a short shake, the reason beside it, focus on it. Clears as soon as it is edited.
+    function flagInvalid(el, msg) {
+        if (!el) return;
+        el.classList.remove('is-invalid');
+        void el.offsetWidth;
+        el.classList.add('is-invalid');
+        el.setAttribute('aria-invalid', 'true');
+        let m = el.parentNode.querySelector(':scope > .field-msg');
+        if (!m) {
+            m = document.createElement('div');
+            m.className = 'field-msg';
+            m.id = (el.id || 'field') + 'Msg';
+            m.setAttribute('role', 'alert');
+            el.insertAdjacentElement('afterend', m);
+        }
+        m.textContent = msg;
+        el.setAttribute('aria-describedby', m.id);
+        el.focus();
+    }
+    function clearInvalid(el) {
+        if (!el || !el.classList.contains('is-invalid')) return;
+        el.classList.remove('is-invalid');
+        el.removeAttribute('aria-invalid');
+        const m = el.parentNode.querySelector(':scope > .field-msg');
+        if (m) m.remove();
     }
 
     async function handlePromptSubmit(e) {
@@ -3172,10 +3444,8 @@ STYLE/THEME: [[reserved for future use]]`;
             chain_ids: JSON.parse($('#promptChainIds').value || '[]'),
             chat_turns: JSON.parse($('#promptChatTurns').value || '[]'),
         };
-        if (!data.title || !data.content) {
-            toast('Title and content are required', 'warning');
-            return;
-        }
+        if (!data.title) { flagInvalid($('#promptTitle'), 'Add a title so you can find this prompt later.'); return; }
+        if (!data.content) { flagInvalid($('#promptContent'), 'Add the prompt text. Use {{name}} for a blank to fill in later.'); return; }
         try {
             const url = id ? `/prompts/${id}` : '/prompts';
             const method = id ? 'PUT' : 'POST';
@@ -4298,6 +4568,16 @@ Here are my prompts:
             } else {
                 const res = await fetch(API_BASE + path);
                 if (!res.ok) throw new Error();
+                if (mime === 'application/zip' && window.PLShareCheck) {
+                    // The zip is packed, so check the same prompts as Markdown (warn only).
+                    try {
+                        const mdRes = await fetch(API_BASE + '/export/markdown');
+                        if (mdRes.ok) {
+                            const chk = await window.PLShareCheck.checkText(await mdRes.text(), { name: filename, canHide: false });
+                            if (!chk.ok) return;
+                        }
+                    } catch (e) { /* carry on without the check */ }
+                }
                 if (mime === 'application/zip') {
                     // Encode binary as base64 for JSON transport
                     const buf = await res.arrayBuffer();
@@ -4312,7 +4592,7 @@ Here are my prompts:
                 }
             }
 
-            const result = await plSaveFile(filename, content, mime, mime === 'application/zip');
+            const result = await plSaveFile(filename, content, mime, mime === 'application/zip', mime === 'application/zip' && !isVault);
             if (result.saved) {
                 toast(`Saved to ${result.path}`, 'success');
                 closeExportModal();
@@ -4325,7 +4605,13 @@ Here are my prompts:
     }
 
     // Native save: the desktop window uses the Python bridge (a real Save As dialog); a plain browser uses the server route.
-    async function plSaveFile(filename, content, mime, isBase64) {
+    async function plSaveFile(filename, content, mime, isBase64, skipCheck) {
+        // Share Check: look for keys and personal details first (local only).
+        if (!skipCheck && window.PLShareCheck) {
+            const chk = await window.PLShareCheck.checkContent(filename, content, mime, isBase64);
+            if (!chk.ok) return { saved: false, cancelled: true };
+            content = chk.content;
+        }
         const bridge = window.pywebview && window.pywebview.api && window.pywebview.api.save_file;
         if (bridge) {
             try {
@@ -4344,12 +4630,12 @@ Here are my prompts:
         } else {
             blob = new Blob([content], { type: mime || 'text/plain' });
         }
-        await triggerDownload(blob, filename);
+        await triggerDownload(blob, filename, undefined, true);
         return { saved: true, path: filename };
     }
 
     // Save a Blob. Desktop window: Save As dialog through the bridge. Browser: a download link kept in the page until the download has started.
-    function triggerDownload(blob, filename, okMsg) {
+    async function triggerDownload(blob, filename, okMsg, skipCheck) {
         const bridge = window.pywebview && window.pywebview.api && window.pywebview.api.save_file;
         if (bridge) {
             return new Promise(resolve => {
@@ -4358,12 +4644,18 @@ Here are my prompts:
                 fr.onload = async () => {
                     const b64 = String(fr.result).split(',')[1] || '';
                     const r = await plSaveFile(filename, b64, blob.type, true);
+                    if (r && r.cancelled) { resolve(r); return; }
                     if (r && r.saved) toast('Saved to ' + r.path, 'success');
                     else if (r && r.error) toast('Save failed: ' + r.error, 'error');
                     resolve(r || { saved: false });
                 };
                 fr.readAsDataURL(blob);
             });
+        }
+        if (!skipCheck && window.PLShareCheck) {
+            const chk = await window.PLShareCheck.checkBlob(blob, filename);
+            if (!chk.ok) return { saved: false, cancelled: true };
+            blob = chk.blob;
         }
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -4374,7 +4666,7 @@ Here are my prompts:
         a.click();
         setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 30000);
         if (okMsg) toast(okMsg, 'success');
-        return Promise.resolve({ saved: true });
+        return { saved: true };
     }
     window.PL_saveBlob = triggerDownload;
 
@@ -4537,6 +4829,10 @@ Here are my prompts:
        LICENCE / PREMIUM
        ============================================================================ */
     function showPremiumModal() {
+        // Pro is locked: send people to the Licence section of Settings, where the key goes in. No price is shown.
+        if (typeof window.openSettingsWorkspace === 'function') {
+            try { window.openSettingsWorkspace('licence'); return; } catch (e) { /* fall back to the key dialog */ }
+        }
         $('#licenceError').classList.remove('show');
         // Always start empty — never pre-fill a key, so 'press Enter' can't unlock.
         $('#licenceKeyInput').value = '';
@@ -4714,6 +5010,7 @@ Here are my prompts:
     /* ============================================================================
        ANALYTICS
        ============================================================================ */
+    window.PL_openAnalytics = () => openAnalytics();
     async function openAnalytics() {
         if (!state.isPremium) {
             showPremiumModal();
@@ -4869,12 +5166,11 @@ Here are my prompts:
             ['Prompt Generator', 'bolt', 'openGenWorkspace', 'generate create task describe ai'],
             ['Prompt from Example', 'content_paste_search', 'openExampleWorkspace', 'reverse engineer output example input infer'],
             ['Prompt Optimizer', 'rocket_launch', 'openOptimizerWorkspace', 'optimize improve score quality'],
-            ['Model Adapter', 'sync_alt', 'openAdapterWorkspace', 'adapt provider convert rewrite openai anthropic gemini openrouter mistral groq deepseek xai cohere perplexity azure'],
-            ['Prompt Simplifier', 'compress', 'openSimplifyWorkspace', 'simplify trim shorten compress debloat reduce cut'],
-            ['Tone & Style Rewriter', 'tune', 'openToneWorkspace', 'tone style rewrite voice register formal casual friendly technical persuasive playful direct concise'],
-            ['Prompt Translator', 'translate', 'openTranslateWorkspace', 'translate language spanish french german portuguese italian japanese chinese korean arabic hindi localize'],
+            ['Rewrite: Shorten a prompt', 'compress', 'openRewriteWorkspace', 'rewrite simplify simplifier trim shorten shorter compress debloat reduce cut fewer words', 'shorten'],
+            ['Rewrite: Change the tone', 'tune', 'openRewriteWorkspace', 'rewrite tone style rewriter voice register formal casual friendly technical persuasive playful direct concise', 'tone'],
+            ['Rewrite: Translate a prompt', 'translate', 'openRewriteWorkspace', 'rewrite translate translator language spanish french german portuguese italian japanese chinese korean arabic hindi russian localize', 'translate'],
+            ['Rewrite: Adapt for another AI', 'sync_alt', 'openRewriteWorkspace', 'rewrite adapt adapter model provider convert openai anthropic gemini openrouter mistral groq deepseek xai cohere perplexity azure', 'adapt'],
             ['Gauntlet Loop', 'shield', 'openGauntletWorkspace', 'gauntlet stress test critic adversarial harsh review rounds pass fail refine'],
-            ['Prompt IDE', 'terminal', 'openPromptIdeWorkspace', 'prompt ide editor power user test critique gauntlet variables tokens run improve iterate'],
             ['Prompt Components', 'extension', 'openComponentsWorkspace', 'blocks drag drop builder frameworks'],
             ['Prompt Forge', 'construction', 'openForgeWorkspace', 'build structured framework rtf costar'],
             ['Prompt Lab', 'biotech', 'openLabWorkspace', 'ab test variants compare experiment'],
@@ -4891,7 +5187,6 @@ Here are my prompts:
             ['Prompt Splicer', 'call_merge', 'openSpliceWorkspace', 'merge combine two prompts'],
             ['Combine Prompts', 'compare_arrows', 'openCombineWorkspace', 'combine merge duplicates two similar prompts into one side by side'],
             ['Agents', 'smart_toy', 'openRolesWorkspace', 'agents roles personas ai'],
-            ['Playground', 'science', 'openPlaygroundWorkspace', 'playground sessions test freeform'],
             ['Taxonomy Studio', 'sell', 'openTaxonomyWorkspace', 'taxonomy domain use case organise tag'],
             ['Version Timeline', 'history', 'openVersionWorkspace', 'version history restore baseline diff'],
             ['Run History', 'manage_history', 'openHistoryWorkspace', 'run history log usage every time used runs list'],
@@ -4899,7 +5194,7 @@ Here are my prompts:
             ['Integrity Check', 'troubleshoot', 'openIntegrityWorkspace', 'integrity check diagnostics database orphaned rows vault folders structural health'],
             ['Credential Vault', 'vpn_key', 'openCredentialsWorkspace', 'credential vault api key keys provider secrets clear stored localstorage'],
         ];
-        return table.map(([label, icon, fn, keywords]) => ({
+        return table.map(([label, icon, fn, keywords, arg]) => ({
             kind: 'workspace',
             icon,
             label,
@@ -4907,7 +5202,7 @@ Here are my prompts:
             keywords: keywords + ' ' + label.toLowerCase() + ' open go workspace',
             action: () => {
                 closeCmdPalette();
-                if (typeof window[fn] === 'function') window[fn]();
+                if (typeof window[fn] === 'function') window[fn](arg);
             }
         }));
     }
@@ -5168,6 +5463,7 @@ Here are my prompts:
     window.PL_toggleFav = toggleFav;
     window.PL_useFromCard = useFromCard;
     window.PL_deletePrompt = deletePromptById;
+    window.PL_ctx = { state, setFilterPill, clearFilterPill };
     window.PL_restoreVersion = restoreVersion;
     window.PL_toggleBulkSelect = toggleBulkSelect;
 
@@ -5179,9 +5475,9 @@ Here are my prompts:
             '#optimizerWorkspace', '#genWorkspace', '#dashboardWorkspace', '#workspacesLauncher', '#fillWorkspace', '#auditWorkspace', '#diffWorkspace',
             '#costWorkspace', '#pulseWorkspace', '#xrayWorkspace', '#spliceWorkspace', '#forkWorkstation',
             '#batchWorkspace', '#boardWorkspace', '#taxonomyWorkspace', '#versionWorkspace', '#backupWorkspace',
-            '#exampleWorkspace', '#adapterWorkspace', '#evalWorkspace', '#compareWorkspace', '#historyWorkspace', '#lockWorkspace', '#integrityWorkspace', '#credentialsWorkspace', '#simplifyWorkspace', '#toneWorkspace', '#translateWorkspace', '#gauntletWorkspace',
+            '#exampleWorkspace', '#rewriteWorkspace', '#evalWorkspace', '#compareWorkspace', '#historyWorkspace', '#lockWorkspace', '#integrityWorkspace', '#credentialsWorkspace', '#gauntletWorkspace',
             '#promptIdeWorkspace', '#promptForkingWorkspace', '#builderProWorkspace',
-            '#promptPackBuilderWorkspace', '#promptWorkflowStudioWorkspace', '#contextPackBuilderWorkspace', '#metaArchitectWorkspace', '#libraryBrowserWorkspace', '#skillFoundryWorkspace',
+            '#promptPackBuilderWorkspace', '#promptWorkflowStudioWorkspace', '#contextPackBuilderWorkspace', '#metaArchitectWorkspace', '#libraryBrowserWorkspace', '#skillFoundryWorkspace', '#settingsWorkspace',
         ].forEach(sel => {
             const el = $(sel);
             if (el && el.classList.contains('open')) el.classList.remove('open');
@@ -5246,10 +5542,6 @@ Here are my prompts:
                 }
                 if (v === 'roles') {
                     window.openRolesWorkspace();
-                    return;
-                }
-                if (v === 'playground') {
-                    window.openPlaygroundWorkspace();
                     return;
                 }
                 if (v === 'forge') {
@@ -5334,7 +5626,7 @@ Here are my prompts:
                     return;
                 }
                 if (v === 'adapter') {
-                    window.openAdapterWorkspace();
+                    window.openRewriteWorkspace('adapt');
                     return;
                 }
                 if (v === 'eval') {
@@ -5362,23 +5654,19 @@ Here are my prompts:
                     return;
                 }
                 if (v === 'simplify') {
-                    window.openSimplifyWorkspace();
+                    window.openRewriteWorkspace('shorten');
                     return;
                 }
                 if (v === 'tone') {
-                    window.openToneWorkspace();
+                    window.openRewriteWorkspace('tone');
                     return;
                 }
                 if (v === 'translate') {
-                    window.openTranslateWorkspace();
+                    window.openRewriteWorkspace('translate');
                     return;
                 }
                 if (v === 'gauntlet') {
                     window.openGauntletWorkspace();
-                    return;
-                }
-                if (v === 'promptide') {
-                    window.openPromptIdeWorkspace();
                     return;
                 }
                 if (v === 'promptforking') {
@@ -5441,23 +5729,65 @@ Here are my prompts:
         $('#smartTagBtn')?.addEventListener('click', runSmartTag);
         $('#cancelPromptBtn')?.addEventListener('click', closePromptModal);
         $('#promptForm')?.addEventListener('submit', handlePromptSubmit);
+        $('#promptForm')?.addEventListener('input', e => clearInvalid(e.target));
         $('#promptModal')?.addEventListener('click', (e) => {
             if (e.target === e.currentTarget) closePromptModal();
         });
         $('#promptContent')?.addEventListener('input', updateEditorPreview);
+        $('#promptTitle')?.addEventListener('input', _peSync);
+        // Workshop stage strip: click to go to a stage; the mark follows where you are working.
+        $('#peStages')?.addEventListener('click', e => {
+            const b = e.target.closest('.pe-stage');
+            if (!b) return;
+            const closeTools = () => { $$('#promptModal .modal-side-panel.open').forEach(x => x.classList.remove('open')); $$('.panel-toggle-btn').forEach(x => x.classList.remove('active')); };
+            const k = b.dataset.stage;
+            _peGo(k);
+            if (k === 'blanks') { if (!$('#promptVarsPanel')?.classList.contains('open')) $('#varsPanelToggleBtn')?.click(); return; }
+            closeTools();
+            if (k === 'build') switchPromptBlockTab('system');
+            const to = { idea: '#promptTitle', build: '#promptContent', file: '#promptFolder' }[k];
+            if (to) $(to)?.focus({ preventScroll: true });
+        });
+        $('#promptForm')?.addEventListener('focusin', e => {
+            const t = e.target;
+            const sec = t.closest('[data-pe-sec]');
+            if (sec) _peStageAt(sec.dataset.peSec);
+        });
+        $('#peDesk')?.addEventListener('scroll', _peSpy, { passive: true });
+        $('.pe-paper')?.addEventListener('click', () => setTimeout(_peSync, 0));
+        $('.pe-paper')?.addEventListener('change', () => setTimeout(_peSync, 0));
+        $('#peAddBlank')?.addEventListener('click', _peInsertBlank);
+        $('#peStarters')?.addEventListener('click', e => {
+            const b = e.target.closest('.pe-starter');
+            if (!b) return;
+            const k = b.dataset.starter;
+            if (k === 'comp') $('#compPanelToggleBtn')?.click();
+            else if (k === 'ctx') $('#ctxPanelToggleBtn')?.click();
+            else _peInsertBlank();
+        });
+        // The Check stage shows the live score.
+        const _scoreEl = $('#scoreTotalNum');
+        if (_scoreEl && window.MutationObserver) new MutationObserver(() => { const v = (_scoreEl.textContent || '').trim(); const c = $('#peStageCheck'); if (c) c.textContent = /^\d/.test(v) ? v : ''; }).observe(_scoreEl, { childList: true, characterData: true, subtree: true });
+        $('#promptModal')?.addEventListener('click', e => {
+            const t = e.target.closest('.pcw-block-tile, .pcw-fw-tile, .ctx-panel-block');
+            if (t && t.closest('.modal-side-panel')) _peGhost(t);
+        }, true);
+        // Blank chips open the blanks panel; Ctrl+Enter saves; Esc closes the open panel first, then the editor.
+        $('#peVarChips')?.addEventListener('click', e => {
+            if (!e.target.closest('.pe-chip')) return;
+            if (!$('#promptVarsPanel')?.classList.contains('open')) $('#varsPanelToggleBtn')?.click();
+        });
+        $('#promptModal')?.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#promptForm')?.requestSubmit(); return; }
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            if (e.target.closest && e.target.closest('#tagsTagInput')) return;
+            const open = $('#promptModal .modal-side-panel.open');
+            if (open) { e.preventDefault(); e.stopPropagation(); const b = $$('.panel-toggle-btn.active')[0]; open.classList.remove('open'); $$('.panel-toggle-btn').forEach(x => x.classList.remove('active')); b && b.focus(); return; }
+            closePromptModal();
+        });
         $('#promptContent')?.addEventListener('input', () => updatePromptScore($('#promptContent')?.value || ''));
         $('#promptContent')?.addEventListener('input', () => updateTokenCounter($('#promptContent')?.value || ''));
         $('#insertVaultTemplateBtn')?.addEventListener('click', insertVaultPromptTemplate);
-
-        $$('.editor-tab').forEach(t => {
-            t.addEventListener('click', () => {
-                if (t.classList.contains('premium-locked') && !state.isPremium) {
-                    showPremiumModal();
-                    return;
-                }
-                switchEditorTab(t.dataset.pane);
-            });
-        });
 
         bindColourSwatches();
 
@@ -5476,7 +5806,15 @@ Here are my prompts:
         $('#panelDeleteBtn')?.addEventListener('click', () => state.detailId && deletePromptById(state.detailId));
         $('#panelDuplicateBtn')?.addEventListener('click', () => state.detailId && duplicatePrompt(state.detailId));
         $('#copyToClipboardBtn')?.addEventListener('click', handleCopyWithVariables);
-        $('#varCopyFilledBtn')?.addEventListener('click', handleCopyWithVariables);
+        _initPanelMore();
+        // Bring a dice, deck or drum field fully into view above the Result bar when it is used
+        $('#variableFields')?.addEventListener('click', function(e) {
+            if (!e.target.closest('[data-vdgo], [data-vcdraw], [data-vrgo], .var-field-label')) return;
+            const f = e.target.closest('.var-field');
+            if (!f || !f.querySelector('.pl-r3d')) return;
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            setTimeout(function() { f.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' }); }, 60);
+        });
         $('#footerExportBtn')?.addEventListener('click', handleSinglePromptExport);
         $('#footerMdBtn')?.addEventListener('click', () => {
             if (!state.isPremium) {
@@ -5568,15 +5906,17 @@ Here are my prompts:
 
         $('#sortSelect')?.addEventListener('change', (e) => {
             state.sortBy = e.target.value;
-            renderPrompts();
+            if (window.PL_LW) window.PL_LW.vt(renderPrompts); else renderPrompts();
         });
 
+        $$('#viewToggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.viewMode));
         $$('#viewToggle button').forEach(btn => {
             btn.addEventListener('click', () => {
+                if (btn.dataset.mode === state.viewMode) return;
                 $$('#viewToggle button').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                state.viewMode = btn.dataset.mode;
-                renderPrompts();
+                const go = () => { state.viewMode = btn.dataset.mode; try { localStorage.setItem('pl.libMode', state.viewMode); } catch (e) {} renderPrompts(); };
+                if (window.PL_LW) window.PL_LW.vt(go); else go();
             });
         });
 
@@ -5699,21 +6039,6 @@ Here are my prompts:
         $('#addUserMsgBtn')?.addEventListener('click', () => addChatTurnWithRole('user'));
         $('#addAssistantMsgBtn')?.addEventListener('click', () => addChatTurnWithRole('assistant'));
 
-        $('#licenceBtn')?.addEventListener('click', () => {
-            // Already licensed: open the real licence widget (key/status/unsave),
-            // not the "buy/enter a key" upsell modal — that's confusing for a
-            // user who's already Pro.
-            if (state.isPremium) {
-                const widgetBody = $('#licenceWidgetBody');
-                const widgetHeader = $('#licenceWidgetHeader');
-                if (widgetBody && widgetBody.classList.contains('collapsed')) {
-                    widgetHeader?.click();
-                }
-                $('#licenceStatus')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-            }
-            showPremiumModal();
-        });
         $('#closePremiumModal')?.addEventListener('click', closePremiumModal);
         $('#premiumModal')?.addEventListener('click', (e) => {
             if (e.target === e.currentTarget) closePremiumModal();
@@ -6772,9 +7097,8 @@ Here are my prompts:
     }
 
     function initConfigPanel() {
-        const toggleBtn = $('#configToggleBtn');
         const panel = $('#configPanel');
-        if (!toggleBtn || !panel) return;
+        if (!panel) return;
 
         // Sync API keys with the DB file. The DB copy is durable; localStorage is
         // the working copy callAI reads. Existing localStorage-only keys migrate up.
@@ -6842,18 +7166,9 @@ Here are my prompts:
             }
         })();
 
-        // Toggle open/close
-        toggleBtn.addEventListener('click', () => {
-            const open = panel.classList.toggle('open');
-            toggleBtn.classList.toggle('active', open);
-            if (open) loadConfigSettings();
-        });
-
-        // Close button inside panel
-        const closeBtn = $('#configCloseBtn');
-        if (closeBtn) closeBtn.addEventListener('click', () => {
-            panel.classList.remove('open');
-            toggleBtn.classList.remove('active');
+        // Settings shows this section: load the saved values into it
+        document.addEventListener('pl:settings-section', e => {
+            if (e.detail === 'ai') loadConfigSettings();
         });
 
         // Provider tab switching (delegated so dynamically-added tabs work too)
@@ -7037,13 +7352,6 @@ Here are my prompts:
                 }
             });
         }
-
-        // Close when clicking outside
-        document.addEventListener('click', e => {
-            if (!panel.contains(e.target) && e.target !== toggleBtn) {
-                panel.classList.remove('open');
-            }
-        });
     }
 
     // Built-in model shortlists. "Refresh list" swaps in whatever the provider offers today, so retired models drop out.
@@ -8577,9 +8885,68 @@ Must avoid: [Anything sensitive or previously declined]`
         },
     ];
 
+    // ── Snippets live in the Context Bank ────────────────────────────────────────
+    // Old store: pl_snippets. It is copied in once and left in place as a safety copy.
+    const SNIP_CATS = ['Signatures', 'Disclaimers', 'Boilerplate', 'Greetings', 'Closings'];
+    const SNIP_TEMPLATES = [{
+            category: 'Signatures',
+            title: 'Standard Email Sign-off',
+            content: 'Best regards,\n[Your name]\n[Your title]'
+        },
+        {
+            category: 'Disclaimers',
+            title: 'AI-Generated Content Notice',
+            content: 'This content was drafted with AI assistance and reviewed by a human before publishing.'
+        },
+        {
+            category: 'Greetings',
+            title: 'Warm Opening Line',
+            content: 'Hope this finds you well — appreciate you taking the time to read this.'
+        },
+        {
+            category: 'Closings',
+            title: 'Call-to-Action Closer',
+            content: "Let me know if you'd like to take this further — happy to jump on a call this week."
+        },
+        {
+            category: 'Boilerplate',
+            title: 'Confidentiality Notice',
+            content: 'This message is intended only for the addressee and may contain confidential information. If received in error, please delete and notify the sender.'
+        },
+        {
+            category: 'Other',
+            title: 'Placeholder Bracket Reminder',
+            content: '[Replace this bracketed text with your specific detail before sending.]'
+        },
+    ];
+
+    function _ctxMergeSnippets() {
+        const mark = 'ctx_snips_merged';
+        if (_ctxCopyUnread || localStorage.getItem('pl_' + mark) || (window.PL_prefs && window.PL_prefs.get(mark))) return;
+        _ctxLoad();
+        if (!_ctxBlocks.some(b => b.from === 'snippet')) {
+            let old = null;
+            try { old = JSON.parse(localStorage.getItem('pl_snippets')); } catch { old = null; }
+            const key = b => (b.title || '').trim() + '\u0001' + (b.content || '').trim();
+            const have = new Set(_ctxBlocks.map(key));
+            const add = (Array.isArray(old) ? old : SNIP_TEMPLATES).filter(s => s && !have.has(key(s))).map((s, i) => ({
+                id: 'snip_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+                title: s.title || 'Untitled',
+                category: s.category || 'Other',
+                content: s.content || '',
+                created: s.created || new Date().toISOString(),
+                from: 'snippet'
+            }));
+            if (add.length) { _ctxBlocks = _ctxBlocks.concat(add); _ctxSave(); }
+        }
+        localStorage.setItem('pl_' + mark, '1');
+        if (window.PL_prefs) window.PL_prefs.set(mark, '1');
+    }
+
     function _ctxSeedTemplates() {
         const seeded = localStorage.getItem('pl_ctx_seeded');
-        if (seeded || _ctxCopyUnread) return;
+        if (_ctxCopyUnread) return;
+        if (seeded) { _ctxMergeSnippets(); return; }
         // Keep blocks added from the side panel before the first visit.
         _ctxLoad();
         _ctxBlocks = _ctxBlocks.concat(CTX_TEMPLATES.map((t, i) => ({
@@ -8591,12 +8958,13 @@ Must avoid: [Anything sensitive or previously declined]`
         })));
         _ctxSave();
         localStorage.setItem('pl_ctx_seeded', '1');
+        _ctxMergeSnippets();
     }
 
 
 
     // ── Categories, sort and wrap ────────────────────────────────────────────────
-    const CTX_CAT_ORDER = ['Persona', 'Company', 'Audience', 'Product', 'Style', 'Writing', 'Business', 'Marketing', 'Coding', 'Meta', 'Other'];
+    const CTX_CAT_ORDER = ['Persona', 'Company', 'Audience', 'Product', 'Style', 'Writing', 'Business', 'Marketing', 'Coding', 'Meta', ...SNIP_CATS, 'Other'];
     const CTX_WRAP_KEY = 'pl_ctx_wrap';
     const CTX_NEW_CAT = '__new';
     let _ctxSort = 'recent';
@@ -8687,6 +9055,8 @@ Must avoid: [Anything sensitive or previously declined]`
 
     function _ctxWrapText(block) {
         const body = (block.content || '').trim();
+        // A snippet goes in exactly as written, never with a heading round it.
+        if (block.from === 'snippet' || SNIP_CATS.includes(_ctxCat(block))) return block.content || '';
         const title = (block.title || 'Untitled').trim();
         const style = _ctxWrapStyle();
         const open = _ctxWrapOpen(title, style);
@@ -9363,7 +9733,7 @@ Must avoid: [Anything sensitive or previously declined]`
        ============================================================================ */
 
     function _panelOpen(panelId, btnId) {
-        ['#promptCtxPanel', '#promptComponentsPanel', '#promptSnippetsPanel', '#promptVarsPanel'].forEach(sel => {
+        ['#promptCtxPanel', '#promptComponentsPanel', '#promptVarsPanel'].forEach(sel => {
             const el = $(sel);
             if (el) el.classList.remove('open');
         });
@@ -9371,7 +9741,8 @@ Must avoid: [Anything sensitive or previously declined]`
         $(panelId)?.classList.add('open');
         $(btnId)?.classList.add('active');
         if (panelId === '#promptCtxPanel') _ctxPanelRefresh();
-        if (panelId === '#promptSnippetsPanel') _snipPanelRefresh();
+        const find = { '#promptCtxPanel': '#ctxPanelSearch', '#promptComponentsPanel': '#compPanelSearch' }[panelId];
+        if (find) setTimeout(() => $(find)?.focus({ preventScroll: true }), 180);
     }
 
     function _panelClose(panelId, btnId) {
@@ -9422,7 +9793,7 @@ Must avoid: [Anything sensitive or previously declined]`
         const ta = $('#promptContent');
         if (!block || !ta) return;
         _ctxInsertAt(ta, _ctxWrapText(block));
-        toast('Context block inserted', 'success');
+        toast('Inserted', 'success');
     }
 
     // ── Shared Context Bank picker: a floating list any workspace can open to drop a block into its text ─────────
@@ -9573,14 +9944,6 @@ Must avoid: [Anything sensitive or previously declined]`
             }
         });
 
-        // Snippets panel toggle
-        $('#snipPanelToggleBtn')?.addEventListener('click', () => {
-            if ($('#promptSnippetsPanel')?.classList.contains('open'))
-                _panelClose('#promptSnippetsPanel', '#snipPanelToggleBtn');
-            else
-                _panelOpen('#promptSnippetsPanel', '#snipPanelToggleBtn');
-        });
-
         // Variables panel toggle
         $('#varsPanelToggleBtn')?.addEventListener('click', () => {
             if ($('#promptVarsPanel')?.classList.contains('open'))
@@ -9593,7 +9956,6 @@ Must avoid: [Anything sensitive or previously declined]`
         $('#closeVarsPanel')?.addEventListener('click', () => _panelClose('#promptVarsPanel', '#varsPanelToggleBtn'));
         $('#closeCtxPanel')?.addEventListener('click', () => _panelClose('#promptCtxPanel', '#ctxPanelToggleBtn'));
         $('#closeCompPanel')?.addEventListener('click', () => _panelClose('#promptComponentsPanel', '#compPanelToggleBtn'));
-        $('#closeSnipPanel')?.addEventListener('click', () => _panelClose('#promptSnippetsPanel', '#snipPanelToggleBtn'));
 
         // Context panel search + category filter
         $('#ctxPanelSearch')?.addEventListener('input', _ctxPanelRefresh);
@@ -9619,19 +9981,6 @@ Must avoid: [Anything sensitive or previously declined]`
                 ctxPanelPick(e);
             }
         });
-
-        // Snippets panel search + category filter
-        $('#snipPanelSearch')?.addEventListener('input', _snipPanelRefresh);
-
-        $$('#snipPanelCats .chip[data-cpf]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                $$('#snipPanelCats .chip').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                _snipPanelRefresh();
-            });
-        });
-
-        $('#snipPanelSaveBtn')?.addEventListener('click', _snipPanelSaveNew);
 
         // Components panel search
         $('#compPanelSearch')?.addEventListener('input', _compPanelRender);
@@ -9666,6 +10015,9 @@ Must avoid: [Anything sensitive or previously declined]`
                 grouped[catId].push(b);
             });
 
+            var _pcwShown = body._pcwShown || (body._pcwShown = {});
+            var idxOf = new Map();
+            blocks.forEach(function(b, i) { idxOf.set(b, i); });
             var html = '';
 
             if (!filtered.length) {
@@ -9697,13 +10049,15 @@ Must avoid: [Anything sensitive or previously declined]`
                         '<span class="cp-cat-count">' + entries.length + '</span>' +
                         '</div>' +
                         '<div class="cp-tile-grid">' +
-                        entries.map(function(b) {
-                            var idx = blocks.indexOf(b);
+                        entries.slice(0, query || _pcwShown[cat.id] ? entries.length : 48).map(function(b) {
+                            var idx = idxOf.get(b);
                             return '<div class="pcw-block-tile" data-comp-idx="' + idx + '" title="' + escapeAttr(b.label) + '">' +
                                 '<span class="material-symbols-outlined">' + escapeHtml(b.icon) + '</span>' +
                                 '<span class="pcw-block-tile-label">' + escapeHtml(b.label) + '</span>' +
                                 '</div>';
                         }).join('') +
+                        (!query && !_pcwShown[cat.id] && entries.length > 48 ?
+                            '<button type="button" class="cp-more" data-more-cat="' + escapeAttr(cat.id) + '">Show all ' + entries.length + '</button>' : '') +
                         '</div>' +
                         '</div>';
                 });
@@ -9733,33 +10087,34 @@ Must avoid: [Anything sensitive or previously declined]`
 
             body.innerHTML = html;
 
-            // Wire block tile clicks
-            body.querySelectorAll('[data-comp-idx]').forEach(function(tile) {
-                tile.addEventListener('click', function() {
-                    var block = blocks[parseInt(tile.dataset.compIdx, 10)];
-                    if (!block || !ta) return;
-                    var ins = (ta.value.trim() ? '\n\n' : '') + block.text;
-                    var pos = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-                    ta.value = ta.value.slice(0, pos) + ins + ta.value.slice(pos);
-                    ta.selectionStart = ta.selectionEnd = pos + ins.length;
-                    ta.dispatchEvent(new Event('input'));
-                    toast(block.label + ' added', 'success');
+            // One delegated listener for block and framework tiles
+            body._pcwBlocks = blocks;
+            body._pcwFw = frameworks;
+            if (!body._pcwWired) {
+                body._pcwWired = true;
+                body.addEventListener('click', function(e) {
+                    var ta2 = $('#promptContent');
+                    var more = e.target.closest('[data-more-cat]');
+                    if (more) { body._pcwShown[more.dataset.moreCat] = true; _compPanelRender(); return; }
+                    var tile = e.target.closest('[data-comp-idx], [data-fw-idx]');
+                    if (!tile || !ta2) return;
+                    var item, label;
+                    if (tile.dataset.compIdx != null) {
+                        item = body._pcwBlocks[parseInt(tile.dataset.compIdx, 10)];
+                        label = item && item.label + ' added';
+                    } else {
+                        item = body._pcwFw[parseInt(tile.dataset.fwIdx, 10)];
+                        label = item && item.badge + ' framework added';
+                    }
+                    if (!item) return;
+                    var ins = (ta2.value.trim() ? '\n\n' : '') + item.text;
+                    var pos = ta2.selectionStart != null ? ta2.selectionStart : ta2.value.length;
+                    ta2.value = ta2.value.slice(0, pos) + ins + ta2.value.slice(pos);
+                    ta2.selectionStart = ta2.selectionEnd = pos + ins.length;
+                    ta2.dispatchEvent(new Event('input'));
+                    toast(label, 'success');
                 });
-            });
-
-            // Wire framework tile clicks
-            body.querySelectorAll('[data-fw-idx]').forEach(function(tile) {
-                tile.addEventListener('click', function() {
-                    var fw = frameworks[parseInt(tile.dataset.fwIdx, 10)];
-                    if (!fw || !ta) return;
-                    var ins = (ta.value.trim() ? '\n\n' : '') + fw.text;
-                    var pos = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-                    ta.value = ta.value.slice(0, pos) + ins + ta.value.slice(pos);
-                    ta.selectionStart = ta.selectionEnd = pos + ins.length;
-                    ta.dispatchEvent(new Event('input'));
-                    toast(fw.badge + ' framework added', 'success');
-                });
-            });
+            }
         }
 
         // Close panels when prompt modal closes
@@ -9768,7 +10123,6 @@ Must avoid: [Anything sensitive or previously declined]`
             window.closePromptModal = function() {
                 _panelClose('#promptCtxPanel', '#ctxPanelToggleBtn');
                 _panelClose('#promptComponentsPanel', '#compPanelToggleBtn');
-                _panelClose('#promptSnippetsPanel', '#snipPanelToggleBtn');
                 _panelClose('#promptVarsPanel', '#varsPanelToggleBtn');
                 origClose();
             };
@@ -13071,6 +13425,7 @@ Must avoid: [Anything sensitive or previously declined]`
             _pcwSaveDraft();
             _pcwUpdatePreview();
             _pcwUpdateStats();
+            if (window.PL_pcwSimpleRefresh) window.PL_pcwSimpleRefresh();
         }
 
         /* ---- Add block to canvas ---- */
@@ -13178,6 +13533,35 @@ Must avoid: [Anything sensitive or previously declined]`
                 toast('Could not save: ' + (err.message || 'unknown error'), 'error');
             }
         }
+
+        /* ---- Bridge for the simple view (components-simple.js) ---- */
+        window.PL_pcw = {
+            blocks: function() { return _canvasBlocks; },
+            ordered: function() { return _pcwOrdered(); },
+            all: function() { return BLOCKS; },
+            fws: function() { return FRAMEWORKS; },
+            cats: function() { return CATEGORIES; },
+            render: renderCanvas,
+            fit: _pcwFitView,
+            assemble: assemblePrompt,
+            toast: toast,
+            folders: function() { return state.folders || []; },
+            touch: function() { _pcwSaveDraft(); _pcwUpdatePreview(); _pcwUpdateStats(); },
+            add: function(label, text, cat) {
+                var y = 60;
+                _canvasBlocks.forEach(function(b) { if (typeof b.y === 'number' && b.y + 240 > y) y = b.y + 240; });
+                addBlock(label, text, cat, { x: 60, y: y });
+            },
+            addFramework: addFramework,
+            clear: function() { _canvasBlocks = []; renderCanvas(); },
+            save: async function(o) {
+                var text = assemblePrompt();
+                if (o.convert) text = text.replace(/(?<!\[)\[([^\[\]\n]{1,60})\](?!\])/g, '{{$1}}');
+                await api('/prompts', { method: 'POST', body: { title: o.title, content: text, description: 'Built with Prompt Components', tags: o.tags || '', categories: '', folder_id: o.folder || null } });
+                loadAll();
+                return true;
+            }
+        };
 
         /* ---- Wire drop zone for palette drags ---- */
         function wireDropZone() {
@@ -15901,6 +16285,7 @@ Must avoid: [Anything sensitive or previously declined]`
     let _pulseFilter = 'all';
     let _pulseIndex = 0;
     let _pulseResolved = 0;
+    let _pulseMode = 'bulk';
 
     // Swipe deck: right keeps, left adds the Archive category, delete waits in a marked pile until confirmed
     const PULSE_ARCHIVE = 'Archive';
@@ -16016,10 +16401,51 @@ Must avoid: [Anything sensitive or previously declined]`
         if (resolvedEl) resolvedEl.textContent = _pulseResolved + ' resolved this session';
     }
 
+    // Two ways to tidy: bulk (the Clean up screen mounted inside this workspace, static/cleanup.js) or card by card (the swipe deck)
+    function _pulseSetMode(mode, view) {
+        const ws = $('#pulseWorkspace');
+        const wrap = ws && ws.querySelector('.pulse-wrap');
+        if (!wrap) return;
+        if (mode === 'bulk' && !window.PL_mountCleanup) mode = 'cards';
+        _pulseMode = mode;
+        wrap.dataset.mode = mode;
+        ws.querySelectorAll('[data-pulse-mode]').forEach(b => {
+            const on = b.dataset.pulseMode === mode;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (mode === 'bulk') {
+            _pulseDeckDrop();
+            window.PL_mountCleanup($('#pulseBulkHost'), view || 'overview');
+        } else {
+            if (window.PL_unmountCleanup) window.PL_unmountCleanup();
+            _pulseRenderStack();
+        }
+    }
+
+    // Group fixes: each button jumps to the matching bulk list (static/cleanup.js) with suggestions, a preview and undo
+    function _pulseRenderBulk(issues) {
+        const el = $('#pulseBulk');
+        if (!el) return;
+        if (!window.PL_openCleanup) { el.hidden = true; return; }
+        el.hidden = false;
+        const rows = [
+            ['overview', 'delete_sweep', '', 'Copies, unused and unfinished', 'Delete what is safe'],
+            ['sort', 'category', issues.uncategorised.length, 'have no category', 'Suggest categories'],
+            ['tags', 'label_important', issues.untagged.length, 'have no tags', 'Suggest tags'],
+            ['desc', 'description', issues.undescribed.length, 'have no description', 'Fill descriptions'],
+            ['stale', 'history', issues.stale.length, 'not changed for 90 days', 'Review together'],
+        ].filter(r => r[2] > 0 || r[0] === 'overview');
+        el.innerHTML = '<div class="pulse-bulk-title">Fix many at once</div><div class="pulse-bulk-row">' + rows.map(r =>
+            '<button type="button" class="pulse-bulk-btn" data-pulse-bulk="' + r[0] + '"><span class="material-symbols-outlined" aria-hidden="true">' + r[1] + '</span>' +
+            '<span class="pulse-bulk-text"><span>' + (r[2] !== '' ? '<b>' + r[2] + '</b> ' : '') + r[3] + '</span><small>' + r[4] + '</small></span></button>').join('') + '</div>';
+    }
+
     function _pulseRenderRail() {
         const rail = $('#pulseRail');
         if (!rail || !_pulseData) return;
         const issues = _pulseLiveIssues();
+        _pulseRenderBulk(issues);
         rail.innerHTML = PULSE_FILTERS.map(f => {
             const count = f.key === 'all' ? _pulseAllQueue(issues).length : issues[f.key].length;
             return '<button type="button" class="pulse-chip' + (f.key === _pulseFilter ? ' active' : '') + '" data-pulse-filter="' + f.key + '">' +
@@ -16062,7 +16488,7 @@ Must avoid: [Anything sensitive or previously declined]`
 
     function _pulseRenderStack() {
         const stack = $('#pulseStack');
-        if (!stack || !_pulseData) return;
+        if (!stack || !_pulseData || _pulseMode === 'bulk') return;
         const issues = _pulseLiveIssues();
 
         if (_pulseFilter === 'duplicates') {
@@ -16393,6 +16819,7 @@ Must avoid: [Anything sensitive or previously declined]`
         $$('.nav-item[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === 'pulse'));
         _pulseLoadDeck();
         _pulseScan();
+        _pulseSetMode('bulk');
     };
 
     async function closePulseWorkspace() {
@@ -16402,6 +16829,7 @@ Must avoid: [Anything sensitive or previously declined]`
             _pulsePendingDel.clear();
         }
         _pulseDeckDrop();
+        if (window.PL_unmountCleanup) window.PL_unmountCleanup();
         $('#pulseWorkspace')?.classList.remove('open');
         document.body.style.overflow = '';
         $$('.nav-item[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === 'library'));
@@ -16413,6 +16841,18 @@ Must avoid: [Anything sensitive or previously declined]`
         if (!ws) return;
         $('#closePulseBtn')?.addEventListener('click', closePulseWorkspace);
         $('#pulseRescanBtn')?.addEventListener('click', _pulseScan);
+        $('#pulseBulk')?.addEventListener('click', e => {
+            const b = e.target.closest('[data-pulse-bulk]');
+            if (b) _pulseSetMode('bulk', b.dataset.pulseBulk);
+        });
+        $('#pulseMode')?.addEventListener('click', e => {
+            const b = e.target.closest('[data-pulse-mode]');
+            if (b && b.dataset.pulseMode !== _pulseMode) _pulseSetMode(b.dataset.pulseMode);
+        });
+        // Clean up changes the library, so rescan while the organiser is open
+        window.addEventListener('pl:library-changed', () => {
+            if (ws.classList.contains('open')) _pulseScan();
+        });
         // Combine duplicates (combine-prompts.js) changes the library, so rescan while the organiser is open
         window.addEventListener('pl:prompts-combined', () => {
             if (ws.classList.contains('open')) _pulseScan();
@@ -17683,156 +18123,6 @@ Must avoid: [Anything sensitive or previously declined]`
             else closeBoardWorkspace();
         });
     }
-    /* ============================================================================
-       SNIPPETS STORE
-       Powers the prompt-editor side panel (search, insert-at-cursor, Quick-add).
-       The standalone Snippets workspace was replaced by Quick Fill (2026-07).
-       ls key: pl_snippets  →  [{id, title, category, content, created}]
-       ============================================================================ */
-
-    const SNIP_LS_KEY = 'pl_snippets';
-    let _snipBlocks = [];
-
-    function _snipLoad() {
-        try {
-            _snipBlocks = JSON.parse(localStorage.getItem(SNIP_LS_KEY) || '[]');
-        } catch {
-            _snipBlocks = [];
-        }
-    }
-
-    function _snipSave() {
-        localStorage.setItem(SNIP_LS_KEY, JSON.stringify(_snipBlocks));
-    }
-
-    function _snipUID() {
-        return 'snip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-    }
-
-    // ── Starter templates ────────────────────────────────────────────────────────
-    const SNIP_TEMPLATES = [{
-            category: 'Signatures',
-            title: 'Standard Email Sign-off',
-            content: 'Best regards,\n[Your name]\n[Your title]'
-        },
-        {
-            category: 'Disclaimers',
-            title: 'AI-Generated Content Notice',
-            content: 'This content was drafted with AI assistance and reviewed by a human before publishing.'
-        },
-        {
-            category: 'Greetings',
-            title: 'Warm Opening Line',
-            content: 'Hope this finds you well — appreciate you taking the time to read this.'
-        },
-        {
-            category: 'Closings',
-            title: 'Call-to-Action Closer',
-            content: "Let me know if you'd like to take this further — happy to jump on a call this week."
-        },
-        {
-            category: 'Boilerplate',
-            title: 'Confidentiality Notice',
-            content: 'This message is intended only for the addressee and may contain confidential information. If received in error, please delete and notify the sender.'
-        },
-        {
-            category: 'Other',
-            title: 'Placeholder Bracket Reminder',
-            content: '[Replace this bracketed text with your specific detail before sending.]'
-        },
-    ];
-
-    function _snipSeedTemplates() {
-        const seeded = localStorage.getItem('pl_snip_seeded');
-        if (seeded) return;
-        _snipBlocks = SNIP_TEMPLATES.map((t, i) => ({
-            id: 'tpl_' + i + '_' + Math.random().toString(36).slice(2, 6),
-            title: t.title,
-            category: t.category,
-            content: t.content,
-            created: new Date().toISOString(),
-        }));
-        _snipSave();
-        localStorage.setItem('pl_snip_seeded', '1');
-    }
-
-    // ── Modal side panel: insert snippet at cursor ──────────────────────────────
-    function _snipPanelRefresh() {
-        const list = $('#snipPanelList');
-        if (!list) return;
-        _snipSeedTemplates();
-        _snipLoad();
-        const query = ($('#snipPanelSearch')?.value || '').toLowerCase();
-        const catBtn = document.querySelector('#snipPanelCats .chip.active');
-        const cat = catBtn?.dataset?.cpf || 'all';
-
-        let blocks = _snipBlocks;
-        if (cat !== 'all') blocks = blocks.filter(b => b.category === cat);
-        if (query) blocks = blocks.filter(b =>
-            (b.title || '').toLowerCase().includes(query) ||
-            (b.content || '').toLowerCase().includes(query));
-
-        if (!blocks.length) {
-            list.innerHTML = '<div style="color:var(--ink-3);font-size:var(--fs-sm);padding:var(--sp-3);text-align:center;">No snippets found.<br>Use Quick-add below to create one.</div>';
-            return;
-        }
-
-        list.innerHTML = blocks.map(b =>
-            '<div class="ctx-panel-item" data-spid="' + escapeAttr(b.id) + '" ' +
-            'style="padding:8px var(--sp-3);cursor:pointer;border-bottom:1px solid var(--border,#374151);">' +
-            '<div style="font-size:var(--fs-sm);font-weight:600;">' + escapeHtml(b.title) + '</div>' +
-            '<div style="font-size:11px;color:var(--ink-3);">' + escapeHtml(b.category || 'Other') + '</div>' +
-            '</div>'
-        ).join('');
-
-        list.querySelectorAll('[data-spid]').forEach(item => {
-            item.addEventListener('click', () => {
-                const block = _snipBlocks.find(b => b.id === item.dataset.spid);
-                if (!block) return;
-                const ta = $('#promptContent');
-                if (ta) {
-                    const ins = block.content || '';
-                    const pos = ta.selectionStart ?? ta.value.length;
-                    ta.value = ta.value.slice(0, pos) + ins + ta.value.slice(pos);
-                    ta.selectionStart = ta.selectionEnd = pos + ins.length;
-                    ta.dispatchEvent(new Event('input'));
-                }
-                toast('Snippet inserted', 'success');
-            });
-        });
-    }
-
-    function _snipPanelSaveNew() {
-        const title = ($('#snipPanelNewTitle')?.value || '').trim();
-        const category = $('#snipPanelNewCat')?.value || 'Other';
-        const content = ($('#snipPanelNewContent')?.value || '').trim();
-        if (!title) {
-            toast('Give the snippet a title', 'warning');
-            return;
-        }
-        if (!content) {
-            toast('Add content to the snippet', 'warning');
-            return;
-        }
-        _snipLoad();
-        _snipBlocks.unshift({
-            id: _snipUID(),
-            title,
-            category,
-            content,
-            created: new Date().toISOString()
-        });
-        _snipSave();
-        if ($('#snipPanelNewTitle')) $('#snipPanelNewTitle').value = '';
-        if ($('#snipPanelNewContent')) $('#snipPanelNewContent').value = '';
-        const details = $('#snipPanelAddDetails');
-        if (details) details.open = false;
-        _snipPanelRefresh();
-        toast('Snippet saved', 'success');
-    }
-
-
-
     // Mask a licence key for display: keep the first 8 and last 4 chars.
     function _maskLicenceKey(k) {
         if (!k) return '';
@@ -17971,33 +18261,6 @@ Must avoid: [Anything sensitive or previously declined]`
                 } finally {
                     unsaveBtn.disabled = false;
                 }
-            });
-        }
-
-        const widgetHeader = $('#licenceWidgetHeader');
-        const widgetToggle = $('#licenceWidgetToggle');
-        const widgetBody = $('#licenceWidgetBody');
-        if (widgetHeader && widgetBody) {
-            const applyCollapsed = (collapsed) => {
-                widgetBody.classList.toggle('collapsed', collapsed);
-                widgetHeader.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                if (widgetToggle) {
-                    const chev = widgetToggle.querySelector('.chev');
-                    if (chev) chev.style.transform = collapsed ? 'rotate(-90deg)' : '';
-                }
-            };
-            let collapsed = false;
-            try {
-                collapsed = localStorage.getItem('pl_licenceWidgetCollapsed') === '1';
-            } catch (e) {}
-            applyCollapsed(collapsed);
-            widgetHeader.addEventListener('click', (e) => {
-                if (e.target.closest('#settingsLicenceKeyInput')) return;
-                collapsed = !widgetBody.classList.contains('collapsed');
-                applyCollapsed(collapsed);
-                try {
-                    localStorage.setItem('pl_licenceWidgetCollapsed', collapsed ? '1' : '0');
-                } catch (e) {}
             });
         }
 
@@ -18503,19 +18766,7 @@ Must avoid: [Anything sensitive or previously declined]`
         });
     }
 
-    /* ============================================================================
-       WORKSPACE: Model Adapter
-       data-view="adapter" | openAdapterWorkspace() | initAdapterWorkspace()
-       Rewrites a prompt to suit a different AI provider's conventions, using
-       the same fixed provider list as Settings' config-provider-tabs. Pure
-       client-side (callAI + existing POST /api/prompts), no schema changes.
-       ============================================================================ */
-
-    const _maState = {
-        lastOutput: '',
-        lastChanges: ''
-    };
-
+    // Provider names, shared by Model Compare and the Rewrite workspace (which keeps its own copy).
     const MA_PROVIDER_LABELS = {
         openai: 'OpenAI',
         anthropic: 'Anthropic',
@@ -18533,658 +18784,6 @@ Must avoid: [Anything sensitive or previously declined]`
         together_ai: 'Together AI',
         fireworks_ai: 'Fireworks AI'
     };
-
-    const MA_PROVIDER_GUIDANCE = {
-        openai: 'OpenAI models respond best to clear system/user role separation, explicit step-by-step instructions, and delimiter-fenced sections (e.g. triple quotes or markdown headers) separating context from task.',
-        anthropic: 'Anthropic (Claude) models respond well to XML-tag structuring (e.g. <context>, <task>, <format>) and benefit from explicit reasoning space (e.g. a <thinking> section) before the final answer.',
-        gemini: 'Gemini models respond well to very explicit, numbered step lists and unambiguous formatting instructions rather than implied structure.',
-        openrouter: 'Open Router routes to many different underlying models, so behaviour varies by model — favour explicit output-format constraints and self-contained instructions rather than relying on any one model\'s quirks.',
-        mistral: 'Mistral models respond well to concise, direct instructions with explicit formatting constraints and minimal ambiguity.',
-        groq: 'Groq-hosted open models benefit from explicit output-format constraints and simple, unambiguous phrasing since behaviour varies by underlying model.',
-        deepseek: 'DeepSeek models respond well to explicit step-by-step reasoning instructions and a clear separation between context and task.',
-        xai: 'xAI (Grok) models respond well to direct, conversational instructions with explicit constraints on tone and format.',
-        cohere: 'Cohere models respond well to clearly labelled sections (preamble, task, format) and explicit output constraints.',
-        perplexity: 'Perplexity models are tuned for research/search-grounded answers — favour explicit instructions to cite sources and keep the query separate from formatting requirements.',
-        azure_openai: 'Azure OpenAI runs OpenAI models, so favour the same conventions: clear system/user role separation, explicit step-by-step instructions, and delimiter-fenced sections.',
-        meta_llama: 'Meta Llama models respond well to clearly delimited sections, explicit output-format constraints, and simple direct phrasing over implied context.',
-        amazon_bedrock: 'Amazon Bedrock hosts multiple underlying model families, so behaviour varies by model — favour explicit, self-contained instructions and clear output-format constraints rather than relying on any single model family’s quirks.',
-        together_ai: 'Together AI hosts many open models, so behaviour varies by model — favour explicit output-format constraints and simple, unambiguous phrasing.',
-        fireworks_ai: 'Fireworks AI hosts many open models optimised for speed, so favour concise, direct instructions with explicit output-format constraints.'
-    };
-
-    window.openAdapterWorkspace = function() {
-        if (!state.isPremium) {
-            showPremiumModal();
-            return;
-        }
-        $('#adapterWorkspace')?.classList.add('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'adapter'));
-        setTimeout(() => $('#maPromptInput')?.focus(), 80);
-    };
-
-    function closeAdapterWorkspace() {
-        $('#adapterWorkspace')?.classList.remove('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'library'));
-    }
-
-    async function _maRun() {
-        const prompt = $('#maPromptInput')?.value?.trim();
-        if (!prompt) {
-            toast('Paste a prompt first', 'warning');
-            return;
-        }
-        const provider = $('#maProviderSelect')?.value || 'openai';
-        const providerLabel = MA_PROVIDER_LABELS[provider] || provider;
-        const guidance = MA_PROVIDER_GUIDANCE[provider] || '';
-        const sys = 'You are an expert prompt engineer specialising in adapting prompts between AI providers. Rewrite the given prompt to suit ' + providerLabel + '\'s known conventions and strengths. ' + guidance + ' Preserve the original intent, task, and any variables/placeholders exactly. Output ONLY the rewritten prompt, then a new line starting with "CHANGES:" followed by a short (2-4 sentence) explanation of what changed and why. No markdown fencing, no extra preamble.';
-        const usr = 'Adapt this prompt for ' + providerLabel + ':\n\n"""\n' + prompt + '\n"""';
-        const out = $('#maOutput');
-        if (out) out.innerHTML = '<span class="hint">⏳ Adapting…</span>';
-        const changesLabel = $('#maChangesLabel');
-        const changesEl = $('#maChanges');
-        if (changesLabel) changesLabel.hidden = true;
-        if (changesEl) {
-            changesEl.hidden = true;
-            changesEl.textContent = '';
-        }
-        const actions = $('#maOutputActions');
-        if (actions) actions.style.display = 'none';
-
-        const result = await callAI(sys, usr, 1600);
-        const changesMatch = result.match(/\bCHANGES:\s*([\s\S]*)$/i);
-        const changes = changesMatch ? changesMatch[1].trim() : '';
-        const adapted = changesMatch ? result.slice(0, result.lastIndexOf(changesMatch[0])).trim() : result.trim();
-
-        if (out) out.textContent = adapted;
-        _maState.lastOutput = adapted;
-        _maState.lastChanges = changes;
-
-        if (changes) {
-            if (changesEl) {
-                changesEl.textContent = changes;
-                changesEl.hidden = false;
-            }
-            if (changesLabel) changesLabel.hidden = false;
-        }
-        if (actions) actions.style.display = 'flex';
-        toast('Prompt adapted for ' + providerLabel, 'success');
-    }
-
-    function initAdapterWorkspace() {
-        const ws = $('#adapterWorkspace');
-        if (!ws) return;
-
-        $('#maRunBtn')?.addEventListener('click', async function() {
-            this.disabled = true;
-            this.innerHTML = '<span class="material-symbols-outlined" style="animation:spin 1s linear infinite">progress_activity</span> Adapting…';
-            try {
-                await _maRun();
-            } catch (err) {
-                const out = $('#maOutput');
-                if (out) out.innerHTML = '<span class="hint">Error: ' + escapeHtml(err.message) + '</span>';
-                toast('Adaptation failed: ' + err.message, 'error');
-            } finally {
-                this.disabled = false;
-                this.innerHTML = '<span class="material-symbols-outlined">sync_alt</span> Adapt Prompt';
-            }
-        });
-
-        $('#maCopyBtn')?.addEventListener('click', async () => {
-            const text = _maState.lastOutput || $('#maOutput')?.textContent?.trim();
-            if (!text) return;
-            if (await copyToClipboard(text)) toast('Prompt copied', 'success');
-        });
-
-        $('#maSaveBtn')?.addEventListener('click', async () => {
-            if (!_maState.lastOutput) {
-                toast('Adapt a prompt first', 'warning');
-                return;
-            }
-            const providerLabel = MA_PROVIDER_LABELS[$('#maProviderSelect')?.value] || 'target provider';
-            const title = (_maState.lastOutput.split(' ').slice(0, 6).join(' ') || 'Adapted prompt') + ' (' + providerLabel + ')';
-            try {
-                const result = await api('/prompts', {
-                    method: 'POST',
-                    body: {
-                        title,
-                        content: _maState.lastOutput,
-                        description: 'Adapted for ' + providerLabel + ' via Model Adapter workspace',
-                        categories: 'Prompt Engineering',
-                        tags: 'adapted,' + ($('#maProviderSelect')?.value || ''),
-                        notes: _maState.lastChanges || ''
-                    }
-                });
-                await loadPrompts();
-                await loadFilterOptions();
-                toast('Saved: ' + title, 'success');
-                closeAdapterWorkspace();
-                if (result?.id) setTimeout(() => openDetail(result.id), 200);
-            } catch {
-                toast('Could not save', 'error');
-            }
-        });
-
-        $('#closeAdapterBtn')?.addEventListener('click', closeAdapterWorkspace);
-        ws.addEventListener('keydown', e => {
-            if (e.key === 'Escape') closeAdapterWorkspace();
-        });
-    }
-
-    /* ============================================================================
-       WORKSPACE: Prompt Simplifier
-       data-view="simplify" | openSimplifyWorkspace() | initSimplifyWorkspace()
-       De-bloats an over-engineered or repetitive prompt: same behaviour, fewer
-       words. Opposite axis from the Optimizer (which adds rigor/structure) --
-       this only trims redundancy. Pure client-side (callAI + existing
-       POST /api/prompts), no schema changes.
-       ============================================================================ */
-
-    const _simpState = {
-        lastOutput: '',
-        lastChanges: '',
-        lastOriginal: ''
-    };
-
-    const SIMP_LEVEL_LABELS = {
-        light: 'Light',
-        balanced: 'Balanced',
-        aggressive: 'Aggressive'
-    };
-
-    const SIMP_LEVEL_GUIDANCE = {
-        light: 'Trim only obvious redundancy, filler words, and repeated instructions -- keep the structure and most of the detail intact. Aim for a modest reduction.',
-        balanced: 'Cut redundant phrasing, merge overlapping instructions, and tighten wording throughout while keeping every distinct instruction, constraint, and example. Aim for a noticeable reduction without losing any behaviour.',
-        aggressive: 'Cut as much as possible -- remove all redundancy, merge every overlapping instruction, drop unnecessary explanation, and use the fewest words that still fully preserve the exact behaviour, instructions, and constraints. Aim for a large reduction.'
-    };
-
-    function _simpWordCount(text) {
-        return (text.trim().match(/\S+/g) || []).length;
-    }
-
-    window.openSimplifyWorkspace = function() {
-        if (!state.isPremium) {
-            showPremiumModal();
-            return;
-        }
-        $('#simplifyWorkspace')?.classList.add('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'simplify'));
-        setTimeout(() => $('#simpPromptInput')?.focus(), 80);
-    };
-
-    function closeSimplifyWorkspace() {
-        $('#simplifyWorkspace')?.classList.remove('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'library'));
-    }
-
-    async function _simpRun() {
-        const prompt = $('#simpPromptInput')?.value?.trim();
-        if (!prompt) {
-            toast('Paste a prompt first', 'warning');
-            return;
-        }
-        const level = $('#simpLevelGroup .simp-level-btn.active')?.dataset.level || 'balanced';
-        const levelLabel = SIMP_LEVEL_LABELS[level] || level;
-        const guidance = SIMP_LEVEL_GUIDANCE[level] || '';
-        const sys = 'You are an expert prompt engineer who specialises in compressing prompts without changing their behaviour. Shorten the given prompt so it produces the exact same behaviour, instructions, and constraints, using fewer words. ' + guidance + ' Do not add new instructions, do not change the meaning, and do not remove any constraint or requirement -- only cut redundancy and tighten wording. Preserve all variables/placeholders exactly. Output ONLY the simplified prompt, then a new line starting with "CHANGES:" followed by a short (1-3 sentence) summary of what was cut and why. No markdown fencing, no extra preamble.';
-        const usr = 'Simplify this prompt (' + levelLabel + ' trim):\n\n"""\n' + prompt + '\n"""';
-        const out = $('#simpOutput');
-        if (out) out.innerHTML = '<span class="hint">\u23f3 Simplifying\u2026</span>';
-        const changesLabel = $('#simpChangesLabel');
-        const changesEl = $('#simpChanges');
-        if (changesLabel) changesLabel.hidden = true;
-        if (changesEl) {
-            changesEl.hidden = true;
-            changesEl.textContent = '';
-        }
-        const statsLabel = $('#simpStatsLabel');
-        const statsEl = $('#simpStats');
-        if (statsLabel) statsLabel.hidden = true;
-        if (statsEl) {
-            statsEl.hidden = true;
-            statsEl.textContent = '';
-        }
-        const actions = $('#simpOutputActions');
-        if (actions) actions.style.display = 'none';
-
-        const result = await callAI(sys, usr, 1600);
-        const changesMatch = result.match(/\bCHANGES:\s*([\s\S]*)$/i);
-        const changes = changesMatch ? changesMatch[1].trim() : '';
-        const simplified = changesMatch ? result.slice(0, result.lastIndexOf(changesMatch[0])).trim() : result.trim();
-
-        if (out) out.textContent = simplified;
-        _simpState.lastOutput = simplified;
-        _simpState.lastChanges = changes;
-        _simpState.lastOriginal = prompt;
-
-        const beforeWords = _simpWordCount(prompt);
-        const afterWords = _simpWordCount(simplified);
-        const pctSaved = beforeWords > 0 ? Math.round((1 - (afterWords / beforeWords)) * 100) : 0;
-        if (statsEl) {
-            statsEl.textContent = beforeWords + ' words (' + prompt.length + ' chars) \u2192 ' + afterWords + ' words (' + simplified.length + ' chars) \u2014 ' +
-                (pctSaved >= 0 ? pctSaved + '% shorter' : Math.abs(pctSaved) + '% longer');
-            statsEl.hidden = false;
-        }
-        if (statsLabel) statsLabel.hidden = false;
-
-        if (changes) {
-            if (changesEl) {
-                changesEl.textContent = changes;
-                changesEl.hidden = false;
-            }
-            if (changesLabel) changesLabel.hidden = false;
-        }
-        if (actions) actions.style.display = 'flex';
-        toast('Prompt simplified (' + levelLabel + ')', 'success');
-    }
-
-    function initSimplifyWorkspace() {
-        const ws = $('#simplifyWorkspace');
-        if (!ws) return;
-
-        $$('#simpLevelGroup .simp-level-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                $$('#simpLevelGroup .simp-level-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-            });
-        });
-
-        $('#simpRunBtn')?.addEventListener('click', async function() {
-            this.disabled = true;
-            this.innerHTML = '<span class="material-symbols-outlined" style="animation:spin 1s linear infinite">progress_activity</span> Simplifying\u2026';
-            try {
-                await _simpRun();
-            } catch (err) {
-                const out = $('#simpOutput');
-                if (out) out.innerHTML = '<span class="hint">Error: ' + escapeHtml(err.message) + '</span>';
-                toast('Simplify failed: ' + err.message, 'error');
-            } finally {
-                this.disabled = false;
-                this.innerHTML = '<span class="material-symbols-outlined">compress</span> Simplify';
-            }
-        });
-
-        $('#simpCopyBtn')?.addEventListener('click', async () => {
-            const text = _simpState.lastOutput || $('#simpOutput')?.textContent?.trim();
-            if (!text) return;
-            if (await copyToClipboard(text)) toast('Prompt copied', 'success');
-        });
-
-        $('#simpSaveBtn')?.addEventListener('click', async () => {
-            if (!_simpState.lastOutput) {
-                toast('Simplify a prompt first', 'warning');
-                return;
-            }
-            const level = $('#simpLevelGroup .simp-level-btn.active')?.dataset.level || 'balanced';
-            const title = (_simpState.lastOutput.split(' ').slice(0, 6).join(' ') || 'Simplified prompt') + ' (simplified)';
-            try {
-                const result = await api('/prompts', {
-                    method: 'POST',
-                    body: {
-                        title,
-                        content: _simpState.lastOutput,
-                        description: 'Simplified (' + (SIMP_LEVEL_LABELS[level] || level) + ' trim) via Prompt Simplifier workspace',
-                        categories: 'Prompt Engineering',
-                        tags: 'simplified,' + level,
-                        notes: _simpState.lastChanges || ''
-                    }
-                });
-                await loadPrompts();
-                await loadFilterOptions();
-                toast('Saved: ' + title, 'success');
-                closeSimplifyWorkspace();
-                if (result?.id) setTimeout(() => openDetail(result.id), 200);
-            } catch {
-                toast('Could not save', 'error');
-            }
-        });
-
-        $('#closeSimplifyBtn')?.addEventListener('click', closeSimplifyWorkspace);
-        ws.addEventListener('keydown', e => {
-            if (e.key === 'Escape') closeSimplifyWorkspace();
-        });
-    }
-
-    /* ============================================================================
-       WORKSPACE: Tone & Style Rewriter
-       data-view="tone" | openToneWorkspace() | initToneWorkspace()
-       Rewrites a prompt's tone/register (formal, casual, technical, etc.) while
-       preserving its exact intent, instructions, and constraints -- distinct from
-       the Optimizer (generic quality pass), Prompt Simplifier (removes cruft,
-       same tone), and Model Adapter (rewrites for a different AI provider, not a
-       human tone). Pure client-side (callAI + existing POST /api/prompts), no
-       schema changes.
-       ============================================================================ */
-
-    const _toneState = {
-        lastOutput: '',
-        lastChanges: '',
-        lastOriginal: '',
-        lastTone: ''
-    };
-
-    const TONE_LABELS = {
-        formal: 'Formal',
-        casual: 'Casual',
-        friendly: 'Friendly',
-        technical: 'Technical',
-        persuasive: 'Persuasive',
-        direct: 'Concise & Direct',
-        playful: 'Playful'
-    };
-
-    const TONE_GUIDANCE = {
-        formal: 'Rewrite in a formal, professional register -- precise word choice, no contractions, no slang, measured sentence structure.',
-        casual: 'Rewrite in a casual, conversational register -- contractions are fine, relaxed sentence structure, natural everyday phrasing.',
-        friendly: 'Rewrite in a warm, friendly register -- approachable and encouraging in tone, like a helpful colleague, without becoming informal or losing precision.',
-        technical: 'Rewrite in a technical, precise register -- exact terminology, unambiguous phrasing, written for a technically literate reader.',
-        persuasive: 'Rewrite in a persuasive, confident register -- compelling and direct language that motivates action, without adding new claims or instructions.',
-        direct: 'Rewrite in a concise, direct register -- strip softening language and hedging, use short direct sentences, get straight to the instruction.',
-        playful: 'Rewrite in a playful, light register -- inject personality and a bit of wit, while keeping every instruction clear and unambiguous.'
-    };
-
-    window.openToneWorkspace = function() {
-        if (!state.isPremium) {
-            showPremiumModal();
-            return;
-        }
-        $('#toneWorkspace')?.classList.add('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'tone'));
-        setTimeout(() => $('#tonePromptInput')?.focus(), 80);
-    };
-
-    function closeToneWorkspace() {
-        $('#toneWorkspace')?.classList.remove('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'library'));
-    }
-
-    async function _toneRun() {
-        const prompt = $('#tonePromptInput')?.value?.trim();
-        if (!prompt) {
-            toast('Paste a prompt first', 'warning');
-            return;
-        }
-        const toneBtn = $('#tonePickerGroup .tone-btn.active');
-        if (!toneBtn) {
-            toast('Pick a tone first', 'warning');
-            return;
-        }
-        const tone = toneBtn.dataset.tone;
-        const toneLabel = TONE_LABELS[tone] || tone;
-        const guidance = TONE_GUIDANCE[tone] || '';
-        const sys = 'You are an expert prompt engineer who specialises in rewriting a prompt\'s tone and register without changing what it asks for. ' + guidance + ' Do not change the task, and do not add, remove, or reinterpret any instruction, constraint, required output format, or variable/placeholder -- only change the voice and phrasing. Preserve all variables/placeholders exactly. Output ONLY the rewritten prompt, then a new line starting with "CHANGES:" followed by a short (1-3 sentence) note describing what changed in tone. No markdown fencing, no extra preamble.';
-        const usr = 'Rewrite this prompt in a ' + toneLabel + ' tone:\n\n"""\n' + prompt + '\n"""';
-        const out = $('#toneOutput');
-        if (out) out.innerHTML = '<span class="hint">\u23f3 Rewriting\u2026</span>';
-        const changesLabel = $('#toneChangesLabel');
-        const changesEl = $('#toneChanges');
-        if (changesLabel) changesLabel.hidden = true;
-        if (changesEl) {
-            changesEl.hidden = true;
-            changesEl.textContent = '';
-        }
-        const actions = $('#toneOutputActions');
-        if (actions) actions.style.display = 'none';
-
-        const result = await callAI(sys, usr, 1600);
-        const changesMatch = result.match(/\bCHANGES:\s*([\s\S]*)$/i);
-        const changes = changesMatch ? changesMatch[1].trim() : '';
-        const rewritten = changesMatch ? result.slice(0, result.lastIndexOf(changesMatch[0])).trim() : result.trim();
-
-        if (out) out.textContent = rewritten;
-        _toneState.lastOutput = rewritten;
-        _toneState.lastChanges = changes;
-        _toneState.lastOriginal = prompt;
-        _toneState.lastTone = tone;
-
-        if (changes) {
-            if (changesEl) {
-                changesEl.textContent = changes;
-                changesEl.hidden = false;
-            }
-            if (changesLabel) changesLabel.hidden = false;
-        }
-        if (actions) actions.style.display = 'flex';
-        toast('Prompt rewritten (' + toneLabel + ')', 'success');
-    }
-
-    function initToneWorkspace() {
-        const ws = $('#toneWorkspace');
-        if (!ws) return;
-
-        $$('#tonePickerGroup .tone-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                $$('#tonePickerGroup .tone-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-            });
-        });
-
-        $('#toneRunBtn')?.addEventListener('click', async function() {
-            this.disabled = true;
-            this.innerHTML = '<span class="material-symbols-outlined" style="animation:spin 1s linear infinite">progress_activity</span> Rewriting\u2026';
-            try {
-                await _toneRun();
-            } catch (err) {
-                const out = $('#toneOutput');
-                if (out) out.innerHTML = '<span class="hint">Error: ' + escapeHtml(err.message) + '</span>';
-                toast('Tone rewrite failed: ' + err.message, 'error');
-            } finally {
-                this.disabled = false;
-                this.innerHTML = '<span class="material-symbols-outlined">tune</span> Rewrite';
-            }
-        });
-
-        $('#toneCopyBtn')?.addEventListener('click', async () => {
-            const text = _toneState.lastOutput || $('#toneOutput')?.textContent?.trim();
-            if (!text) return;
-            if (await copyToClipboard(text)) toast('Prompt copied', 'success');
-        });
-
-        $('#toneSaveBtn')?.addEventListener('click', async () => {
-            if (!_toneState.lastOutput) {
-                toast('Rewrite a prompt first', 'warning');
-                return;
-            }
-            const toneLabel = TONE_LABELS[_toneState.lastTone] || _toneState.lastTone;
-            const title = (_toneState.lastOutput.split(' ').slice(0, 6).join(' ') || 'Rewritten prompt') + ' (' + toneLabel + ')';
-            try {
-                const result = await api('/prompts', {
-                    method: 'POST',
-                    body: {
-                        title,
-                        content: _toneState.lastOutput,
-                        description: 'Tone rewrite (' + toneLabel + ') via Tone & Style Rewriter workspace',
-                        categories: 'Prompt Engineering',
-                        tags: 'tone-rewrite,' + _toneState.lastTone,
-                        notes: _toneState.lastChanges || ''
-                    }
-                });
-                await loadPrompts();
-                await loadFilterOptions();
-                toast('Saved: ' + title, 'success');
-                closeToneWorkspace();
-                if (result?.id) setTimeout(() => openDetail(result.id), 200);
-            } catch {
-                toast('Could not save', 'error');
-            }
-        });
-        $('#closeToneBtn')?.addEventListener('click', closeToneWorkspace);
-        ws.addEventListener('keydown', e => {
-            if (e.key === 'Escape') closeToneWorkspace();
-        });
-    }
-
-    /* ============================================================================
-       WORKSPACE: Prompt Translator
-       data-view="translate" | openTranslateWorkspace() | initTranslateWorkspace()
-       Translates a prompt's natural-language instructions into another human
-       language while leaving [[var]] / {{var}} / {var} placeholders and markdown
-       structure untouched -- distinct from Model Adapter (rewrites for a
-       different AI provider's technical conventions, not a human language).
-       Pure client-side (callAI + existing POST /api/prompts), no schema changes.
-       Third of three new Refine workspaces.
-       ============================================================================ */
-
-    const _xlateState = {
-        lastOutput: '',
-        lastNotes: '',
-        lastOriginal: '',
-        lastLang: '',
-        lastLangLabel: ''
-    };
-
-    const XLATE_LANGUAGES = {
-        es: 'Spanish',
-        fr: 'French',
-        de: 'German',
-        pt: 'Portuguese',
-        it: 'Italian',
-        ja: 'Japanese',
-        zh: 'Chinese (Simplified)',
-        ko: 'Korean',
-        ar: 'Arabic',
-        hi: 'Hindi',
-        ru: 'Russian'
-    };
-
-    window.openTranslateWorkspace = function() {
-        if (!state.isPremium) {
-            showPremiumModal();
-            return;
-        }
-        $('#translateWorkspace')?.classList.add('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'translate'));
-        setTimeout(() => $('#translatePromptInput')?.focus(), 80);
-    };
-
-    function closeTranslateWorkspace() {
-        $('#translateWorkspace')?.classList.remove('open');
-        $$('.nav-item[data-view]').forEach(el =>
-            el.classList.toggle('active', el.dataset.view === 'library'));
-    }
-
-    async function _xlateRun() {
-        const prompt = $('#translatePromptInput')?.value?.trim();
-        if (!prompt) {
-            toast('Paste a prompt first', 'warning');
-            return;
-        }
-        const langBtn = $('#translatePickerGroup .xlate-btn.active');
-        if (!langBtn) {
-            toast('Pick a target language first', 'warning');
-            return;
-        }
-        const lang = langBtn.dataset.lang;
-        const langLabel = XLATE_LANGUAGES[lang] || lang;
-        const sys = 'You are an expert prompt engineer and translator who specialises in translating a prompt\'s natural-language instructions into another language while leaving the prompt\'s structure, formatting, and machine-readable placeholders completely untouched. Translate all natural-language instructions, descriptions, and explanatory text into ' + langLabel + '. Do NOT translate, modify, or reformat any placeholder token matching the pattern [[variable]], {{variable}}, or {variable} -- leave every such token exactly as written, in its original position, character-for-character. Preserve markdown formatting, structure, and line breaks exactly. Preserve the meaning and every instruction exactly -- only the language changes. Output ONLY the translated prompt, then a new line starting with "NOTES:" followed by a short (1-3 sentence) note listing which placeholders (if any) were detected and preserved untranslated, or stating that none were found. No markdown fencing, no extra preamble.';
-        const usr = 'Translate this prompt into ' + langLabel + ':\n\n"""\n' + prompt + '\n"""';
-        const out = $('#translateOutput');
-        if (out) out.innerHTML = '<span class="hint">⏳ Translating…</span>';
-        const notesLabel = $('#translateNotesLabel');
-        const notesEl = $('#translateNotes');
-        if (notesLabel) notesLabel.hidden = true;
-        if (notesEl) {
-            notesEl.hidden = true;
-            notesEl.textContent = '';
-        }
-        const actions = $('#translateOutputActions');
-        if (actions) actions.style.display = 'none';
-
-        const result = await callAI(sys, usr, 1600);
-        const notesMatch = result.match(/\bNOTES:\s*([\s\S]*)$/i);
-        const notes = notesMatch ? notesMatch[1].trim() : '';
-        const translated = notesMatch ? result.slice(0, result.lastIndexOf(notesMatch[0])).trim() : result.trim();
-
-        if (out) out.textContent = translated;
-        _xlateState.lastOutput = translated;
-        _xlateState.lastNotes = notes;
-        _xlateState.lastOriginal = prompt;
-        _xlateState.lastLang = lang;
-        _xlateState.lastLangLabel = langLabel;
-
-        if (notes) {
-            if (notesEl) {
-                notesEl.textContent = notes;
-                notesEl.hidden = false;
-            }
-            if (notesLabel) notesLabel.hidden = false;
-        }
-        if (actions) actions.style.display = 'flex';
-        toast('Prompt translated (' + langLabel + ')', 'success');
-    }
-
-    function initTranslateWorkspace() {
-        const ws = $('#translateWorkspace');
-        if (!ws) return;
-
-        $$('#translatePickerGroup .xlate-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                $$('#translatePickerGroup .xlate-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-            });
-        });
-
-        $('#translateRunBtn')?.addEventListener('click', async function() {
-            this.disabled = true;
-            this.innerHTML = '<span class="material-symbols-outlined" style="animation:spin 1s linear infinite">progress_activity</span> Translating…';
-            try {
-                await _xlateRun();
-            } catch (err) {
-                const out = $('#translateOutput');
-                if (out) out.innerHTML = '<span class="hint">Error: ' + escapeHtml(err.message) + '</span>';
-                toast('Translation failed: ' + err.message, 'error');
-            } finally {
-                this.disabled = false;
-                this.innerHTML = '<span class="material-symbols-outlined">translate</span> Translate';
-            }
-        });
-
-        $('#translateCopyBtn')?.addEventListener('click', async () => {
-            const text = _xlateState.lastOutput || $('#translateOutput')?.textContent?.trim();
-            if (!text) return;
-            if (await copyToClipboard(text)) toast('Prompt copied', 'success');
-        });
-
-        $('#translateSaveBtn')?.addEventListener('click', async () => {
-            if (!_xlateState.lastOutput) {
-                toast('Translate a prompt first', 'warning');
-                return;
-            }
-            const langLabel = _xlateState.lastLangLabel || _xlateState.lastLang;
-            const title = (_xlateState.lastOutput.split(' ').slice(0, 6).join(' ') || 'Translated prompt') + ' (' + langLabel + ')';
-            try {
-                const result = await api('/prompts', {
-                    method: 'POST',
-                    body: {
-                        title,
-                        content: _xlateState.lastOutput,
-                        description: 'Translated to ' + langLabel + ' via Prompt Translator workspace',
-                        categories: 'Prompt Engineering',
-                        tags: 'translated,' + _xlateState.lastLang,
-                        notes: _xlateState.lastNotes || ''
-                    }
-                });
-                await loadPrompts();
-                await loadFilterOptions();
-                toast('Saved: ' + title, 'success');
-                closeTranslateWorkspace();
-                if (result?.id) setTimeout(() => openDetail(result.id), 200);
-            } catch {
-                toast('Could not save', 'error');
-            }
-        });
-
-        $('#closeTranslateBtn')?.addEventListener('click', closeTranslateWorkspace);
-        ws.addEventListener('keydown', e => {
-            if (e.key === 'Escape') closeTranslateWorkspace();
-        });
-    }
 
     /* ============================================================================
        WORKSPACE: Gauntlet Loop
@@ -20183,7 +19782,10 @@ Must avoid: [Anything sensitive or previously declined]`
     function _launcherRecentList() {
         try {
             const raw = JSON.parse(localStorage.getItem('pl_ws_recent') || '[]');
-            return Array.isArray(raw) ? raw : [];
+            if (!Array.isArray(raw)) return [];
+            // The four retired rewriting tools now live in Rewrite.
+            const gone = ['openAdapterWorkspace', 'openSimplifyWorkspace', 'openToneWorkspace', 'openTranslateWorkspace'];
+            return raw.map(fn => (gone.includes(fn) ? 'openRewriteWorkspace' : fn)).filter((fn, i, all) => all.indexOf(fn) === i);
         } catch (e) {
             return [];
         }
@@ -20460,7 +20062,7 @@ Must avoid: [Anything sensitive or previously declined]`
             <span class="material-symbols-outlined backup-row-icon">description</span>
             <div>
               <div class="backup-row-date">${escapeHtml(_backupFormatDate(r.created_at))}</div>
-              <div class="backup-row-meta">${escapeHtml(r.filename)} &middot; ${escapeHtml(_backupFormatSize(r.size))}</div>
+              <div class="backup-row-meta">${escapeHtml({ auto: 'Automatic', 'pre-restore': 'Safety copy' }[r.kind] || 'Manual')} &middot; ${escapeHtml(r.filename)} &middot; ${escapeHtml(_backupFormatSize(r.size))}</div>
             </div>
           </div>
           <div class="backup-row-actions">
@@ -21913,7 +21515,6 @@ Must avoid: [Anything sensitive or previously declined]`
         init();
         initTagInputs(); // create tag chip widgets before any modal opens
         initRolesWorkspace(); // wire up roles workspace events
-        initPlaygroundWorkspace(); // wire up playground workspace events
         initCategoryChips(); // phase 2: category chip grid
         initPromptBlockTabs(); // phase 2: system/conversation sub-tabs
         initConversationButtons(); // phase 2: add user/assistant message buttons
@@ -21925,12 +21526,7 @@ Must avoid: [Anything sensitive or previously declined]`
         initOptimizerWorkspace(); // prompt optimizer workspace
         initGenWorkspace(); // prompt generator workspace
         initExampleWorkspace(); // prompt from example workspace
-        initAdapterWorkspace(); // model adapter workspace
-        initSimplifyWorkspace(); // prompt simplifier workspace
-        initToneWorkspace(); // tone & style rewriter workspace
-        initTranslateWorkspace(); // prompt translator workspace
         initGauntletWorkspace(); // gauntlet loop workspace
-        initPromptIdeWorkspace(); // prompt IDE workspace
         initPromptForkingWorkspace(); // prompt forking workspace
         initEvalWorkspace(); // eval runner workspace
         initCompareWorkspace(); // model compare workspace
@@ -22803,12 +22399,13 @@ Must avoid: [Anything sensitive or previously declined]`
         const def = FORGE_FRAMEWORKS[fw];
         if (!def) return;
 
-        container.innerHTML = def.fields.map(f => {
-            const saved = escapeHtml(state.forgeFieldValues?.[f.id] || '');
+        container.innerHTML = def.fields.map((f, i) => {
+            const rawSaved = state.forgeFieldValues?.[f.id] || '';
+            const saved = escapeHtml(rawSaved);
             const req = f.required ? '<span class="req">*</span> ' : '';
-            return `<div class="forge-section">
-      <label class="forge-label">
-        <span class="material-symbols-outlined">${f.icon}</span>
+            return `<div class="forge-section${rawSaved.trim() ? ' is-filled' : ''}" style="--i:${Math.min(i, 8)}">
+      <label class="forge-label" for="${f.id}">
+        <span class="forge-step-num">${i + 1}</span>
         ${f.label} ${req}<span class="forge-hint">${f.hint}</span>
       </label>
       <textarea id="${f.id}" class="forge-input" rows="${f.rows}"
@@ -22822,13 +22419,106 @@ Must avoid: [Anything sensitive or previously declined]`
             el.addEventListener('input', e => {
                 if (!state.forgeFieldValues) state.forgeFieldValues = {};
                 state.forgeFieldValues[f.id] = e.target.value;
+                el.closest('.forge-section')?.classList.toggle('is-filled', !!e.target.value.trim());
                 updateForgeOutput();
             });
         });
 
         const fsel = $('#forgeFrameworkSelect');
         if (fsel && fsel.value !== (state.forgeFramework || 'custom')) fsel.value = state.forgeFramework || 'custom';
+        updateForgePickBtn();
         updateForgeOutput();
+    }
+
+    /* Framework picker: a searchable list built from the hidden select, so custom frameworks appear too */
+    function forgeSplitTitle(txt) {
+        const m = txt.match(/^(.*?)(?:\s+[—–-]\s+|:\s+)(.*)$/);
+        return m ? { name: m[1].trim(), parts: m[2].trim() } : { name: txt.trim(), parts: '' };
+    }
+
+    function updateForgePickBtn() {
+        const opt = $('#forgeFrameworkSelect')?.selectedOptions?.[0];
+        const t = forgeSplitTitle(opt ? opt.textContent : 'Custom');
+        const n = $('#forgePickName'), p = $('#forgePickParts');
+        if (n) n.textContent = t.name;
+        if (p) p.textContent = t.parts;
+    }
+
+    function renderForgePicker(q) {
+        const list = $('#forgePickList');
+        const sel = $('#forgeFrameworkSelect');
+        if (!list || !sel) return;
+        const cur = sel.value, term = (q || '').trim().toLowerCase();
+        let html = '', shown = 0;
+        sel.querySelectorAll('option, optgroup').forEach(node => {
+            if (node.tagName === 'OPTGROUP') return;
+            if (node.value === '__newfw') return;
+            const t = forgeSplitTitle(node.textContent);
+            if (term && !(t.name + ' ' + t.parts).toLowerCase().includes(term)) return;
+            const grp = node.parentElement.tagName === 'OPTGROUP' ? node.parentElement.label : '';
+            if (grp && !html.includes('data-g="' + escapeAttr(grp) + '"')) html += '<div class="forge-picker-group" data-g="' + escapeAttr(grp) + '">' + escapeHtml(grp) + '</div>';
+            html += '<button type="button" role="option" class="forge-pick-item' + (node.value === cur ? ' is-current' : '') + '" data-fw="' + escapeAttr(node.value) + '"><b>' + escapeHtml(t.name) + '</b><span>' + escapeHtml(t.parts) + '</span></button>';
+            shown++;
+        });
+        list.innerHTML = shown ? html : '<div class="forge-pick-empty">No framework matches. Try a part such as "audience".</div>';
+        list.querySelector('.forge-pick-item')?.classList.add('is-focus');
+    }
+
+    function setForgePicker(open) {
+        const pop = $('#forgePicker'), btn = $('#forgePickBtn');
+        if (!pop || !btn) return;
+        pop.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            const s = $('#forgePickSearch');
+            s.value = '';
+            renderForgePicker('');
+            s.focus();
+            list_scrollCurrent();
+        } else btn.focus({ preventScroll: true });
+    }
+
+    function list_scrollCurrent() {
+        $('#forgePickList .is-current')?.scrollIntoView({ block: 'center' });
+    }
+
+    function initForgePicker() {
+        const btn = $('#forgePickBtn'), pop = $('#forgePicker'), search = $('#forgePickSearch'), list = $('#forgePickList');
+        if (!btn || !pop) return;
+        const choose = v => {
+            const sel = $('#forgeFrameworkSelect');
+            setForgePicker(false);
+            if (!sel || sel.value === v) return;
+            sel.value = v;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        btn.addEventListener('click', () => setForgePicker(pop.hidden));
+        search.addEventListener('input', () => renderForgePicker(search.value));
+        list.addEventListener('click', e => {
+            const it = e.target.closest('[data-fw]');
+            if (it) choose(it.dataset.fw);
+        });
+        search.addEventListener('keydown', e => {
+            const items = [...list.querySelectorAll('.forge-pick-item')];
+            let i = items.findIndex(x => x.classList.contains('is-focus'));
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!items.length) return;
+                items[i]?.classList.remove('is-focus');
+                i = e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+                items[i].classList.add('is-focus');
+                items[i].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (items[i]) choose(items[i].dataset.fw);
+            } else if (e.key === 'Escape') {
+                e.stopPropagation();
+                setForgePicker(false);
+            }
+        });
+        document.addEventListener('mousedown', e => {
+            if (!pop.hidden && !e.target.closest('.forge-pick-wrap')) setForgePicker(false);
+        });
     }
 
     function assembleForgePrompt() {
@@ -22893,7 +22583,7 @@ Must avoid: [Anything sensitive or previously declined]`
 
         const assembled = assembleForgePrompt();
         if (!assembled) {
-            out.innerHTML = '<span class="hint">Fill in the fields on the left — your assembled prompt appears here live.</span>';
+            out.innerHTML = '<span class="hint">Fill in the parts and your prompt builds here as you type.</span>';
             if (charCount) charCount.textContent = '0 chars';
             if (tokenCount) tokenCount.textContent = '~0 tokens';
             if (qualityBar) {
@@ -22942,6 +22632,7 @@ Must avoid: [Anything sensitive or previously declined]`
         ).join('') + '<option value="__newfw">+ New framework…</option>';
         sel.insertBefore(group, sel.firstChild);
         sel.value = state.forgeFramework || 'custom';
+        updateForgePickBtn();
         const edit = $('#forgeFwEditBtn');
         if (edit) edit.hidden = !(state.forgeFramework || '').startsWith('my_');
     }
@@ -23115,7 +22806,7 @@ Must avoid: [Anything sensitive or previously declined]`
         // New and Edit buttons for custom frameworks sit beside the dropdown
         const fsel = $('#forgeFrameworkSelect');
         if (fsel && !$('#forgeFwNewBtn')) {
-            fsel.insertAdjacentHTML('afterend',
+            ($('#forgeFwTools') || fsel).insertAdjacentHTML($('#forgeFwTools') ? 'beforeend' : 'afterend',
                 '<button type="button" class="btn btn-ghost btn-xs" id="forgeFwNewBtn" title="Make your own framework"><span class="material-symbols-outlined">add</span> New</button>' +
                 '<button type="button" class="btn btn-ghost btn-xs" id="forgeFwEditBtn" hidden><span class="material-symbols-outlined">edit</span> Edit</button>');
             $('#forgeFwNewBtn').addEventListener('click', () => openForgeFwModal());
@@ -23125,6 +22816,7 @@ Must avoid: [Anything sensitive or previously declined]`
             });
         }
         loadForgeCustom();
+        initForgePicker();
 
         // Output format toggle
         $('#forgeFormatTabs')?.addEventListener('click', e => {
@@ -24850,7 +24542,7 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Save your first <em>prompt</em>',
-            desc: 'Click the + button or press Ctrl+N. Along the top of the editor sit Components, Context, Snippets and Variables, each opening a side panel beside your prompt.',
+            desc: 'Click the + button or press Ctrl+N. Write on one page, top to bottom. Components, Context Bank and Set up blanks each open a side panel beside your prompt.',
             icon: 'edit_note',
             target: '#newPromptBtn'
         },
@@ -24862,15 +24554,15 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Organise with <em>folders</em>',
-            desc: 'Create folders to group prompts by project, client or workflow. Drag and drop, or assign in the editor. Use the folder filter in the sidebar to narrow the list.',
+            desc: 'Create folders to group prompts by project, client or workflow. Drag and drop, or assign in the editor. Use the Folders and Tags switch in the sidebar to narrow the list.',
             icon: 'folder_open',
-            target: '.nav-section-label[data-toggle="folders"]'
+            target: '#wssPrompts'
         },
         {
             title: 'Tags and <em>categories</em>',
             desc: 'Add tags for flexible search across folders. Assign a category (Writing, Research, Product and so on) for quick chip filtering at the top of the library.',
             icon: 'label',
-            target: '.nav-section-label[data-toggle="categories"]'
+            target: '.lw-rail'
         },
         {
             title: 'The <em>detail panel</em>',
@@ -24922,15 +24614,15 @@ Must avoid: [Anything sensitive or previously declined]`
         },
         {
             title: 'Import and <em>Export</em>',
-            desc: 'Share your library as a .plp pack, export individual prompts as Markdown or CSV, or import a colleague\'s pack. Everything travels as a single file.',
+            desc: 'Open Settings, then Library data. Share your library as a .plp pack, export individual prompts as Markdown or CSV, or import a colleague\'s pack. Everything travels as a single file.',
             icon: 'import_export',
-            target: '#exportBtn'
+            target: '#settingsBtn'
         },
         {
             title: 'Your <em>licence</em>',
-            desc: 'Your licence key is checked once and saved on this computer. Open this button any time to see its status. Everything is unlocked, with no limits.',
+            desc: 'Your licence key is checked once and saved on this computer. Open Settings, then Licence, any time to see its status. Everything is unlocked, with no limits.',
             icon: 'workspace_premium',
-            target: '#licenceBtn'
+            target: '#settingsBtn'
         },
         {
             title: 'A <em>shortcut</em> worth knowing',
@@ -24941,7 +24633,7 @@ Must avoid: [Anything sensitive or previously declined]`
         {
             eyebrow: 'You\'re set',
             title: 'The library is <em>yours</em>',
-            desc: 'That\'s the full tour. Build your library one prompt at a time. Replay it any time with the App tour button in the sidebar footer.',
+            desc: 'That\'s the full tour. Build your library one prompt at a time. Replay it any time from Settings, under Help.',
             icon: 'check_circle',
             target: null
         }
@@ -24995,7 +24687,7 @@ Must avoid: [Anything sensitive or previously declined]`
     const WS_SELECTORS = ['#forgeWorkspace', '#labWorkspace', '#rolesWorkspace',
         '#playgroundWorkspace', '#chainWorkspace',
         '#contextBankWorkspace', '#componentsWorkspace', '#optimizerWorkspace',
-        '#exampleWorkspace', '#adapterWorkspace', '#evalWorkspace', '#compareWorkspace', '#historyWorkspace', '#lockWorkspace', '#integrityWorkspace', '#credentialsWorkspace', '#simplifyWorkspace', '#toneWorkspace', '#translateWorkspace', '#gauntletWorkspace'
+        '#exampleWorkspace', '#rewriteWorkspace', '#evalWorkspace', '#compareWorkspace', '#historyWorkspace', '#lockWorkspace', '#integrityWorkspace', '#credentialsWorkspace', '#gauntletWorkspace'
     ];
 
     function _closeTourWorkspaces() {
@@ -25189,6 +24881,8 @@ Must avoid: [Anything sensitive or previously declined]`
         // WebView launches, so also check the DB-backed flag before deciding.
         // The tour waits for the licence screen: it starts once the app is licensed.
         if (localStorage.getItem(TOUR_KEY)) return;
+        // The tour points at desktop controls, so a phone opened from the computer skips it
+        if (!['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)) return;
         const launch = function() {
             const go = function() {
                 setTimeout(function() {
@@ -25393,9 +25087,10 @@ Must avoid: [Anything sensitive or previously declined]`
     (function initPhoneShare() {
         const btn = document.getElementById('phoneShareBtn');
         if (!btn) return;
-        let overlay = null;
+        let overlay = null, poll = null;
         const api = (path, method) => fetch('/api/phone/' + path, { method: method || 'GET' }).then(r => r.json());
         const toast = (msg, kind) => { if (window.PL_toast) window.PL_toast(msg, kind); };
+        const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         function loadQrLib() {
             if (window.QRCode) return Promise.resolve(true);
@@ -25409,32 +25104,88 @@ Must avoid: [Anything sensitive or previously declined]`
             });
         }
 
+        // Saved places: one address per network, recognised by the address in use now
+        function paintPlaces(box, st) {
+            const places = st.places || [];
+            const here = places.find(p => p.here);
+            box.innerHTML = '<div class="phs-sec">Places</div>' +
+                places.map(p => '<div class="phs-place' + (p.here ? ' is-here' : '') + '">' +
+                    '<span class="material-symbols-outlined" aria-hidden="true">' + (p.here ? 'my_location' : 'location_on') + '</span>' +
+                    '<span class="phs-place-text"><b>' + esc(p.name) + '</b><span class="phs-mono">' + esc(p.ip) + '</span></span>' +
+                    (p.here ? '<span class="phs-place-tag">Here now</span>' : '') +
+                    '<button class="phs-place-x" type="button" data-name="' + esc(p.name) + '" aria-label="Remove ' + esc(p.name) + '"><span class="material-symbols-outlined">close</span></button></div>').join('') +
+                (here || !st.ip ? '' : '<form class="phs-place-form"><input class="form-input" id="phsPlaceName" maxlength="24" placeholder="Name this place, e.g. Home" aria-label="Name this place"><button class="btn" type="submit">Save</button></form>') +
+                '<p class="phs-note">Each place has its own address. A phone scans the code once at each place and adds its own Home Screen icon there. Saving a name again updates its address.</p>';
+            const send = async (path, name) => {
+                const r = await fetch('/api/phone/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) });
+                const d = await r.json();
+                if (r.ok) render(d); else toast(d.error || 'Could not save', 'warning');
+            };
+            box.querySelectorAll('.phs-place-x').forEach(b => { b.onclick = () => send('places/remove', b.dataset.name); });
+            const form = box.querySelector('.phs-place-form');
+            if (form) form.onsubmit = e => { e.preventDefault(); const v = form.querySelector('input').value.trim(); if (v) send('places', v); };
+        }
+
+        // Follow the network: redraw the link and QR code when the address changes
+        function watchAddress(st, paint) {
+            clearInterval(poll);
+            poll = setInterval(async () => {
+                if (!overlay.classList.contains('active')) { clearInterval(poll); return; }
+                try {
+                    const d = await api('status');
+                    if (d.ip !== st.ip) { render(d); if (d.ip) toast('Network changed. New code shown.'); return; }
+                    if (paint && d.enabled) paint(d);
+                } catch (e) { /* keep last values */ }
+            }, 3000);
+        }
+
         async function render(st) {
             const body = overlay.querySelector('.phs-body');
             body.innerHTML = '';
+            clearInterval(poll);
             if (!st.ip) {
-                body.innerHTML = '<p class="phs-note">No network found. Connect this computer to Wi-Fi or a hotspot, then reopen this.</p>';
+                body.innerHTML = '<p class="phs-note">No network found. Connect this computer to Wi-Fi or a hotspot. This updates by itself.</p>';
+                watchAddress(st);
                 return;
             }
             if (!st.enabled) {
-                body.innerHTML = '<p class="phs-note">Use your library on a phone or tablet over your Wi-Fi. Nothing is copied to the device, and it works without internet. Only devices on your network that open the private link can connect.</p>' +
+                body.innerHTML = '<p class="phs-note">Use your library on a phone or tablet over your Wi-Fi. Nothing is copied to the device, and it works without internet. A phone connects once with a scan and a six digit code, and is then remembered.</p>' +
                     '<button class="btn btn-primary" id="phsOn" type="button">Turn on phone access</button>';
                 body.querySelector('#phsOn').onclick = async () => render(await api('enable', 'POST'));
+                watchAddress(st);
                 return;
             }
             body.innerHTML = '<div class="phs-qr" id="phsQr"></div>' +
-                '<p class="phs-note">Scan with your phone camera, or type this address into its browser. Phone and computer must be on the same Wi-Fi, and this app must stay open.</p>' +
-                '<input class="form-input phs-url" id="phsUrl" readonly>' +
+                '<p class="phs-note">Scan with your phone camera, then type this code on the phone. Phone and computer must be on the same Wi-Fi, and this app must stay open and awake.</p>' +
+                '<div class="phs-code-wrap"><span class="phs-code" id="phsCode" aria-label="Pairing code"></span>' +
+                '<button class="btn btn-ghost" id="phsNew" type="button">New code</button></div>' +
+                '<p class="phs-note phs-paired" id="phsPaired"></p>' +
+                '<div class="phs-places" id="phsPlaces"></div>' +
+                '<input class="form-input phs-url" id="phsUrl" readonly aria-label="Link for your phone">' +
                 '<div class="phs-actions"><button class="btn" id="phsCopy" type="button">Copy link</button>' +
-                '<button class="btn" id="phsOff" type="button">Turn off</button></div>';
+                '<button class="btn" id="phsOff" type="button">Turn off</button></div>' +
+                '<p class="phs-note">Then add it to the Home Screen: on iPhone tap Share, then Add to Home Screen. On Android open the browser menu, then Add to Home screen.</p>' +
+                (st.nameUrl ? '<p class="phs-note">If the numbers in the address change after a restart, try <span class="phs-mono">' + esc(st.nameUrl) + '</span> instead, or ask your router to keep this computer\'s address.</p>' : '');
             const url = body.querySelector('#phsUrl');
             url.value = st.url;
             url.onfocus = () => url.select();
+            const paint = d => {
+                const c = body.querySelector('#phsCode'), p = body.querySelector('#phsPaired');
+                if (!c) return;
+                c.textContent = d.code ? d.code.slice(0, 3) + ' ' + d.code.slice(3) : '';
+                p.innerHTML = d.devices ? d.devices + (d.devices === 1 ? ' phone connection' : ' phone connections') + ' saved. <button class="phs-link" id="phsForget" type="button">Disconnect all</button>' : 'No phone connected yet.';
+                const f = p.querySelector('#phsForget');
+                if (f) f.onclick = async () => { if (f.dataset.sure) { render(await api('forget', 'POST')); return; } f.dataset.sure = '1'; f.textContent = 'Tap again to disconnect all'; setTimeout(() => { f.dataset.sure = ''; f.textContent = 'Disconnect all'; }, 4000); };
+            };
+            paint(st);
+            paintPlaces(body.querySelector('#phsPlaces'), st);
+            body.querySelector('#phsNew').onclick = async () => paint(await api('newcode', 'POST'));
             body.querySelector('#phsCopy').onclick = () => { navigator.clipboard.writeText(st.url).then(() => toast('Link copied'), () => url.select()); };
             body.querySelector('#phsOff').onclick = async () => render(await api('disable', 'POST'));
+            watchAddress(st, paint);
             if (await loadQrLib()) {
                 const box = body.querySelector('#phsQr');
-                if (box) new window.QRCode(box, { text: st.url, width: 184, height: 184, correctLevel: window.QRCode.CorrectLevel.M });
+                if (box) new window.QRCode(box, { text: st.url, width: 164, height: 164, correctLevel: window.QRCode.CorrectLevel.M });
             }
         }
 
@@ -25457,7 +25208,7 @@ Must avoid: [Anything sensitive or previously declined]`
             }
         }
 
-        function close() { overlay.classList.remove('active'); }
+        function close() { overlay.classList.remove('active'); clearInterval(poll); }
 
         btn.addEventListener('click', async () => {
             if (!overlay) {
@@ -25487,7 +25238,7 @@ Must avoid: [Anything sensitive or previously declined]`
         mq.addEventListener('change', e => { document.body.classList.toggle('sidebar-hidden', e.matches); });
         document.addEventListener('click', e => {
             if (!mq.matches || document.body.classList.contains('sidebar-hidden')) return;
-            if (e.target.id === 'app' || e.target.closest('#sidebar .nav-item, #sidebar .folder-item, #sidebar #phoneShareBtn, #sidebar #configToggleBtn')) hide();
+            if (e.target.id === 'app' || e.target.closest('#sidebar .nav-item, #sidebar .folder-item, #sidebar #settingsBtn')) hide();
         });
     })();
 

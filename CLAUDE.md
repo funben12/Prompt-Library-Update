@@ -2,7 +2,7 @@
 
 Prompt Library Pro — local-first Windows desktop app for storing, organising, and running AI prompts. No cloud, no accounts, no internet required.
 
-**Context (2026-09-16):** the app may be shown to, or invested in by, an outside party. Until told
+**Context:** the app may be shown to, or invested in by, an outside party. Until told
 otherwise, treat any visual/UX work here with an investor-demo bar, not a normal internal-tool
 polish pass — clean typography and spacing, real hierarchy, no "default AI slop" card grids.
 
@@ -20,7 +20,7 @@ polish pass — clean typography and spacing, real hierarchy, no "default AI slo
 
 Whenever checking the running app in a browser (visual review, clicking through a flow, reading
 console/network state), use the Playwright MCP tools. Do not use any other browser tool for this
-project.
+project. In cloud sessions, use scripted Playwright (the `playwright` Node library, headless Chromium) against a disposable data folder.
 
 ---
 
@@ -120,13 +120,25 @@ in `_shared/shared.css` -- grep both before concluding something isn't styled.
 - Flask routes: private helpers prefixed `_` (`_json_body`, `_normalise_list`, `_folder_id`)
 - Comments: plain English, one line, imperative. No paragraph comments, no docstring blocks
 - No new dependencies without explicit approval. No schema migrations without explicit approval
-- Premium-gated features: `premium-locked` class on the HTML element + `state.isPremium` check in JS. **Since 2026-11-16 there is no free tier inside the app**: a first launch licence screen (`#activationGate`) asks for the key and, once a valid key is saved, every lock and limit is gone. Do not reintroduce `FREE_LIMITS` or upgrade toasts. The old `premium-locked` markup and `state.isPremium` checks are now dead code kept for safety.
+- Premium-gated features: `premium-locked` class on the HTML element + `state.isPremium` check in JS. **There is no free tier inside the app**: a first launch licence screen (`#activationGate`) asks for the key and, once a valid key is saved, every lock and limit is gone. Do not reintroduce `FREE_LIMITS` or upgrade toasts. The old `premium-locked` markup and `state.isPremium` checks are now dead code kept for safety.
+
+---
+
+## Motion and interaction design
+
+Use Disney's 12 principles of animation as the reference for any motion or interaction work (skill: `disneys-12-principles-of-animation-and-ui`). Translate them into practical interface motion, not cartoon animation.
+
+- Apply them selectively. Not every interaction needs motion, and nothing may slow an everyday workflow.
+- Every animation needs a purpose: anticipation before an action, easing (slow in, slow out) on every move, follow through so related elements settle, one clear focal point (staging), timing matched to importance.
+- Keep it short and natural: no decorative loops, no effects that distract from the prompts.
+- Respect the app's own Randomiser motion setting (see above) and never gate motion on `prefers-reduced-motion` for the randomisers. Other UI motion must stay usable with motion reduced.
+- Check motion in the running app before calling it done.
 
 ---
 
 ## Hard rules -- never touch without asking
 
-1. **Never use the Edit or Write tool on this project's static/app.js or static/index.html.** Historically (bindfs mount, confirmed 2026-06-21) the Edit/Write path silently truncated growing files back to their previous length, and its own success message did not reflect this. Root mount has since changed to native Windows (per 2026-07-25 memory) so this may no longer reproduce -- but it has not been re-verified. Until confirmed safe, keep using bash + Python `content.replace()` for edits to these two files, and verify independently via bash after every write.
+1. **Never use the Edit or Write tool on this project's static/app.js or static/index.html.** Historically (bindfs mount) the Edit/Write path silently truncated growing files back to their previous length, and its own success message did not reflect this. Root mount has since changed to native Windows so this may no longer reproduce -- but it has not been re-verified. Until confirmed safe, keep using bash + Python `content.replace()` for edits to these two files, and verify independently via bash after every write.
 2. **No schema changes, no new dependencies** without explicit approval (Editorial Rules + Key Principle 6).
 3. **Run `python3 update_hash.py` after every app.js change** -- the script tag must carry `app.js?v=[8-char hex]` or the browser serves a stale cached copy.
 4. **Do not grow app.js or index.html arbitrarily.** Monolith growth was the V1 failure mode.
@@ -159,34 +171,18 @@ in `_shared/shared.css` -- grep both before concluding something isn't styled.
 4. Check render calls inside async loaders are wrapped in try/catch
 ---
 
-## Current implementation state, 2026-10-06
+## Standing direction
 
-This section supersedes older state descriptions where they conflict.
-
-### October 5, 2026 architectural direction
+### Architecture
 
 - The application remains a local-first Windows desktop app with Flask, PyWebView, SQLite, vanilla JS, no cloud requirement, and no account system.
-- The attempted account management layer was fully reverted. Do not reintroduce account profiles, authentication, account switching, account memory, passwords, account-specific licence state, or account-lock UI unless explicitly requested.
-- The existing SQLite database and Prompt Components graph core were preserved while the account layer was removed.
-- Recent smoke testing was refocused on database integrity and Prompt Components graph persistence, rather than account auditing.
+- There is no account layer. Do not reintroduce account profiles, authentication, account switching, account memory, passwords, account-specific licence state, or account-lock UI unless explicitly requested.
 - Licence validation remains a separate premium system. Do not conflate licence validation with the removed account system.
 
-### Prompt Components is now a serious node canvas
+### Prompt Components canvas
 
-The Prompt Components workspace is no longer just a basic drag-and-drop node editor. Recent work upgraded the canvas interaction model substantially:
-
-- Component nodes can be resized, with resize state controlling rendered dimensions.
-- Marquee/multi-selection and alignment controls were added.
-- Canvas selection and alignment feedback was improved.
-- Connection creation has live edge previews and selection feedback.
-- Edge endpoints are explicit and can be reconnected.
-- Connection inspector editing was added.
-- Text input focus is preserved while editing connection data.
-- Continuous node dragging works across canvas rerenders.
-- Canvas navigation and restored node sizing were polished.
-- Graph prompt compilation was improved for branches and convergence.
 - Existing graph/database persistence must remain intact when changing this workspace.
-- The target UX direction is closer to a professional visual editor, not a generic node demo. Think Figma, tldraw, or React Flow quality in interaction depth, while retaining the product's prompt-specific purpose.
+- The target UX is a professional visual editor, not a generic node demo. Think Figma, tldraw, or React Flow quality in interaction depth, while keeping the product's prompt-specific purpose.
 
 ### Memory update requirement
 
@@ -200,42 +196,13 @@ The memory update must describe the resulting state, not merely the intention. K
 
 ## Prompt Forge
 
-The 2026-10-05 Prompt Forge workbench redesign and stylesheet cache refresh were reverted because the new visual treatment was not preferred. The pre-redesign Prompt Forge layout is the current baseline. Do not reapply the reverted workbench styling or cache version unless explicitly requested.
+The Prompt Forge workbench redesign was reverted because the new visual treatment was not preferred. The pre-redesign Prompt Forge layout is the baseline. Do not reapply the reverted workbench styling or cache version unless explicitly requested.
 
 ### Workspace suite consolidation
 
-The October 5 work added and wired a broader prompt-engineering tool suite, then removed redundant evaluation/workflow tools after review. The current live suite must be treated as the source of truth in the live static files and launcher, not older changelog entries or abandoned workspace experiments.
-
-Current live specialised workspace IDs include:
-
-- fill, Quick Fill
-- audit, Prompt Auditor
-- diff, Diff Lens
-- cost, Cost Lens
-- pulse, Library Organizer
-- xray, Prompt X-Ray
-- splice, Prompt Splicer
-- generate, Prompt Generator
-- example, Prompt from Example
-- adapter, Model Adapter
-- simplify, Prompt Simplifier
-- tone, Tone & Style Rewriter
-- translate, Prompt Translator
-- gauntlet, Gauntlet Loop
-- batch, Batch Runner
+The current live suite must be treated as the source of truth in the live static files and launcher, not older changelog entries or abandoned workspace experiments.
 
 Do not assume every workspace ever mentioned in the changelog still exists. Always verify the live files before modifying workspace architecture.
-
-### Recent stability work
-
-Recent fixes also include:
-
-- repaired app.py syntax after database-initialisation corruption
-- removed obsolete app - v1.py
-- fixed remaining workspace dialogs so they can close correctly
-- refreshed workspace launcher state after workspace removal
-- preserved the existing Prompt Components graph/database core during account-system removal
-- restored an existing premium licence key through the normal licence system
 
 ### Randomiser motion (dice, card deck, random pick, random number)
 
@@ -253,7 +220,7 @@ For future changes, prefer surgical upgrades to the live architecture over addin
 
 ## Android companion app (Prompt Library Mobile)
 
-The phone app lives in the separate repo `funben12/AI-App-Factory`, folder `apps/app-003-prompt-library-mobile` (v0.7.1). It is not part of this repo's build. Read its `specification.md` and `architecture.md` before touching anything that has to stay in step with it.
+The phone app lives in the separate repo `funben12/AI-App-Factory`, folder `apps/app-003-prompt-library-mobile`. It is not part of this repo's build. Read its `specification.md` and `architecture.md` before touching anything that has to stay in step with it.
 
 - **Same rules, different code:** no AI key and no account on the phone, ever. Workspaces that call an AI on desktop are not ported. Tools that only build text are.
 - **Phone tools (Tools hub):** Prompt Forge, Quick Fill, Prompt Components, Gauntlet Loop, AI Teammate, Prompt Splicer, Prompt Board, Library Organizer, Backup and restore, Prompt Auditor, Prompt X-Ray. Each is its own `assets/tools-*.js` file registering `PL_TOOLS[view]`.
@@ -265,13 +232,13 @@ The phone app lives in the separate repo `funben12/AI-App-Factory`, folder `apps
   - `variable_meta` (type, default, options, visible, multi, wrap) and nearby share (`share_server.py`, `/api/share/send`) carry variable types both ways. Changing either needs the phone's `vartypes.js` and `MainActivity.java` checked.
   - The Gauntlet Loop text is shared word for word with the phone (`_gauntTemplate` here, `tools-build.js` there).
   - `static/vartypes-3d.js` (3D dice, card deck, and the random pick and random number drums) is the phone's `assets/vartypes-3d.js` byte for byte. Edit it on the phone side, copy it here, then run `python3 update_hash.py`. `tests/randomiser` fails if the two differ (set `PHONE_ASSETS`).
-- **Baseline (2026-10-09):** current main of both repos, after the 2026-10-09 variable type PR merges, is the version Eugene uses. Clean up starts from it. Do not compare against the APKs uploaded or committed so far: both are older, pre-cleanup builds. The reference phone build is the latest "Build Prompt Library Mobile APK" release from AI-App-Factory main. See MEMORY.md, BASELINE.
+- **Baseline:** clean up starts from current main of both repos. Do not compare against the APKs uploaded or committed so far: both are older, pre-cleanup builds. The reference phone build is the latest "Build Prompt Library Mobile APK" release from AI-App-Factory main. See MEMORY.md, BASELINE.
 - **Phone-side gotchas:** the Android WebView has no Material Symbols font, so icons are inline SVG. Phone data is in IndexedDB (`prompt-library`, prompts only) and localStorage (boards, drafts, custom frameworks). Library Organizer deletes by writing IndexedDB directly. Backup restore keeps a safety copy in IndexedDB `prompt-library-safety`.
 - **Verification:** headless Chromium at 390 x 844 against the phone's `assets/index.html`. It has not been run on a physical phone yet.
 
 ---
 
-## Prompt Builder Pro (added 2026-11-13)
+## Prompt Builder Pro
 
 A Pro workspace opened from the launcher's My Favorites list. It is a node canvas that wires blocks and agent teams into one compiled prompt. All five phases of its handover are built. Details are in MEMORY.md, the source file and handover are in `docs/prompt-builder-pro/`.
 
@@ -290,7 +257,7 @@ A Pro workspace opened from the launcher's My Favorites list. It is a node canva
 1. Every id and class is prefixed `pbp-`, and every CSS rule sits under `#builderProWorkspace`.
 2. Colours come from `app.css` tokens only. No hex values, no blur. Icons are Material Symbols.
 3. Listeners go on the workspace root. The one `document` keydown listener must keep returning at once while the workspace is closed.
-4. **Cache busting is separate.** `update_hash.py` does not touch these files. They carry a hand-set `?v=` value in `index.html` (two places, currently `20261116k`). Bump it whenever one of the four files changes.
+4. **Cache busting is separate.** `update_hash.py` does not touch these files. They carry a hand-set `?v=` value in `index.html` (two places). Bump it whenever one of the four files changes.
 5. Saved flows and layout are localStorage only (`prompt-builder-pro.v5`, `.workshop.v1`, `.panes.v1`, `.tour.v1`, `.learn.v1`). The quick tour flag and finished lessons are also kept in the database through `window.PL_prefs` (`builder_tour`, `builder_learn`) because WebView storage can reset. No schema change.
 6. It shares the Component Library with Prompt Components through `window.PL_galleryBorrow` in `app.js`. Never build a second component dataset, and never edit `static/components-data.js` for this workspace.
 7. The `body.is-premium` check at the top of `openBuilderProWorkspace` is a leftover: there is no free tier any more (see the licence screen), so it never refuses anyone after activation.
@@ -298,16 +265,9 @@ A Pro workspace opened from the launcher's My Favorites list. It is a node canva
 
 **Launcher:** list headers are buttons that collapse their list (`pl_ws_collapsed` in localStorage). A new launcher list needs an icon colour rule beside the others in `app.css`.
 
-**Corrections to older notes in this file (checked 2026-11-13):**
-
-- `grep -c "<script" static/index.html` is **11** (re-checked 2026-11-16, combine-prompts.js restored; was 10 on 2026-11-15, deck-shuffles.js and dice-rolls.js added: components-data, forge-frameworks, xray-views, qrcode.min, app.js, randomiser-motion, vartypes-3d, inline bootstrap), not 5 or 3. Use 10 in the truncation check and the triage list.
-- `Prompt Library Interface Files/` is not in this git repository. It may exist only on Eugene's machine. If it is missing, work from the live files in `static/`.
-- Browser checks in cloud sessions have been run with scripted Playwright (the `playwright` Node library with headless Chromium) against a disposable data folder. The Playwright MCP tools were not tried there, so the rule above still stands for local sessions.
-
-
 ---
 
-## Meta Prompt Architect (added 2026-12-03)
+## Meta Prompt Architect
 
 A Pro workspace in the launcher's Build list. A prompt studio for meta, modular, framework and system prompts, built from stackable blocks with blanks, show or hide rules and optional routing. Easy mode by default, Advanced behind a header switch. Details are in MEMORY.md.
 
@@ -324,7 +284,29 @@ A Pro workspace in the launcher's Build list. A prompt studio for meta, modular,
 1. Every id and class is prefixed `mpa-`, and every CSS rule sits under `#metaArchitectWorkspace`. Check a class name is not already a utility class before reusing it (a state class once shared a name with a `display: none` helper).
 2. Colours come from `app.css` tokens only. No hex values, no blur. Icons are Material Symbols.
 3. Keep Easy mode plain: Block, Blank, Path. Technical words (routing, variables, conditions) belong in Advanced mode only.
-4. **Cache busting is separate.** `update_hash.py` does not touch these files. They carry a hand set `?v=` in `index.html` (the stylesheet link and the loader line, currently `20261203a`). Bump it whenever one of them changes.
+4. **Cache busting is separate.** `update_hash.py` does not touch these files. They carry a hand set `?v=` in `index.html` (the stylesheet link and the loader line). Bump it whenever one of them changes.
 5. Storage is localStorage `meta-architect.v1` only. No schema change.
 6. The grip for drag and drop is a `<span draggable>`, not a `<button>`: Chromium does not start a drag from a button.
 7. Never use `window.prompt`, `alert` or `confirm`: PyWebView does not reliably show them. Use the in page dialogs.
+
+---
+
+## Rewrite workspace
+
+The old Model Adapter, Prompt Simplifier, Tone and Style Rewriter and Prompt Translator are one workspace in `static/rewrite-workspace.js` and `.css` (ids and classes `rw-`, rules under `#rewriteWorkspace`, tokens only). Cache busting is by hand (`?v=` in `index.html`, two places). The old openers still exist as aliases that open a tab. Saved favourites and recents of the old ids are migrated in `workspace-registry.js`. The old screens are archived in `_archive/rewrite-tools-2026-12-31/` with swap back steps. Do not add a fifth rewriting tool as a separate workspace: add a tab.
+
+## Prompt Components simple view
+
+The default view of `#componentsWorkspace` lives in `static/components-simple.js` and `components-simple.css` (ids and classes `pcs-`, every rule under `#componentsWorkspace`, tokens only). It reads and writes the free canvas block list through `window.PL_pcw` in `app.js`, so keep both views working together. Cache busting is by hand (`?v=` in `index.html`, two places). The old screen is archived in `_archive/components-screen-2026-12-31/`.
+
+---
+
+## Working with Eugene
+
+1. **Design system:** colours, fonts and theme stay as they are in every task unless Eugene asks for that change himself. When a change affects the whole app, say so plainly before and after.
+2. **No price in the app:** do not show prices or a price card anywhere in the app. Buyers purchase through a store.
+3. **One branch:** finished desktop work goes into `newest-update` and is tested there. Never merge into `main` without his word. Tell him about that branch only, and never ask him to choose between branches or PR numbers.
+4. **State the branch:** say which git branch you are on in every reply that touches the repo, taken from `git branch --show-current` at the time, never from memory.
+5. **Branch names:** name new branches by purpose (lowercase, hyphens, feature first, one purpose per branch). When the session branch is fixed, say so and put the purpose name in the PR title.
+6. **Before removing or cleaning anything,** list what would go and ask.
+7. **Do not offer Builder Pro the Components workbench treatment** (Shelf, Bench, Output). He rejected it.

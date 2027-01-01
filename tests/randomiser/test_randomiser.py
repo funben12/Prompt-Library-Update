@@ -13,7 +13,7 @@ import time
 import unittest
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CHROME = os.environ.get('CHROME') or None
@@ -75,7 +75,16 @@ class Randomiser(unittest.TestCase):
         page.on('pageerror', lambda e: page.errors.append(str(e)))
         page.goto(self.base + '/')
         page.wait_for_function('window.PL_openDetail')
+        # clear the first launch licence screen so clicks reach the app
+        page.evaluate("document.body.classList.remove('gate-open');document.getElementById('app')?.removeAttribute('inert');document.getElementById('activationGate')?.remove()")
         page.wait_for_timeout(600)
+        # A fresh data folder has no licence key, so the first launch licence screen covers the app: wait for it, then lift it
+        try:
+            page.wait_for_function("document.body.classList.contains('gate-open')", timeout=5000)
+        except PlaywrightTimeout:
+            print('note: the licence screen did not open within 5 s, carrying on without lifting it')
+        page.evaluate("(() => { const g = document.getElementById('activationGate'); if (g) g.hidden = true; document.body.classList.remove('gate-open'); const a = document.getElementById('app'); if (a) a.removeAttribute('inert'); })()")
+        self.assertFalse(page.evaluate("document.getElementById('app').hasAttribute('inert')"), 'the licence screen still covers the app')
         page.evaluate(f'window.PL_openDetail({self.pid})')
         page.wait_for_selector('#variableFields .var-field')
         return page
@@ -159,8 +168,8 @@ class Randomiser(unittest.TestCase):
 
     def test_6_settings_has_the_motion_choice(self):
         page = self.open()
-        self.assertEqual(page.locator('#configPanel [data-rmode-set]').count(), 3)
-        page.evaluate("document.querySelector('#configPanel [data-rmode-set=short]').click()")
+        self.assertEqual(page.locator('#settingsWorkspace [data-rmode-set]').count(), 3)
+        page.evaluate("document.querySelector('#settingsWorkspace [data-rmode-set=short]').click()")
         self.assertEqual(page.evaluate("localStorage.getItem('pl.randomMotion')"), 'short')
 
     def test_7_built_in_controls_still_work_if_the_shared_file_is_missing(self):

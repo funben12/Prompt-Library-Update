@@ -14,7 +14,7 @@
     const NEWS = {
         openPromptPackBuilderWorkspace: { name: 'Prompt Pack Builder', icon: 'inventory_2' },
         openPromptWorkflowStudioWorkspace: { name: 'Prompt Workflow Studio', icon: 'conversion_path' },
-        openContextPackBuilderWorkspace: { name: 'Context Pack Builder', icon: 'deployed_code' }
+        openContextPackBuilderWorkspace: { name: 'Project Setup Kit', icon: 'deployed_code' }
     };
 
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -250,24 +250,15 @@
             fine(rail({ w: 330, c: 'wsv-r' }, lab(110), D('area', { c: 'wsv-hl' }, [ln([92, 76, 84, 60], 9)]), lab(90),
                 col({ g: 10, f: 1 }, '<div class="wsv-pane" style="gap:8px;padding:12px;align-self:flex-start;width:70%">' + ln([90, 60], 7) + '</div>', '<div class="wsv-pane wsv-k-a" style="gap:8px;padding:12px;align-self:flex-end;width:78%;border-top:2px solid var(--accent-line);background:var(--accent-soft)">' + ln([92, 80, 40], 7) + '</div>'), field()))));
 
-    // Prompt tools on one centred column (Prompt from Example, Model Adapter, Simplifier, Tone Rewriter, Translator, Gauntlet).
+    // Prompt tools on one centred column (Prompt from Example, Rewrite, Gauntlet).
     const outHl = (lines) => D('area', { c: 'wsv-out wsv-hl', f: 1 }, [ln(lines, 10)]);
     LAY.openExampleWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
         sec(120, area([96, 90, 94, 70, 88, 52], { h: 150 })), sec(100, area([80], { h: 56 })), btn('a', 240, true),
         secF(140, outHl([94, 88, 90, 74, 82, 70])), fine(sec(110, row({ g: 10 }, rep(3, i => li({ c: 'wsv-card', x: 'flex:1' }, ic('check_circle', 20, 'wsv-ok'), bar(70 - i * 8, 'soft'))))))));
-    LAY.openAdapterWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(120, area([96, 88, 92, 70, 84], { h: 128 })), sec(110, row({ g: 12, al: 'center' }, sel(320), row({ g: 8 }, ['purple', 'orange', 'green', 'blue', 'pink'].map((c, i) => '<i class="wsv-tile wsv-sm wsv-k wsv-k-' + c + '"' + (i === 1 ? ' style="border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)"' : '') + '></i>')))), btn('a', 200, true),
-        secF(140, outHl([94, 90, 76, 88, 70])), fine(sec(110, col({ g: 9 }, rep(3, i => row({ g: 10, al: 'center' }, ic(['remove_circle', 'add_circle', 'sync_alt'][i], 20, ['wsv-bad', 'wsv-ok', 'wsv-ac'][i]), bar(60 + i * 12, ['del', 'add', 'hit'][i]))))))));
-    LAY.openSimplifyWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(130, area([96, 90, 94, 88, 92, 70, 84, 60], { h: 170 })), sec(80, seg(3, 1, 340)), btn('a', 200, true),
-        secF(130, outHl([90, 76, 60])),
+    LAY.openRewriteWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
+        sec(70, seg(4, 1, 520)), sec(130, area([96, 90, 94, 70, 84], { h: 130 })), sec(90, chips([[78, 'a', true], [90], [84], [96], [88], [100], [80]])), btn('a', 220, true),
+        secF(130, outHl([94, 80, 90, 66])),
         sec(100, col({ g: 10 }, row({ g: 12, al: 'center' }, mono('412'), trk(100, 'n', true), mono('words')), row({ g: 12, al: 'center' }, mono('168', 'ac'), trk(41, 'a', true), mono('59% shorter', 'ok'))))));
-    LAY.openToneWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(130, area([96, 90, 94, 70, 84], { h: 130 })), sec(90, chips([[78, 'a', true], [90], [84], [96], [88], [100], [80]])), btn('a', 200, true),
-        secF(130, outHl([94, 80, 90, 66])), fine(sec(120, col({ g: 9 }, rep(3, i => row({ g: 10, al: 'center' }, dot(['teal', 'purple', 'orange'][i]), bar(34 + i * 10, 'soft'), ic('arrow_forward', 18, 'wsv-faint'), bar(40 + i * 8, 'hit'))))))));
-    LAY.openTranslateWorkspace = id => frame(id, { acts: [], sub: 300 }, sheet(860,
-        sec(130, area([96, 88, 92, 70], { h: 120 })), sec(110, chips([[84, 'a', true], [76], [70], [80], [74], [66], [78], [72], [84], [70], [76]])), btn('a', 200, true),
-        secF(130, outHl([92, 84, 90, 70])), sec(150, row({ g: 8, c: 'wsv-wrap' }, ['{{name}}', '{{topic}}', '{{tone}}', '{{length}}'].map(s => chipT(s, 'a'))))));
     LAY.openGauntletWorkspace = id => frame(id, { acts: [], sub: 340 }, sheet(860,
         sec(60, area([94, 76], { h: 84 })), sec(210, area([80], { h: 60 })), btn('a', 260, true),
         secF(130, row({ g: 0, al: 'stretch', f: 1 },
@@ -301,15 +292,6 @@
                 '<div class="wsv-pane" style="flex:1 1 0;gap:10px;border-top:5px solid var(--c-purple)">' + row({ g: 8, al: 'center' }, badge('B', 'purple'), bar(42, 'hd'), '<span style="flex:1"></span>', row({ g: 4 }, [1, 1, 1, 1, 0].map(o => ic('star', 18, o ? 'wsv-fill wsv-wn' : 'wsv-faint')))) + area([90, 84, 76], { h: 92 }) + out([92, 74, 88, 66, 80], { f: 1 }) + '</div>'),
             row({ g: 12, al: 'center', x: 'flex:none;padding:12px 16px;border-radius:10px;border:2px solid var(--accent-line);background:var(--accent-soft)' }, ic('emoji_events', 24, 'wsv-ac'), bar(36, 'acc'), mono('B leads by 1.0', 'ac'), '<span style="flex:1"></span>', btn('a', 150))));
 
-    LAY.openPromptIdeWorkspace = id => frame(id, { acts: [['g', 60], ['g', 60], ['a', 90]], sub: 320 },
-        '<div style="display:flex;align-items:center;gap:14px;height:54px;padding:0 28px;border-bottom:2px solid var(--line);background:var(--surface-2);flex:none">' + ic('route', 20, 'wsv-ac') + lab(110) + '<div class="wsv-seq">' + ['Edit', 'Run', 'Critique', 'Improve', 'Gauntlet'].map((s, i) => (i ? ic('chevron_right', 18) : '') + chipT(String(i + 1) + ' ' + s, i === 1 ? 'a' : 'n', i === 1)).join('') + '</div><span style="flex:1"></span>' + chipT('Round 2', 'a') + '</div>',
-        row({ f: 1, g: 0 },
-            col({ w: S ? 330 : 390, g: 10, p: '16px 18px', x: 'border-right:2px solid var(--line)' }, row({ jc: 'space-between' }, lab(60), lab(40)), field(null, { fill: 50 }), area([80], { h: 50 }),
-                '<div class="wsv-area" style="flex:1 1 0;flex-direction:row;gap:12px;background:var(--surface);padding:12px"><div class="wsv-gut">' + rep(14, i => '<span class="wsv-mono">' + (i + 1) + '</span>') + '</div>' + ln([90, 74, 82, 60, 86, 70, 78, 40, 88, 66, 80, 54, 76, 62], 9) + '</div>', row({ jc: 'space-between' }, mono('1,842 chars'), mono('312 words')), fine(lab(70))),
-            col({ f: 1, g: 10, p: '16px 22px' }, row({ jc: 'space-between', al: 'center' }, lab(90), row({ g: 8 }, btn('g', 70), btn('a', 80))), D('area', { c: 'wsv-mono-lines', f: 1, x: 'background:var(--surface-sunk)' }, [ln([90, 76, 84, 40, 88, 70, 62, 80], 9)]),
-                row({ jc: 'space-between', al: 'center' }, lab(110), row({ g: 8 }, btn('g', 70), btn('a', 100), fine(btn('p', 80)))), D('area', { c: 'wsv-out', f: 1 }, [ln([90, 72, 80, 50], 9)])),
-            fine(rail({ w: 290, c: 'wsv-r' }, row({ jc: 'space-between' }, lab(70), badge('Early', 'wn')), pane({ g: 10, p: 14 }, row({ jc: 'space-between' }, bar(34, 'soft'), mono('64%')), trk(64, 'a', true, true)),
-                lab(80), chips([[70, 'a'], [60, 'cyan'], [66, 'purple']]), lab(70), chips([[70], [60]]), lab(70), col({ g: 8 }, ln([90, 70, 80], 8))))));
 
     LAY.openPromptForkingWorkspace = id => frame(id, { acts: [['g', 90]], sub: 320 },
         '<div style="display:flex;align-items:center;gap:10px;height:48px;padding:0 28px;border-bottom:2px solid var(--line);background:var(--surface-2);flex:none">' + ic('account_tree', 20, 'wsv-ac') + bar('90px', 'soft') + ic('chevron_right', 18) + bar('110px', 'soft') + ic('chevron_right', 18) + bar('90px', 'hd') + '</div>',
@@ -320,12 +302,6 @@
                 col({ g: 11 }, seq([[40], [30, 'add'], [20]]), seq([[70]]), seq([[28], [36, 'del'], [24, 'add']]), seq([[84]]), seq([[50], [30, 'add']]), seq([[76]]), seq([[44, 'del'], [40, 'add']]), seq([[66]])))));
 
     // Panel style workspaces that use the plx header (kicker, title, one line).
-    LAY.openPlxSurgeonWorkspace = id => frame(id, { plx: true, sub: 360 },
-        row({ f: 1, g: 18, p: '8px 28px 26px' },
-            pane({ w: S ? 340 : 410, g: 12 }, row({ jc: 'space-between', al: 'center' }, col({ g: 7 }, bar(140, 'hd'), bar(190, 'soft')), sel(150)), area([94, 82, 90, 70, 88, 76, 92, 60], { f: 1 }), area([90, 74, 84], { h: 74 }), row({ g: 10 }, btn('a', 180, true), btn('g', 130))),
-            pane({ f: 1, g: 12 }, row({ al: 'center', g: 10 }, ic('rule', 24, 'wsv-ac'), hd(42), '<span style="flex:1"></span>', badge('SHARED REVIEW', 'ok')),
-                rep(3, i => col({ g: 8, x: 'padding:12px 14px;border-radius:10px;border:2px solid var(--line);flex:none' }, row({ g: 8, al: 'center' }, ic(['healing', 'security', 'fact_check'][i], 20), bar([125, 135, 120][i], 'hd'), '<span style="flex:1"></span>', badge(['SURGEON', 'RED TEAM', 'STRESS LAB'][i], 'wn')), ln([92, 68, 82][i], 7)), 3),
-                D('area', { c: 'wsv-out wsv-hl', f: 1 }, [row({ g: 8, al: 'center' }, ic('checklist', 20, 'wsv-ac'), lab(100)), seq([[72, 'del'], [42, 'add']]), seq([[88, 'add']])]))));
     LAY.openPlxTeammateWorkspace = id => frame(id, { plx: true, sub: 380 },
         row({ f: 1, g: 18, p: '8px 28px 26px' },
             pane({ w: S ? 360 : 440, g: 14 }, rep(4, i => col({ g: 8 }, row({ g: 8, al: 'center' }, ic(['flag', 'memory', 'handyman', 'block'][i], 20), lab(70 + i * 10)), field(null, { fill: 60 - i * 8 })), 4), btn('a', 230, true)),
@@ -377,11 +353,6 @@
             col({ f: 1, g: 12, p: '22px 28px' }, row({ jc: 'space-between', al: 'center' }, lab(80), mono('4 of 5 filled', 'ac')), trk(80, 'a', true, true),
                 D('area', { c: 'wsv-out', f: 1, g: 14 }, [seq([[40], [16, 'hit'], [28]]), seq([[70]]), seq([[24, 'hit'], [50]]), seq([[60], [22, 'hit']]), seq([[84]]), seq([[30], [20, 'hit'], [30]]), fine(seq([[66]]))]))));
 
-    LAY.openPlaygroundWorkspace = id => frame(id, { noTile: false, acts: [['a', 100]], sub: 280 },
-        row({ f: 1, g: 0 },
-            fine(rail({ w: 260, c: 'wsv-plain' }, row({ jc: 'space-between', al: 'center' }, lab(80), mono('8')), col({ g: 6 }, rep(7, i => li({ c: 'wsv-card' + (i === 1 ? ' wsv-on' : '') }, ic('science', 18, i === 1 ? 'wsv-ac' : ''), bar(52 + (i * 11) % 30, 'soft')))))),
-            col({ f: 1, g: 12, p: '16px 22px' }, row({ g: 12, al: 'center', x: 'flex:none' }, field(260, { fill: 50 }), field(null, { fill: 34 }), seg(3, 1, 150)),
-                row({ f: 1, g: 14 }, rep(2, i => '<div class="wsv-pane" style="flex:1 1 0;gap:10px;border-top:5px solid var(--c-' + ['teal', 'purple'][i] + ')">' + row({ g: 8, al: 'center' }, badge(['A', 'B'][i], ['teal', 'purple'][i]), bar(40, 'hd'), '<span style="flex:1"></span>', mono(['7.5', '8.5'][i], 'ac')) + area([92, 78, 86], { h: 86 }) + out([90, 76, 84, 60], { f: 1 }) + '</div>', 2)))));
 
     LAY.openBatchWorkspace = id => frame(id, { acts: [['g', 90], ['a', 120]], sub: 330 },
         row({ f: 1, g: 0 },

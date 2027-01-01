@@ -1,0 +1,109 @@
+/* PHONE LINK -- "computer not answering" screen and Home Screen tip; colours from app.css tokens only */
+.plk-away { position: fixed; inset: 0; z-index: 99990; display: flex; align-items: center; justify-content: center; padding: var(--sp-5); background: var(--bg); color: var(--ink); }
+.plk-away[hidden] { display: none; }
+.plk-away-box { max-width: 340px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: var(--sp-3); align-items: center; }
+.plk-away-ic { font-size: 44px; color: var(--accent); }
+.plk-away h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+.plk-away p { margin: 0; color: var(--ink-3); font-size: var(--fs-base); line-height: 1.5; }
+.plk-away .plk-away-wait { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.plk-away .btn { min-height: 48px; width: 100%; justify-content: center; text-align: center; }
+.plk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: plk-pulse 1.4s ease-in-out infinite; }
+.plk-away.plk-in { animation: plk-fade-in 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+.plk-away.plk-in .plk-away-box { animation: plk-rise 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+.plk-away.plk-leave { opacity: 0; transition: opacity 150ms cubic-bezier(0.55, 0, 1, 0.45); pointer-events: none; }
+.plk-tip { position: fixed; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: 99980; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 6px 22px rgba(0, 0, 0, .14); animation: plk-rise 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+.plk-tip-ic { color: var(--accent); font-size: 26px; }
+.plk-tip-text { flex: 1; display: flex; flex-direction: column; font-size: var(--fs-sm); color: var(--ink-3); line-height: 1.4; }
+.plk-tip-text strong { color: var(--ink); font-size: var(--fs-base); }
+.plk-tip-x { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ink-3); border-radius: var(--r-md); }
+.plk-tip.plk-tip-out { opacity: 0; transform: translateY(8px); transition: opacity 150ms cubic-bezier(0.55, 0, 1, 0.45), transform 150ms cubic-bezier(0.55, 0, 1, 0.45); }
+@keyframes plk-fade-in { from { opacity: 0; } }
+@keyframes plk-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes plk-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .plk-away.plk-in, .plk-away.plk-in .plk-away-box, .plk-tip { animation: none; }
+    .plk-dot { animation: none; }
+    .plk-away.plk-leave, .plk-tip.plk-tip-out { transition: none; }
+}
+/* Home Screen app: keep content clear of the notch and home bar */
+@media (display-mode: standalone) {
+    body { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+
+/* PHONE LAYOUT -- only a phone that opened the library from the computer (html.plk-remote) */
+.plk-bar { display: none; }
+@media (max-width: 700px) {
+  .plk-remote .plk-bar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; padding: 6px var(--sp-2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); }
+  .plk-remote .plk-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; font-weight: 600; }
+  .plk-remote .plk-tab .material-symbols-outlined { font-size: 24px; }
+  .plk-remote .plk-tab.is-on { color: var(--accent); background: var(--accent-soft); }
+  .plk-remote .plk-tab-new { color: var(--accent); }
+  .plk-remote .plk-tab:active { transform: scale(0.96); }
+
+  /* Header: title, search, then filter and sort */
+  .plk-remote #main { grid-template-columns: minmax(0, 1fr); }
+  .plk-remote #contentHeader, .plk-remote #content { min-width: 0; }
+  .plk-remote #contentHeader { padding: var(--sp-3) var(--sp-3) var(--sp-2); }
+  .plk-remote #sidebarToggleBtn, .plk-remote .header-actions, .plk-remote .search-kbd,
+  .plk-remote #bulkSelectAllCheckbox, .plk-remote #viewToggle, .plk-remote #cleanupBtn,
+  .plk-remote #groupFolderBtn { display: none; }
+  .plk-remote .header-top { gap: var(--sp-2); margin-bottom: var(--sp-2); }
+  .plk-remote .header-title-group { flex: 1 1 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+  .plk-remote #breadcrumb:empty { display: none; }
+  .plk-remote .header-substat { margin: 0; }
+  .plk-remote #searchWrap { flex: 1 1 100%; min-height: 46px; }
+  .plk-remote #libraryFilterBar { flex-wrap: nowrap; gap: var(--sp-2); margin: 0; }
+  .plk-remote #libraryFilterBar .chip, .plk-remote #sortSelect, .plk-remote #surpriseMeBtn { min-height: 44px; }
+  .plk-remote #sortSelect { flex: 1 1 0; min-width: 0; }
+  .plk-remote .header-controls-right { margin-left: 0; flex: none; }
+  .plk-remote #surpriseMeBtn { min-width: 44px; }
+
+  /* Prompt list: compact cards with the copy button always there */
+  .plk-remote #content { padding: var(--sp-2) var(--sp-3) calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .plk-remote #content > * + * { margin-top: var(--sp-3); }
+  .plk-remote #lwRail .lw-chip { min-height: 40px; }
+  .plk-remote #promptsContainer { display: flex; flex-direction: column; gap: var(--sp-2); padding: 0; background: none; border: 0; box-shadow: none; }
+  .plk-remote #promptsContainer .prompt-card { display: flex; flex-direction: row; align-items: center; height: auto; min-height: 0; flex: none; transform: none; }
+  .plk-remote #promptsContainer .card-rule { position: absolute; left: 0; top: 0; bottom: 0; right: auto; width: 4px; height: auto; }
+  .plk-remote #promptsContainer .card-body { flex: 1; min-width: 0; padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-4); gap: 4px; }
+  .plk-remote #promptsContainer .card-cat, .plk-remote #promptsContainer .card-select,
+  .plk-remote #promptsContainer .card-snippet, .plk-remote #promptsContainer .card-tags,
+  .plk-remote #promptsContainer .card-rating, .plk-remote #promptsContainer .card-fork-subtitle { display: none; }
+  .plk-remote #promptsContainer .card-title { font-size: 16px; line-height: 1.3; margin: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .plk-remote #promptsContainer .card-desc { margin: 0; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .plk-remote #promptsContainer .card-meta { margin: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  .plk-remote #promptsContainer .card-actions { display: flex; flex: none; position: static; opacity: 1; transform: none; pointer-events: auto; margin: 0; padding: 0 var(--sp-3) 0 0; border: 0; background: none; }
+  .plk-remote #promptsContainer .card-actions .icon-btn { display: none; }
+  .plk-remote #promptsContainer .card-actions .icon-btn.card-copy { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 60px; height: 60px; margin: 0; padding: 0; opacity: 1; transform: none; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); border-radius: var(--r-md); font-size: 11px; font-weight: 700; }
+  .plk-remote #promptsContainer .card-actions .icon-btn.card-copy .material-symbols-outlined { font-size: 22px; }
+
+  /* Open prompt: a full screen sheet */
+  .plk-remote #detailPanel { position: fixed; inset: 0; width: auto; border-left: 0; padding-top: env(safe-area-inset-top, 0px); }
+  .plk-remote #detailPanel .icon-btn { width: 44px; height: 44px; }
+  .plk-remote #detailPanel .detail-tab { flex: 1; min-height: 46px; }
+  .plk-remote #detailPanel .detail-footer { padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
+  .plk-remote #copyToClipboardBtn { min-height: 52px; width: 100%; justify-content: center; }
+  .plk-remote .use-kbd { display: none; }
+
+  /* New and edit prompt: one full screen column that scrolls */
+  .plk-remote #promptModal .modal-main-wrap { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; }
+  .plk-remote #promptModal .pe-box { width: 100%; height: 100%; max-height: none; border-radius: 0; }
+  .plk-remote #promptModal .pe-title { font-size: 24px; }
+  .plk-remote #promptModal .pe-desk { padding: 0; overflow-x: hidden; }
+  .plk-remote #promptModal .pe-paper { padding: var(--sp-3) var(--sp-3) var(--sp-5); border-radius: 0; box-shadow: none; }
+  .plk-remote #promptModal .pe-stage { min-height: 44px; }
+  .plk-remote #promptModal .pe-write { flex: 0 0 auto; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: visible; border-left: 0; }
+  .plk-remote #promptModal .pe-foot { padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
+  .plk-remote .pe-kbd { display: none; }
+  .plk-remote #promptModal .pe-write :has(> button) { flex-wrap: wrap; }
+  .plk-remote #promptModal #peNext { flex: 1; min-width: 0; font-size: 12px; }
+  .plk-remote #promptModal #peSaveBtn, .plk-remote #promptModal #cancelPromptBtn { flex: none; }
+  .plk-remote #promptModal .editor-grid-2 { grid-template-columns: minmax(0, 1fr) !important; }
+  .plk-remote #promptModal #editorPreview { display: none; }
+
+  /* Messages sit at the top, clear of the thumb bar and copy button */
+  .plk-remote #toastContainer { top: calc(var(--sp-3) + env(safe-area-inset-top, 0px)); bottom: auto; left: var(--sp-3); right: var(--sp-3); }
+
+  .plk-remote .plk-tip { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 359px) { .plk-remote #promptModal #peNext { display: none; } .plk-remote #promptModal #peSaveBtn { margin-left: auto; } }

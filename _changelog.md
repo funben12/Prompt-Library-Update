@@ -339,3 +339,5 @@ HASH — app.js — cache-bust hash updated to f98a0f86
 [13-11-2026] MODIFIED — static/index.html — builder files version value 20261113b to 20261113c
 [13-11-2026] MODIFIED — MEMORY.md — phase 5 section, stale phase notes superseded
 [13-11-2026] MODIFIED — CLAUDE.md — new Prompt Builder Pro section, script tag count corrected from 3 to 5
+[30-12-2026] MODIFIED — CLAUDE.md — memory audit: dated status moved out, cache values and version numbers removed, new Working with Eugene section (design system, no price, one branch, state branch, ask before cleaning)
+[30-12-2026] MODIFIED — MEMORY.md — memory audit: duplicate rules removed, moved facts and design state recorded in a new Memory audit section

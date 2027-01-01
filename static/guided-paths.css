@@ -1,0 +1,42 @@
+/* Guided path bar. Everything sits under #gpBar and uses app.css tokens only. Flat surface, 1px border, no blur. */
+#gpBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8000; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) max(var(--sp-4), calc((100vw - 1100px) / 2)); background: var(--surface); color: var(--ink); border-top: 1px solid var(--line-strong); font-family: var(--ff-sans); font-size: var(--fs-sm); line-height: 1.4; }
+#gpBar[hidden] { display: none; }
+#gpBar *, #gpBar *::before, #gpBar *::after { box-sizing: border-box; }
+#gpBar button { font: inherit; color: inherit; cursor: pointer; }
+#gpBar :where(button):focus-visible { outline: none; box-shadow: var(--ring); }
+#gpBar .material-symbols-outlined { font-size: 18px; line-height: 1; flex: none; user-select: none; }
+#gpBar .gp-head { display: flex; align-items: flex-start; gap: var(--sp-3); }
+#gpBar .gp-head > .material-symbols-outlined { color: var(--accent); margin-top: 1px; }
+#gpBar .gp-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+#gpBar .gp-path { font-weight: 700; overflow-wrap: anywhere; }
+#gpBar .gp-why { color: var(--ink-2); overflow-wrap: anywhere; }
+#gpBar .gp-leave { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--ink-2); flex: none; }
+#gpBar .gp-leave:hover { background: var(--surface-2); color: var(--ink); }
+#gpBar .gp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+#gpBar .gp-steps { display: flex; align-items: center; gap: var(--sp-1, 4px); margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+#gpBar .gp-step { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--sp-3) 0 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-weight: 600; transition: background 150ms, border-color 150ms, color 150ms; }
+#gpBar .gp-step:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
+#gpBar .gp-step.on { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+#gpBar .gp-num { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); color: var(--ink); font-family: var(--ff-mono); font-size: var(--fs-xs); }
+#gpBar .gp-step.on .gp-num { background: var(--bg); color: var(--accent); }
+#gpBar .gp-step.done .gp-num { background: var(--accent-soft); color: var(--accent); }
+#gpBar .gp-num .material-symbols-outlined { font-size: 14px; }
+#gpBar .gp-go { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-left: auto; }
+#gpBar .gp-carry { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: var(--fs-xs); font-family: var(--ff-mono); }
+#gpBar .gp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 var(--sp-4); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-weight: 600; transition: background 150ms, transform 120ms; }
+#gpBar .gp-btn:hover:not(:disabled) { background: var(--surface-2); }
+#gpBar .gp-btn:active:not(:disabled) { transform: scale(0.97); }
+#gpBar .gp-btn:disabled { opacity: 0.45; cursor: default; }
+#gpBar .gp-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+#gpBar .gp-btn.primary:hover { background: var(--accent-hover, var(--accent)); }
+@media (max-width: 640px) {
+  #gpBar { padding: var(--sp-3); }
+  #gpBar .gp-lab { display: none; }
+  #gpBar .gp-step { padding: 0 6px; }
+  #gpBar .gp-go { margin-left: 0; width: 100%; justify-content: space-between; }
+  #gpBar .gp-btn.primary { flex: 1; }
+}
+
+/* While a path runs, open workspaces stop above the bar so it never covers their buttons. --gp-h is set by guided-paths.js. */
+body.gp-on :is(#genWorkspace, #optimizerWorkspace, #auditWorkspace, #fillWorkspace, #xrayWorkspace, #costWorkspace, #diffWorkspace, #compareWorkspace, #rewriteWorkspace, #spliceWorkspace, #gauntletWorkspace, #batchWorkspace).open { bottom: var(--gp-h, 0px); }
+body.gp-on #toastContainer { bottom: calc(var(--gp-h, 0px) + var(--sp-4)); }

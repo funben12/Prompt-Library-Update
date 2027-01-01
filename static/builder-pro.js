@@ -71,7 +71,7 @@
         { target: '#pbp-canvas', side: 'inside', title: 'Wire the flow', text: 'Drag from the dot on one block to another block to connect them. Select a block to edit its text. Blocks that are not wired in are left out of the prompt.' },
         { target: '#pbp-pane-right', side: 'left', title: 'Read the live prompt', text: 'The prompt compiles as you build. Checks lists anything to fix. When the badge says Ready to copy, copy it or use Export.' },
         { target: '#pbp-right-tabs [data-tab="learn"]', side: 'left', title: 'Learn by doing', text: 'The Learn tab has hands-on lessons on the agent blocks, and Showcases: whole workflows built chapter by chapter while you watch. Do each lesson step yourself, or press Show me. Your own blocks are never touched.' },
-        { target: '#pbp-template-select', side: 'below', title: 'Start from a template', text: 'Templates load a working flow, including ready-made agent teams. Guide explains teams and loops. The tour button beside it replays these steps.' }
+        { target: '#pbp-template-select', side: 'below', title: 'Start from a template', text: 'Templates load a working flow, including ready-made agent teams. The help button explains teams and loops and replays these steps.' }
     ];
     /* ---------- more multi-agent blocks ----------
        Added here, the compile engine is left as it was: it treats any block in the "agents" category as a team member. */
@@ -373,15 +373,26 @@
     </div>
   </div>
   <div class="ws-header-actions">
-    <div class="pbp-retarget">
-      <input id="pbp-retarget-input" class="form-input pbp-retarget-input" aria-label="Retarget the blocks with AI" placeholder="Retarget with AI: say what it should become" autocomplete="off" maxlength="400">
-      <button class="icon-btn" data-act="retargetOpen" aria-label="Retarget the blocks with AI" title="Rewrite the block text for a new focus. You review every change first.">${ms('auto_fix_high')}</button>
-      <button class="icon-btn" data-act="retargetUndo" id="pbp-retarget-undo" aria-label="Undo the last AI rewrite" title="Undo the last AI rewrite" hidden>${ms('undo')}</button>
-    </div>
     <input id="pbp-workflow-title" class="form-input pbp-title-input" aria-label="Workflow title" placeholder="Untitled prompt" autocomplete="off">
     <select id="pbp-template-select" class="form-input pbp-template-select" aria-label="Load a template"></select>
-    <button class="icon-btn" data-act="startTour" aria-label="Show the quick tour" title="Quick tour">${ms('tour')}</button>
-    <button class="btn btn-ghost" data-act="openGuide" title="Agent blocks, team shapes and how loops work">${ms('help')}<span>Guide</span></button>
+    <details class="pbp-menu" id="pbp-ai-menu">
+      <summary class="btn" title="Rewrite the blocks for a new focus with AI. You review every change first.">${ms('auto_fix_high')}<span>Retarget</span></summary>
+      <div class="pbp-menu-list pbp-menu-form" role="group" aria-label="Retarget with AI">
+        <label class="pbp-menu-note" for="pbp-retarget-input">Say what the blocks should become. You review every change before it is applied.</label>
+        <input id="pbp-retarget-input" class="form-input pbp-retarget-input" aria-label="Retarget the blocks with AI" placeholder="For example: a weekly sales email" autocomplete="off" maxlength="400">
+        <div class="pbp-menu-form-row">
+          <button class="btn btn-accent pbp-btn-xs" data-act="retargetOpen">${ms('auto_fix_high')}<span>Review changes</span></button>
+          <button class="btn pbp-btn-xs" data-act="retargetUndo" id="pbp-retarget-undo" title="Undo the last AI rewrite" hidden>${ms('undo')}<span>Undo last rewrite</span></button>
+        </div>
+      </div>
+    </details>
+    <details class="pbp-menu" id="pbp-help-menu">
+      <summary class="icon-btn" aria-label="Help" title="Help">${ms('help')}</summary>
+      <div class="pbp-menu-list" role="menu">
+        <button class="pbp-menu-item" role="menuitem" data-act="startTour">${ms('tour')}<span>Quick tour</span></button>
+        <button class="pbp-menu-item" role="menuitem" data-act="openGuide">${ms('menu_book')}<span>Guide to agent teams and loops</span></button>
+      </div>
+    </details>
     <details class="pbp-menu" id="pbp-workflow-menu">
       <summary class="btn"><span>Workflow</span>${ms('expand_more')}</summary>
       <div class="pbp-menu-list" role="menu">
@@ -414,7 +425,7 @@
       <div class="pbp-ws-list" id="pbp-ws-list"></div>
     </section>
     <div class="pbp-pane-head">
-      <div class="pbp-pane-head-row pbp-library-head-row"><span class="pbp-label">Block library</span><div class="pbp-lib-head-actions"><span class="pbp-mono pbp-count" id="pbp-lib-count"></span><button type="button" class="btn btn-accent pbp-btn-xs pbp-create-custom" data-act="createCustom" aria-haspopup="dialog" title="Design your own block: its inputs, outputs, settings and instructions"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span><span>Create block</span></button></div></div>
+      <div class="pbp-pane-head-row pbp-library-head-row"><span class="pbp-label">Block library</span><div class="pbp-lib-head-actions"><span class="pbp-mono pbp-count" id="pbp-lib-count"></span><button type="button" class="btn pbp-btn-xs pbp-create-custom" data-act="createCustom" aria-haspopup="dialog" title="Design your own block: its inputs, outputs, settings and instructions"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span><span>Create block</span></button></div></div>
       <input id="pbp-block-search" class="form-input" type="search" placeholder="Search blocks" aria-label="Search blocks" autocomplete="off">
       <div class="pbp-chips" id="pbp-cat-chips" role="group" aria-label="Filter by category"></div>
     </div>
@@ -436,8 +447,9 @@
       <button class="icon-btn" data-act="zoomOut" aria-label="Zoom out">${ms('remove')}</button>
       <span class="pbp-mono" id="pbp-zoom-level">100%</span>
       <button class="icon-btn" data-act="zoomIn" aria-label="Zoom in">${ms('add')}</button>
-      <button class="btn btn-ghost pbp-btn-xs" data-act="fit">Fit</button>
+      <button class="btn btn-ghost pbp-btn-xs" data-act="fitAll" title="Zoom out to see every block">Show all</button>
     </div>
+    <button class="pbp-offscreen" id="pbp-offscreen" data-act="fitAll" hidden>${ms('zoom_out_map')}<span class="pbp-offscreen-text"></span><b>Show all</b></button>
     <section class="pbp-inspector" id="pbp-inspector" aria-label="Block settings" hidden></section>
   </div>
 
@@ -459,6 +471,7 @@
           <button class="pbp-tab" data-format="xml" aria-pressed="false">XML</button>
           <button class="pbp-tab" data-format="json" aria-pressed="false">Messages</button>
         </div>
+        <details class="pbp-options" id="pbp-options"><summary>Options</summary>
         <div class="pbp-toggles">
           <label class="pbp-toggle">Sample values<button class="pbp-switch" role="switch" id="pbp-sample-switch" aria-checked="false" aria-label="Fill variables with sample values"></button></label>
           <label class="pbp-toggle" title="Adds your blocks to the end of a copied or exported prompt as a hidden comment, so Import can give the same blocks back. Turn it off for a clean prompt to paste into a model.">Keep blocks in copy<button class="pbp-switch" role="switch" id="pbp-embed-switch" aria-checked="true" aria-label="Add the blocks to the end of a copied or exported prompt so it can be imported again"></button></label>
@@ -466,6 +479,7 @@
           <label class="pbp-toggle" title="On: Parallel Execution blocks tell the model to run their tracks at the same time. Off: they are written as steps in order.">Parallel execution<button class="pbp-switch" role="switch" id="pbp-parallel-switch" aria-checked="true" aria-label="Run Parallel Execution tracks at the same time"></button></label>
           <div class="pbp-toggle pbp-tracks" id="pbp-tracks" title="How many inputs and outputs a new Parallel Execution block starts with">Tracks<span class="pbp-stepper"><button type="button" data-tracks="-1" aria-label="Fewer tracks">&minus;</button><output id="pbp-tracks-n" aria-live="polite">2</output><button type="button" data-tracks="1" aria-label="More tracks">+</button></span></div>
         </div>
+        </details>
       </div>
     </div>
     <div class="pbp-tabpanel" id="pbp-panel-prompt" role="tabpanel">
@@ -825,15 +839,31 @@
             return esc(text).replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, v) => `<span class="pbp-var"${defined.has(v) ? '' : ' data-undefined title="No Input block defines this"'}>${m}</span>`);
         }
 
+        // Parts whose text changed since the last render glow for a moment, so a wire or an edit answers "what changed".
+        let prevParts = null, lastFreshAt = 0;
+        function markFreshParts(wrap) {
+            const cur = {};
+            wrap.querySelectorAll('.pbp-part').forEach(el => { cur[el.dataset.node] = el.textContent; });
+            const changed = prevParts ? [...wrap.querySelectorAll('.pbp-part')].filter(el => prevParts[el.dataset.node] !== cur[el.dataset.node]) : [];
+            const now = Date.now();
+            if (changed.length && changed.length <= 2 && now - lastFreshAt > 1200) {
+                changed.forEach(el => el.setAttribute('data-fresh', ''));
+                lastFreshAt = now;
+            }
+            prevParts = cur;
+        }
+
         function renderPrompt() {
             const wrap = $('#pbp-doc-wrap');
             const names = { role: 'Persona Role', task: 'Task Instruction', output: 'Output Format' };
             $('#pbp-suggest').innerHTML = result.missing.length ? `<span>Most prompts also have</span>` + result.missing.map(t => `<button data-add="${t}">+ ${names[t]}</button>`).join('') : '';
             if (!result.sections.length) {
+                prevParts = null;
                 wrap.innerHTML = state.nodes.length
                     ? `<div class="pbp-empty"><b>Nothing is wired yet</b>Drag from the dot on the right of one block to another, or let the builder connect them for you.<br><br><button class="btn btn-sm" data-act="autoWire">Wire loose blocks</button></div>`
                     : `<div class="pbp-empty"><b>Your prompt appears here</b>Add a block from the library, or load a template to start from a working flow.</div>`;
             } else if (state.format === 'json') {
+                prevParts = null;
                 wrap.innerHTML = `<div class="pbp-doc"><pre>${markVars(result.text)}</pre></div>`;
             } else {
                 wrap.innerHTML = `<div class="pbp-doc">${result.sections.map(s => `
@@ -843,6 +873,7 @@
                         ${s.parts.map(p => `<div class="pbp-part" tabindex="0" role="button" data-node="${p.nodeId}" data-nodes="${p.nodeIds.join(' ')}" ${p.nodeIds.includes(state.selected) ? 'data-selected' : ''}>${markVars(p.text)}</div>`).join('')}
                         ${s.close ? `<div class="pbp-sec-close">${esc(s.close)}</div>` : ''}
                     </div>`).join('')}</div>`;
+                markFreshParts(wrap);
             }
             $('#pbp-count-tokens').textContent = result.tokens.toLocaleString('en-GB');
             $('#pbp-count-chars').textContent = result.chars.toLocaleString('en-GB');
@@ -1061,6 +1092,7 @@
         function applyView() {
             els.viewport.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
             $('#pbp-zoom-level').textContent = Math.round(state.zoom * 100) + '%';
+            updateOffscreen();
         }
         function select(id, { reveal = false } = {}) {
             state.selected = id;
@@ -1125,8 +1157,8 @@
                     <button class="pbp-ws-btn pbp-ws-remove" data-ws-remove="${i}" aria-label="Remove ${esc(it.label)} from Workshop" title="Remove from Workshop">${ms('close')}</button>
                 </div>`).join('') : `
                 <div class="pbp-ws-empty">
-                    <b>Your Workshop is empty</b>
-                    <ol><li><span class="pbp-mono">1</span>Browse the Component Library.</li><li><span class="pbp-mono">2</span>Select the components you want.</li><li><span class="pbp-mono">3</span>Add them here, then drag each one onto the canvas.</li></ol>
+                    <b>A tray for blocks you plan to use</b>
+                    <p>Pick blocks in the Component Library and send them here. Add each one to the canvas with its plus button, or drag it across. You can build without it.</p>
                 </div>`;
         }
         function addToWorkshop(kit) {
@@ -1342,7 +1374,9 @@
             render({ inspector: false });
             fit();
         }
-        function fit() {
+        // The default view stays readable and starts at the first block. Show all zooms out to see everything.
+        const READABLE = .8;
+        function fit(all) {
             if (!state.nodes.length) {
                 state.pan = { x: 24, y: 72 };
                 state.zoom = 1;
@@ -1354,13 +1388,25 @@
             const minX = Math.min(...xs), minY = Math.min(...ys);
             const w = Math.max(...xs) + NODE_W - minX;
             const h = Math.max(...state.nodes.map(n => n.y + heightOf(n))) - minY;
-            state.zoom = Math.min(1, Math.max(.35, Math.min((r.width - pad * 2) / w, (r.height - top - pad) / h)));
+            const whole = Math.min(1, (r.width - pad * 2) / w, (r.height - top - pad) / h);
+            state.zoom = all ? Math.max(.35, whole) : Math.max(READABLE, whole);
             const fw = w * state.zoom, fh = h * state.zoom;
             state.pan = {
                 x: (fw > r.width - pad * 2 ? pad : (r.width - fw) / 2) - minX * state.zoom,
                 y: (fh > r.height - top - pad ? top : top + (r.height - top - pad - fh) / 2) - minY * state.zoom
             };
             applyView();
+        }
+        function updateOffscreen() {
+            const el = $('#pbp-offscreen');
+            if (!el) return;
+            const r = els.canvas.getBoundingClientRect();
+            const hidden = state.nodes.filter(n => {
+                const x = n.x * state.zoom + state.pan.x, y = n.y * state.zoom + state.pan.y;
+                return x + NODE_W * state.zoom < 0 || y + heightOf(n) * state.zoom < 0 || x > r.width || y > r.height;
+            }).length;
+            el.hidden = !hidden;
+            if (hidden) $('.pbp-offscreen-text', el).textContent = hidden + ' more block' + (hidden === 1 ? '' : 's') + ' out of view';
         }
         function zoomBy(delta, cx, cy) {
             const r = els.canvas.getBoundingClientRect();
@@ -1428,11 +1474,20 @@
             await copyText(state.format === 'json' ? result.text : withBlocks(result.text));
             const issues = result.diagnostics.filter(d => d.level !== 'info').length;
             toast(issues ? `Copied, with ${issues} open check${issues === 1 ? '' : 's'}` : 'Prompt copied', 'success');
+            // Both words sit in one grid cell and cross-fade, so the button never changes width. The icon swaps to a tick.
             const label = btn && btn.querySelector('.pbp-btn-label');
-            if (label && !label.dataset.old) {
-                label.dataset.old = label.textContent;
-                label.textContent = 'Copied';
-                setTimeout(() => { label.textContent = label.dataset.old; delete label.dataset.old; }, 1400);
+            if (label && !btn.dataset.copied) {
+                const old = label.textContent;
+                const icon = btn.querySelector('.material-symbols-outlined');
+                label.classList.add('pbp-swap');
+                label.innerHTML = `<span>${esc(old)}</span><span aria-hidden="true">Copied</span>`;
+                btn.dataset.copied = '1';
+                if (icon) { icon.dataset.was = icon.textContent; icon.textContent = 'check'; icon.classList.add('pbp-icon-pop'); }
+                setTimeout(() => {
+                    delete btn.dataset.copied;
+                    if (icon) { icon.textContent = icon.dataset.was; icon.classList.remove('pbp-icon-pop'); }
+                    setTimeout(() => { label.classList.remove('pbp-swap'); label.textContent = old; }, 180);
+                }, 1400);
             }
         }
         // Four export formats, each built from the compiled prompt. JSON and XML are parsed before saving.
@@ -2062,7 +2117,7 @@
         }
         function retargetOpen() {
             const typed = $('#pbp-retarget-input').value.trim();
-            if (!typed) { $('#pbp-retarget-input').focus(); return toast('Type what the workflow should become first', 'info'); }
+            if (!typed) { $('#pbp-ai-menu').open = true; $('#pbp-retarget-input').focus(); return toast('Type what the workflow should become first', 'info'); }
             if (!state.nodes.length) return toast('Build or load some blocks first', 'warning');
             Object.assign(RT, { instruction: typed, stage: 'check', error: '', scope: state.selected && RT.scope === 'selected' ? 'selected' : 'all' });
             rtRender();
@@ -2319,7 +2374,7 @@
 
         /* ---------- delegated UI events, all on the workspace root ---------- */
         const actions = {
-            autoLayout: () => autoLayout(), autoWire, fit, trace: runTrace, addAgents,
+            autoLayout: () => autoLayout(), autoWire, fit: () => fit(), fitAll: () => fit(true), trace: runTrace, addAgents,
             close: () => closeWorkspace(),
             openLibrary,
             importJson: () => openJson('import'),
@@ -2406,7 +2461,7 @@
             else if (t.matches && t.matches('[data-rt-title]')) { RT.title.on = t.checked; rtRender(); }
         });
         root.addEventListener('click', e => {
-            $$('.pbp-menu[open]').forEach(m => { if (!m.querySelector('summary').contains(e.target)) m.open = false; });
+            $$('.pbp-menu[open]').forEach(m => { if (!m.querySelector('summary').contains(e.target) && !e.target.closest('.pbp-menu-form input, .pbp-menu-note')) m.open = false; });
             if (libraryOpen() && e.target.closest('#pcwGallery')) return;
             const t = e.target.closest('[data-count], [data-tracks], [data-export], [data-ws-add], [data-ws-remove], [data-template], [data-act], [data-add], [data-del], [data-goto], [data-edge], [data-tab], [data-format], [data-cat-chip], [data-close], .pbp-part, .pbp-node-body');
             if (!t) return;

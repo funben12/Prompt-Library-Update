@@ -10,6 +10,7 @@ import zipfile
 import sys
 import os
 import threading
+import time
 import shutil
 import vault_scanner
 
@@ -22,11 +23,58 @@ app.config.update(
     SESSION_COOKIE_SAMESITE='Strict',
 )
 
-# PHONE SHARE -- LAN access for phone/tablet, off by default, token-gated
-import secrets, socket, ipaddress
+# PHONE SHARE -- LAN access for phone/tablet, off by default. A phone opens the scanned link, types the
+# six digit code shown on this computer once, and is then remembered as a paired device across restarts.
+import secrets, socket, ipaddress, json, time, html as _html
 from flask import redirect
 
-_phone = {'enabled': False, 'token': None}
+_phone = {'loaded': False, 'enabled': False, 'token': None, 'devices': [],
+          'code': None, 'code_at': 0.0, 'fails': 0}
+PHONE_CODE_TTL = 600     # seconds a pairing code stays valid
+PHONE_MAX_FAILS = 5      # wrong codes before a fresh code is issued
+PHONE_MAX_DEVICES = 12
+PHONE_MAX_PLACES = 8     # named networks, each with the address this computer had there
+
+
+def _phone_load():
+    if _phone['loaded']:
+        return
+    _phone['loaded'] = True
+    try:
+        _phone['enabled'] = (get_setting('phone_enabled') or '0') == '1'
+        _phone['token'] = get_setting('phone_token') or None
+        devices = json.loads(get_setting('phone_devices') or '[]')
+        _phone['devices'] = [d for d in devices if isinstance(d, str)][-PHONE_MAX_DEVICES:]
+    except Exception:
+        _phone['enabled'], _phone['token'], _phone['devices'] = False, None, []
+    if _phone['enabled'] and not _phone['token']:
+        _phone['enabled'] = False
+
+
+def _phone_save():
+    set_setting('phone_enabled', '1' if _phone['enabled'] else '0')
+    set_setting('phone_token', _phone['token'] or '')
+    set_setting('phone_devices', json.dumps(_phone['devices']))
+
+
+def _phone_places():
+    try:
+        places = json.loads(get_setting('phone_places') or '[]')
+        return [p for p in places if isinstance(p, dict) and p.get('name') and p.get('ip')][:PHONE_MAX_PLACES]
+    except Exception:
+        return []
+
+
+def _phone_new_code():
+    _phone['code'] = '%06d' % secrets.randbelow(1000000)
+    _phone['code_at'] = time.time()
+    _phone['fails'] = 0
+
+
+def _phone_code():
+    if not _phone['code'] or time.time() - _phone['code_at'] > PHONE_CODE_TTL:
+        _phone_new_code()
+    return _phone['code']
 
 
 def _is_loopback(addr):
@@ -58,29 +106,118 @@ def _lan_ip():
         s.close()
 
 
+def _phone_device_ok(key):
+    return bool(key) and any(secrets.compare_digest(key, d) for d in _phone['devices'])
+
+
+_PHONE_PAGE = ('<!doctype html><html lang="en-GB"><head><meta charset="utf-8">'
+               '<meta name="viewport" content="width=device-width, initial-scale=1">'
+               '<meta name="theme-color" content="#ece7df"><title>Prompt Library</title><style>'
+               'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;'
+               'background:#ece7df;color:#1d2433;font:16px/1.5 system-ui,sans-serif;padding:24px;box-sizing:border-box}'
+               'main{max-width:340px;width:100%;text-align:center}h1{font-size:22px;margin:0 0 8px}'
+               'p{margin:0 0 16px;color:#5b6270}input{width:100%;box-sizing:border-box;font:600 32px/1 ui-monospace,monospace;'
+               'letter-spacing:.35em;text-align:center;padding:14px 8px;border:1px solid #c9c2b8;border-radius:12px;background:#f4f0ea;color:inherit}'
+               'button{margin-top:14px;width:100%;font:600 17px system-ui;padding:14px;border:0;border-radius:12px;background:#0b5c60;color:#fff}'
+               '.err{color:#a3321f;font-weight:600}</style></head><body><main>@@BODY@@</main></body></html>')
+
+
+def _phone_page(inner, status=200):
+    return Response(_PHONE_PAGE.replace('@@BODY@@', inner), status, mimetype='text/html', headers={'Cache-Control': 'no-store'})
+
+
+def _phone_pair_form(message=''):
+    note = f'<p class="err">{_html.escape(message)}</p>' if message else \
+        '<p>Type the six digit code shown on your computer in Prompt Library, under Continue on phone.</p>'
+    return _phone_page('<h1>Connect to your library</h1>' + note +
+                       '<form method="post" action="/pair"><input name="code" inputmode="numeric" autocomplete="one-time-code" '
+                       'pattern="[0-9]{6}" maxlength="6" autofocus aria-label="Six digit code">'
+                       '<button type="submit">Connect</button></form>', 200 if not message else 403)
+
+
 @app.before_request
 def _phone_gate():
     if _is_loopback(request.remote_addr):
         return None
+    _phone_load()
     if (not _phone['enabled'] or not _is_private(request.remote_addr)
             or request.path.startswith('/api/phone/')):
-        return Response('Phone access is off. Enable it from Prompt Library on your computer.', 403)
-    supplied = request.args.get('t') or request.cookies.get('plp_phone') or ''
+        return _phone_page('<h1>Phone access is off</h1><p>Turn it on from Prompt Library on your computer, under Continue on phone.</p>', 403)
+    key = request.args.get('k') or request.cookies.get('plp_dev') or ''
+    if _phone_device_ok(key):
+        return None
+    # Not paired yet: only the pairing page is reachable, and only with the scanned link's token
+    supplied = request.args.get('t') or request.cookies.get('plp_pt') or ''
     if not secrets.compare_digest(supplied, _phone['token'] or ''):
-        return Response('Invalid or expired link. Scan the code again on your computer.', 403)
-    if request.args.get('t') and request.method == 'GET':
-        rest = '&'.join(f'{k}={v}' for k, v in request.args.items(multi=True) if k != 't')
-        resp = redirect(request.path + ('?' + rest if rest else ''))
-        resp.set_cookie('plp_phone', _phone['token'], httponly=True, samesite='Lax', max_age=86400 * 30)
-        return resp
-    return None
+        if request.path == '/phone/ping':
+            return Response('unpaired', 403)
+        return _phone_page('<h1>This link has expired</h1><p>Scan the code again on your computer.</p>', 403)
+    if request.path == '/phone/ping':
+        return Response('unpaired', 403)
+    if request.path == '/pair' and request.method == 'POST':
+        if _phone['fails'] >= PHONE_MAX_FAILS:
+            _phone_new_code()
+            return _pair_response(_phone_pair_form('Too many tries. A new code is showing on your computer.'))
+        if secrets.compare_digest(request.form.get('code', '').strip(), _phone_code()):
+            dev = secrets.token_urlsafe(24)
+            _phone['devices'] = (_phone['devices'] + [dev])[-PHONE_MAX_DEVICES:]
+            _phone_new_code()
+            _phone_save()
+            resp = redirect('/?k=' + dev)
+            resp.set_cookie('plp_dev', dev, httponly=True, samesite='Lax', max_age=86400 * 365)
+            resp.delete_cookie('plp_pt')
+            return resp
+        _phone['fails'] += 1
+        return _pair_response(_phone_pair_form('That code is not right.'))
+    return _pair_response(_phone_pair_form())
+
+
+def _pair_response(resp):
+    resp.set_cookie('plp_pt', _phone['token'], httponly=True, samesite='Lax', max_age=3600)
+    return resp
+
+
+@app.after_request
+def _phone_device_cookie(resp):
+    # A paired phone that arrived with ?k= keeps it as a cookie too
+    k = request.args.get('k')
+    if k and not _is_loopback(request.remote_addr) and _phone_device_ok(k) and not request.cookies.get('plp_dev'):
+        resp.set_cookie('plp_dev', k, httponly=True, samesite='Lax', max_age=86400 * 365)
+    return resp
+
+
+@app.route('/phone/ping')
+def phone_ping():
+    return Response('ok', headers={'Cache-Control': 'no-store'})
+
+
+@app.route('/phone.webmanifest')
+def phone_manifest():
+    key = request.args.get('k') or request.cookies.get('plp_dev') or ''
+    start = '/?k=' + key if (key and not _is_loopback(request.remote_addr) and _phone_device_ok(key)) else '/'
+    here = (request.host or '').split(':')[0]
+    place = next((p['name'] for p in _phone_places() if p['ip'] == here), None)
+    data = {'name': f'Prompt Library ({place})' if place else 'Prompt Library',
+            'short_name': f'{place} prompts' if place else 'Prompts', 'start_url': start, 'scope': '/',
+            'display': 'standalone', 'background_color': '#ece7df', 'theme_color': '#0b5c60',
+            'icons': [{'src': '/static/icon-192.png', 'sizes': '192x192', 'type': 'image/png', 'purpose': 'any'},
+                      {'src': '/static/apple-touch-icon.png', 'sizes': '180x180', 'type': 'image/png'}]}
+    return Response(json.dumps(data), mimetype='application/manifest+json', headers={'Cache-Control': 'no-store'})
 
 
 def _phone_payload():
+    _phone_load()
     ip = _lan_ip()
     port = request.environ.get('SERVER_PORT', '5000')
-    url = f"http://{ip}:{port}/?t={_phone['token']}" if (ip and _phone['enabled']) else None
-    return {'enabled': _phone['enabled'], 'ip': ip, 'url': url}
+    on = _phone['enabled'] and bool(_phone['token'])
+    host = socket.gethostname().split('.')[0]
+    places = [{'name': p['name'], 'ip': p['ip'], 'here': p['ip'] == ip} for p in _phone_places()]
+    return {'places': places, 'enabled': on, 'ip': ip, 'port': port,
+            'url': f"http://{ip}:{port}/?t={_phone['token']}" if (ip and on) else None,
+            'code': _phone_code() if on else None,
+            'codeSeconds': max(0, int(PHONE_CODE_TTL - (time.time() - _phone['code_at']))) if on else 0,
+            'devices': len(_phone['devices']),
+            'nameUrl': f"http://{host}.local:{port}/" if (host and on) else None}
 
 
 @app.route('/api/phone/status', methods=['GET'])
@@ -90,15 +227,59 @@ def phone_status():
 
 @app.route('/api/phone/enable', methods=['POST'])
 def phone_enable():
+    _phone_load()
+    if not _phone['token']:
+        _phone['token'] = secrets.token_urlsafe(16)
     _phone['enabled'] = True
-    _phone['token'] = secrets.token_urlsafe(16)
+    _phone_new_code()
+    _phone_save()
     return jsonify(_phone_payload())
 
 
 @app.route('/api/phone/disable', methods=['POST'])
 def phone_disable():
+    _phone_load()
     _phone['enabled'] = False
-    _phone['token'] = None
+    _phone_save()
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/newcode', methods=['POST'])
+def phone_newcode():
+    _phone_load()
+    _phone_new_code()
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/places', methods=['POST'])
+def phone_place_save():
+    # Remember this network's address under a name; saving the name again updates the address
+    ip = _lan_ip()
+    name = ' '.join(str(_json_body().get('name') or '').split())[:24]
+    if not ip or not name:
+        return jsonify({'error': 'A name and a network are needed'}), 400
+    places = [p for p in _phone_places() if p['name'].lower() != name.lower() and p['ip'] != ip]
+    if len(places) >= PHONE_MAX_PLACES:
+        return jsonify({'error': 'Remove a saved place first'}), 400
+    set_setting('phone_places', json.dumps(places + [{'name': name, 'ip': ip}]))
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/places/remove', methods=['POST'])
+def phone_place_remove():
+    name = str(_json_body().get('name') or '')
+    set_setting('phone_places', json.dumps([p for p in _phone_places() if p['name'] != name]))
+    return jsonify(_phone_payload())
+
+
+@app.route('/api/phone/forget', methods=['POST'])
+def phone_forget():
+    # Unpair every phone and retire the scanned link
+    _phone_load()
+    _phone['devices'] = []
+    _phone['token'] = secrets.token_urlsafe(16)
+    _phone_new_code()
+    _phone_save()
     return jsonify(_phone_payload())
 
 
@@ -853,7 +1034,10 @@ def serialize_prompt(row):
 
 @app.route('/')
 def index():
-    return send_from_directory(STATIC_DIR, 'index.html')
+    response = send_from_directory(STATIC_DIR, 'index.html')
+    # The page is the entry that names every versioned file, so it must never come from the WebView2 cache
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response
 
 @app.route('/static/<path:path>')
 def send_static(path):
@@ -1912,6 +2096,7 @@ def delete_prompt(pid):
         return jsonify({'error': 'This prompt is locked. Unlock it in Version Lock before deleting.'}), 423
     conn = get_db()
     _snapshot_parent_into_forks(conn, pid)
+    _trash_prompts(conn, [pid])
     conn.execute('DELETE FROM prompts WHERE id=?', (pid,))
     conn.commit()
     conn.close()
@@ -2099,6 +2284,7 @@ def bulk_delete_prompts():
     conn = get_db()
     success, failed = 0, 0
     try:
+        _trash_prompts(conn, ids)
         for pid in ids:
             _snapshot_parent_into_forks(conn, pid)
             cur = conn.execute('DELETE FROM prompts WHERE id=?', (pid,))
@@ -2110,6 +2296,410 @@ def bulk_delete_prompts():
     finally:
         conn.close()
     return jsonify({'success': success, 'failed': failed, 'skipped_locked': skipped_locked})
+
+# Library clean-up: groups of likely clutter, plus a recoverable bin so no delete is final for 30 days.
+# The bin lives in the settings table (key prompt_trash), so there is no schema change.
+TRASH_KEY = 'prompt_trash'
+TRASH_MAX = 500
+TRASH_DAYS = 30
+
+def _trash_read(conn):
+    row = conn.execute('SELECT value FROM settings WHERE key=?', (TRASH_KEY,)).fetchone()
+    try:
+        items = json.loads(row['value']) if row and row['value'] else []
+    except (ValueError, TypeError):
+        items = []
+    return items if isinstance(items, list) else []
+
+def _trash_write(conn, items):
+    conn.execute(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        (TRASH_KEY, json.dumps(items, default=str))
+    )
+
+def _trash_prompts(conn, ids, batch=None):
+    """Copy prompts (and their saved versions) into the bin. Runs inside the caller's transaction."""
+    ids = [int(i) for i in ids if str(i).lstrip('-').isdigit()]
+    if not ids:
+        return None
+    batch = batch or uuid.uuid4().hex[:12]
+    now = datetime.utcnow()
+    cutoff = (now - timedelta(days=TRASH_DAYS)).isoformat()
+    items = [i for i in _trash_read(conn) if str(i.get('at', '')) >= cutoff]
+    for pid in ids:
+        row = conn.execute('SELECT * FROM prompts WHERE id=?', (pid,)).fetchone()
+        if not row:
+            continue
+        versions = [dict(v) for v in conn.execute('SELECT * FROM prompt_versions WHERE prompt_id=?', (pid,)).fetchall()]
+        items = [i for i in items if (i.get('prompt') or {}).get('id') != pid]
+        items.append({'batch': batch, 'at': now.isoformat(), 'prompt': dict(row), 'versions': versions})
+    _trash_write(conn, items[-TRASH_MAX:])
+    return batch
+
+def _cleanup_item(r, protected):
+    text = (r['content'] or '').strip()
+    return {
+        'id': r['id'], 'title': r['title'] or 'Untitled',
+        'snippet': ' '.join(text.split())[:140],
+        'chars': len(text),
+        'updated_at': r['updated_at'], 'created_at': r['created_at'], 'last_used': r['last_used'],
+        'use_count': r['use_count'] or 0, 'favourite': bool(r['is_favorite']),
+        'locked': r['id'] in protected,
+    }
+
+def _cleanup_norm(text):
+    return ' '.join((text or '').lower().split())
+
+def _cleanup_near_clusters(rows, threshold=0.85, limit=2500, budget=4.0):
+    """Cluster near-identical prompts by word overlap. Compares only prompts of similar length, with a time budget."""
+    import time as _time
+    started = _time.time()
+    sets = []
+    for r in rows[:limit]:
+        words = set(re.findall(r'\w+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower()))
+        if len(words) >= 5:
+            sets.append((len(words), r['id'], words))
+    sets.sort(key=lambda t: t[0])
+    parent = {}
+    def find(x):
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    complete = True
+    for i in range(len(sets)):
+        if _time.time() - started > budget:
+            complete = False
+            break
+        li, ii, si = sets[i]
+        for j in range(i + 1, len(sets)):
+            lj, ij, sj = sets[j]
+            if li / lj < threshold:
+                break
+            inter = len(si & sj)
+            if inter / (li + lj - inter) >= threshold:
+                parent[find(ii)] = find(ij)
+    clusters = {}
+    for key in list(parent):
+        clusters.setdefault(find(key), []).append(key)
+    return [sorted(c) for c in clusters.values() if len(c) > 1], complete and len(rows) <= limit
+
+# Category suggestions that need no AI key: closest categorised prompt by word overlap, then a few plain keyword rules
+_CLEANUP_RULES = {
+    'Email': ['email', 'subject line', 'dear', 'inbox', 'reply to'],
+    'Code': ['code', 'function', 'bug', 'python', 'sql', 'javascript', 'regex', 'api', 'refactor', 'debug', 'script'],
+    'Marketing': ['marketing', 'campaign', 'headline', 'seo', 'advert', 'slogan', 'brand', 'landing page', 'social media'],
+    'Research': ['research', 'summarise', 'summarize', 'findings', 'sources', 'compare'],
+    'Teaching': ['lesson', 'quiz', 'syllabus', 'teach', 'student', 'exercise'],
+    'Writing': ['rewrite', 'proofread', 'essay', 'story', 'tone', 'edit this', 'draft'],
+    'Business': ['invoice', 'budget', 'contract', 'proposal', 'meeting', 'report', 'pricing'],
+}
+
+def _cleanup_sort_suggestions(rows, items):
+    def cats(r):
+        keys = r.keys()
+        return _normalise_list(r['categories'] if 'categories' in keys and r['categories'] else (r['category'] if 'category' in keys else ''))
+    def words(r):
+        return set(re.findall(r'\w+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower()))
+    done = [(words(r), cats(r)[0], r['title']) for r in rows[:1500] if cats(r)]
+    known = {c.lower(): c for _, c, _ in done}
+    out = []
+    started = time.time()
+    for r in rows:
+        if cats(r) or items[r['id']]['locked']:
+            continue
+        w = words(r)
+        pick = None
+        if len(w) >= 5 and time.time() - started < 3.0:
+            top = (0.0, None, None)
+            for dw, cat, title in done:
+                inter = len(w & dw)
+                score = inter / (len(w) + len(dw) - inter) if inter else 0.0
+                if score > top[0]:
+                    top = (score, cat, title)
+            if top[0] >= 0.18:
+                pick = (top[1], 'Similar to \u201c%s\u201d' % (top[2] or 'Untitled'))
+        if not pick:
+            text = ' ' + ' '.join(re.findall(r'[a-z]+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower())) + ' '
+            best_hits, best_rule = 0, None
+            for name, keys in _CLEANUP_RULES.items():
+                hits = [k for k in keys if ' ' + k + ' ' in text]
+                if len(hits) > best_hits:
+                    best_hits, best_rule = len(hits), (name, hits[0])
+            if best_rule:
+                pick = (known.get(best_rule[0].lower(), best_rule[0]), 'Mentions \u201c%s\u201d' % best_rule[1])
+        if pick:
+            out.append({'id': r['id'], 'title': items[r['id']]['title'], 'snippet': items[r['id']]['snippet'], 'category': pick[0], 'why': pick[1]})
+    return out
+
+CLEANUP_FIELDS = ('categories', 'tags', 'description', 'updated_at')
+
+def _cleanup_apply(field, work, only_empty):
+    """Set one field on many prompts in one transaction and return the old values so the caller can undo."""
+    if field not in CLEANUP_FIELDS:
+        return None, 'Unknown field'
+    conn = get_db()
+    applied = []
+    try:
+        for a in work:
+            pid = a.get('id')
+            row = conn.execute('SELECT * FROM prompts WHERE id=?', (pid,)).fetchone()
+            if not row:
+                continue
+            if field in ('categories', 'tags'):
+                keys = row.keys()
+                old = row[field] if row[field] else (row['category'] if field == 'categories' and 'category' in keys else '')
+                before = _normalise_list(old)
+                if only_empty and before:
+                    continue
+                conn.execute('UPDATE prompts SET %s=? WHERE id=?' % field, (_list_for_db(_normalise_list(a.get('value') or [])), pid))
+            elif field == 'description':
+                before = row['description'] or ''
+                if only_empty and before.strip():
+                    continue
+                conn.execute('UPDATE prompts SET description=? WHERE id=?', (str(a.get('value') or '')[:500], pid))
+            else:
+                before = row['updated_at']
+                value = a.get('value')
+                if value in (None, '', 'now'):
+                    conn.execute('UPDATE prompts SET updated_at=CURRENT_TIMESTAMP WHERE id=?', (pid,))
+                else:
+                    conn.execute('UPDATE prompts SET updated_at=? WHERE id=?', (str(value), pid))
+            applied.append({'id': pid, 'before': before})
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        return None, 'Could not apply: %s' % e
+    finally:
+        conn.close()
+    return applied, None
+
+@app.route('/api/cleanup/apply', methods=['POST'])
+def cleanup_apply():
+    body = _json_body()
+    applied, err = _cleanup_apply(body.get('field'), body.get('assignments') or [], body.get('only_empty', True))
+    if err:
+        return jsonify({'error': err}), 400 if err == 'Unknown field' else 500
+    return jsonify({'applied': applied})
+
+@app.route('/api/cleanup/categorise', methods=['POST'])
+def cleanup_categorise():
+    body = _json_body()
+    work = [{'id': a.get('id'), 'value': a.get('categories') or []} for a in (body.get('assignments') or [])]
+    applied, err = _cleanup_apply('categories', work, body.get('only_empty', True))
+    if err:
+        return jsonify({'error': err}), 500
+    return jsonify({'applied': applied})
+
+def _cleanup_meta_suggestions(rows, items):
+    """Suggestions for prompts with no tags or description, and prompts untouched for 90 days. Archived prompts are skipped, as in the Library Organizer."""
+    def lst(r, f):
+        keys = r.keys()
+        v = r[f] if f in keys and r[f] else (r['category'] if f == 'categories' and 'category' in keys else '')
+        return _normalise_list(v)
+    def words(r):
+        return set(re.findall(r'\w+', ((r['title'] or '') + ' ' + (r['content'] or '')).lower()))
+    live = [r for r in rows if 'archive' not in [c.lower() for c in lst(r, 'categories')]]
+    tagged = [(words(r), lst(r, 'tags')) for r in live[:1500] if lst(r, 'tags')]
+    started = time.time()
+    tagsug, descsug, stale = [], [], []
+    cutoff = (datetime.utcnow() - timedelta(days=90)).isoformat(sep=' ')
+    for r in live:
+        it = items[r['id']]
+        base = {'id': r['id'], 'title': it['title'], 'snippet': it['snippet']}
+        if not lst(r, 'tags'):
+            w = words(r)
+            pick = None
+            if len(w) >= 5 and time.time() - started < 3.0:
+                top = (0.0, None)
+                for dw, tg in tagged:
+                    inter = len(w & dw)
+                    sc = inter / (len(w) + len(dw) - inter) if inter else 0.0
+                    if sc > top[0]:
+                        top = (sc, tg)
+                if top[0] >= 0.18:
+                    pick = (top[1][:3], 'Same tags as the most similar prompt')
+            if not pick and lst(r, 'categories'):
+                pick = ([lst(r, 'categories')[0].lower()], 'From its category')
+            if pick and pick[0]:
+                tagsug.append(dict(base, value=', '.join(pick[0]), why=pick[1]))
+        if not (r['description'] or '').strip():
+            text = ' '.join((r['content'] or '').split())
+            m = re.match(r'(.{15,110}?[.!?])(\s|$)', text)
+            first = m.group(1) if m else (text[:100].rstrip() + ('\u2026' if len(text) > 100 else ''))
+            if len(first) >= 15:
+                descsug.append(dict(base, value=first, why='First sentence of the prompt'))
+        if str(r['updated_at'] or '') and str(r['updated_at']) < cutoff:
+            stale.append(dict(base, categories=lst(r, 'categories'), updated_at=r['updated_at'], why='Last changed %s' % str(r['updated_at'])[:10]))
+    stale.sort(key=lambda x: str(x['updated_at']))
+    def count_missing(f):
+        return sum(1 for r in live if not lst(r, f))
+    missing = {'categories': count_missing('categories'), 'tags': count_missing('tags'), 'desc': sum(1 for r in live if not (r['description'] or '').strip())}
+    return tagsug, descsug, stale, missing
+
+@app.route('/api/cleanup/scan', methods=['GET'])
+def cleanup_scan():
+    conn = get_db()
+    try:
+        rows = conn.execute('SELECT * FROM prompts').fetchall()
+    finally:
+        conn.close()
+    protected = _locked_prompt_ids() | _recipe_prompt_ids()
+    now = datetime.utcnow()
+    def age_days(value):
+        try:
+            return (now - datetime.fromisoformat(str(value).replace('Z', '')[:19])).days
+        except (ValueError, TypeError):
+            return None
+    items = {r['id']: _cleanup_item(r, protected) for r in rows}
+    # exact copies: identical text after tidying case and spacing
+    by_text = {}
+    for r in rows:
+        key = _cleanup_norm(r['content'])
+        if len(key) >= 5:
+            by_text.setdefault(key, []).append(r['id'])
+    exact = [sorted(v) for v in by_text.values() if len(v) > 1]
+    near_all, near_complete = _cleanup_near_clusters(rows)
+    near = []
+    for c in near_all:
+        # drop clusters that are fully explained by one exact group
+        if not any(set(c) <= set(e) for e in exact):
+            near.append(c)
+    unused = [r['id'] for r in rows if not (r['use_count'] or 0) and not r['last_used'] and (age_days(r['created_at']) or 0) >= 14]
+    dormant = [r['id'] for r in rows if r['last_used'] and (age_days(r['last_used']) or 0) >= 180]
+    unfinished = [r['id'] for r in rows if len((r['content'] or '').strip()) < 25 or (r['title'] or '').strip().lower() in ('', 'untitled', 'untitled prompt', 'new prompt')]
+    def flat(ids):
+        return sorted(ids, key=lambda i: (items[i]['use_count'], items[i]['updated_at'] or ''))
+    groups = [
+        {'key': 'exact', 'label': 'Exact copies', 'hint': 'Same text, filed more than once. Keep one in each set.', 'clusters': exact, 'count': sum(len(c) for c in exact)},
+        {'key': 'near', 'label': 'Near copies', 'hint': 'Almost the same wording. Look before you delete.', 'clusters': near, 'count': sum(len(c) for c in near), 'partial': not near_complete},
+        {'key': 'unused', 'label': 'Never used', 'hint': 'Saved over two weeks ago and never copied or run.', 'ids': flat(unused), 'count': len(unused)},
+        {'key': 'dormant', 'label': 'Not used for 6 months', 'hint': 'Used before, but not in the last 180 days.', 'ids': sorted(dormant, key=lambda i: items[i]['last_used'] or ''), 'count': len(dormant)},
+        {'key': 'unfinished', 'label': 'Empty or unfinished', 'hint': 'No real text yet, or still called Untitled.', 'ids': flat(unfinished), 'count': len(unfinished)},
+    ]
+    used = {i for g in groups for i in (g.get('ids') or [x for c in g.get('clusters', []) for x in c])}
+    # one-click suggestions: safe to remove (extra copies, unfinished) and worth a look (the rest)
+    byid = {r['id']: r for r in rows}
+    def held(i):
+        return items[i]['favourite'] or items[i]['locked']
+    def best(ids):
+        return min(ids, key=lambda i: (not items[i]['favourite'], not items[i]['locked'], -items[i]['use_count'], str(items[i]['created_at'])))
+    safe, seen = [], set()
+    for c in exact:
+        keep = best(c)
+        for i in c:
+            if i != keep and not held(i) and i not in seen:
+                safe.append({'id': i, 'kind': 'copy', 'ref': keep}); seen.add(i)
+    for i in unfinished:
+        if not held(i) and i not in seen:
+            safe.append({'id': i, 'kind': 'unfinished'}); seen.add(i)
+    review = []
+    for c in near:
+        keep = best(c)
+        for i in c:
+            if i != keep and not held(i) and i not in seen:
+                review.append({'id': i, 'kind': 'near', 'ref': keep}); seen.add(i)
+    for kind, ids in (('dormant', dormant), ('unused', unused)):
+        for i in ids:
+            if not held(i) and i not in seen:
+                review.append({'id': i, 'kind': kind}); seen.add(i)
+    sort = _cleanup_sort_suggestions(rows, items)
+    tagsug, descsug, stale, missing = _cleanup_meta_suggestions(rows, items)
+    need = {x['id'] for x in safe + review} | {x['ref'] for x in safe + review if x.get('ref')}
+    for i in need:
+        used.add(i)
+    return jsonify({'total': len(rows), 'groups': groups, 'prompts': {str(i): items[i] for i in used},
+                    'safe': safe, 'review': review, 'sort': sort, 'tags': tagsug, 'desc': descsug, 'stale': stale, 'missing': missing})
+
+@app.route('/api/cleanup/delete', methods=['POST'])
+def cleanup_delete():
+    ids = [int(i) for i in (_json_body().get('ids') or []) if str(i).isdigit()]
+    if not ids:
+        return jsonify({'error': 'ids is required'}), 400
+    locked = _locked_prompt_ids() | _recipe_prompt_ids()
+    conn = get_db()
+    try:
+        marks = ','.join('?' * len(ids))
+        fav = {r['id'] for r in conn.execute('SELECT id FROM prompts WHERE is_favorite=1 AND id IN (%s)' % marks, ids)}
+        skipped_locked = [i for i in ids if i in locked]
+        skipped_fav = [i for i in ids if i in fav and i not in locked]
+        todo = [i for i in ids if i not in locked and i not in fav]
+        batch = _trash_prompts(conn, todo) if todo else None
+        deleted = []
+        for pid in todo:
+            _snapshot_parent_into_forks(conn, pid)
+            if conn.execute('DELETE FROM prompts WHERE id=?', (pid,)).rowcount:
+                deleted.append(pid)
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': 'Could not delete: %s' % e}), 500
+    finally:
+        conn.close()
+    return jsonify({'deleted': deleted, 'batch': batch, 'skipped_locked': skipped_locked, 'skipped_favourite': skipped_fav})
+
+@app.route('/api/cleanup/trash', methods=['GET'])
+def cleanup_trash_list():
+    conn = get_db()
+    try:
+        items = _trash_read(conn)
+    finally:
+        conn.close()
+    cutoff = (datetime.utcnow() - timedelta(days=TRASH_DAYS)).isoformat()
+    out = []
+    for i in reversed(items):
+        p = i.get('prompt') or {}
+        if str(i.get('at', '')) < cutoff:
+            continue
+        out.append({'id': p.get('id'), 'batch': i.get('batch'), 'at': i.get('at'), 'title': p.get('title') or 'Untitled',
+                    'snippet': ' '.join((p.get('content') or '').split())[:140]})
+    return jsonify({'items': out, 'days': TRASH_DAYS})
+
+@app.route('/api/cleanup/restore', methods=['POST'])
+def cleanup_restore():
+    body = _json_body()
+    ids = {int(i) for i in (body.get('ids') or []) if str(i).isdigit()}
+    batch = body.get('batch')
+    if not ids and not batch:
+        return jsonify({'error': 'ids or batch is required'}), 400
+    conn = get_db()
+    restored, keep = [], []
+    try:
+        folders = {r['id'] for r in conn.execute('SELECT id FROM folders')}
+        for item in _trash_read(conn):
+            p = item.get('prompt') or {}
+            if (batch and item.get('batch') == batch) or p.get('id') in ids:
+                if conn.execute('SELECT 1 FROM prompts WHERE id=?', (p.get('id'),)).fetchone():
+                    continue
+                if p.get('folder_id') not in folders:
+                    p['folder_id'] = None
+                _insert_row(conn, 'prompts', p)
+                for v in item.get('versions') or []:
+                    _insert_row(conn, 'prompt_versions', v)
+                restored.append(p.get('id'))
+            else:
+                keep.append(item)
+        _trash_write(conn, keep)
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': 'Could not restore: %s' % e}), 500
+    finally:
+        conn.close()
+    return jsonify({'restored': restored})
+
+@app.route('/api/cleanup/trash', methods=['DELETE'])
+def cleanup_trash_empty():
+    ids = {int(i) for i in (_json_body().get('ids') or []) if str(i).isdigit()}
+    conn = get_db()
+    try:
+        items = _trash_read(conn)
+        keep = [i for i in items if ids and (i.get('prompt') or {}).get('id') not in ids]
+        _trash_write(conn, keep)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'removed': len(items) - len(keep)})
 
 @app.route('/api/prompts/<int:pid>/fork', methods=['POST'])
 def fork_prompt(pid):
@@ -3395,12 +3985,25 @@ def fix_orphaned_folders():
     return jsonify({'ok': True, 'fixed': fixed})
 
 
-def _backup_dir():
+def _default_backup_dir():
+    """Default snapshot folder, a sibling of Documents/PromptLibrary."""
+    return os.path.join(os.path.expanduser('~'), 'Documents', 'PromptLibraryBackups')
+
+def _backup_dir(strict=False):
     """Folder holding whole-DB snapshots. Deliberately a sibling of Documents/PromptLibrary,
-    not a subfolder of it — if that whole folder is lost (deleted, drive failure), the
+    not a subfolder of it: if that whole folder is lost (deleted, drive failure), the
     backups need to survive it, or Backup & Restore protects nothing in the scenario that
-    actually matters."""
-    path = os.path.join(os.path.expanduser('~'), 'Documents', 'PromptLibraryBackups')
+    actually matters. A folder chosen in Settings wins. If it cannot be used, manual backup
+    falls back to the default folder; strict (automatic backup) raises so the failure shows."""
+    chosen = (get_setting('backup_folder') or '').strip()
+    if chosen:
+        try:
+            os.makedirs(chosen, exist_ok=True)
+            return chosen
+        except OSError:
+            if strict:
+                raise
+    path = _default_backup_dir()
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -3410,6 +4013,7 @@ def _backup_info(dir_path, filename):
         'filename':   filename,
         'size':       st.st_size,
         'created_at': datetime.fromtimestamp(st.st_mtime).isoformat(),
+        'kind':       _backup_kind(filename),
     }
 
 @app.route('/api/backup', methods=['GET'])
@@ -3455,6 +4059,10 @@ def restore_backup(filename):
     if not filename.endswith('.db') or not os.path.isfile(src_path):
         return jsonify({'error': 'Backup not found'}), 404
 
+    problem = _snapshot_problem(src_path)
+    if problem:
+        return jsonify({'error': 'This snapshot is damaged, so nothing was changed. ' + problem}), 400
+
     safety_name = f"PromptLibrary_pre-restore_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
     live = sqlite3.connect(DATABASE)
     safety = sqlite3.connect(os.path.join(d, safety_name))
@@ -3482,6 +4090,247 @@ def restore_backup(filename):
     init_db()
 
     return jsonify({'ok': True, 'safety_backup': safety_name})
+
+
+# ---- Automatic backup ------------------------------------------------------
+# Snapshots named PromptLibrary_auto_<date>_<time>.db. Only these are ever pruned;
+# manual snapshots and pre-restore safety copies are never deleted by the app.
+# Settings live in the settings table (no schema change). Status lives in a small
+# JSON file beside the DB so writing it does not count as a library change.
+_AUTO_BACKUP_RE = re.compile(r'^PromptLibrary_auto_\d{8}_\d{6}\.db$')
+_AUTO_BACKUP_HOURS = (6, 12, 24, 72, 168)
+_AUTO_BACKUP_KEEP = (3, 5, 10, 20, 30)
+_AUTO_BACKUP_DEFAULTS = {'enabled': True, 'every_hours': 24, 'keep': 10}
+_auto_backup_lock = threading.Lock()
+_auto_backup_thread = None
+
+def _backup_kind(filename):
+    if _AUTO_BACKUP_RE.match(filename):
+        return 'auto'
+    if 'pre-restore' in filename:
+        return 'pre-restore'
+    return 'manual'
+
+def _snapshot_problem(path):
+    """Return a short reason if the file is not a usable library snapshot, else ''."""
+    conn = None
+    try:
+        conn = sqlite3.connect('file:' + path.replace('\\', '/').replace('?', '%3f').replace('#', '%23') + '?mode=ro', uri=True)
+        rows = conn.execute('PRAGMA integrity_check').fetchall()
+        if rows != [('ok',)]:
+            return 'Integrity check failed.'
+        conn.execute('SELECT COUNT(*) FROM prompts').fetchone()
+        return ''
+    except sqlite3.Error as e:
+        return str(e)
+    finally:
+        if conn:
+            conn.close()
+
+def _auto_backup_config():
+    cfg = dict(_AUTO_BACKUP_DEFAULTS)
+    try:
+        saved = json.loads(get_setting('auto_backup') or '{}')
+        if isinstance(saved, dict):
+            if isinstance(saved.get('enabled'), bool):
+                cfg['enabled'] = saved['enabled']
+            if saved.get('every_hours') in _AUTO_BACKUP_HOURS:
+                cfg['every_hours'] = saved['every_hours']
+            if saved.get('keep') in _AUTO_BACKUP_KEEP:
+                cfg['keep'] = saved['keep']
+    except (ValueError, TypeError):
+        pass
+    return cfg
+
+def _auto_backup_status_path():
+    return os.path.join(get_data_dir(), 'auto_backup_status.json')
+
+def _auto_backup_status():
+    try:
+        with open(_auto_backup_status_path(), encoding='utf-8') as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def _auto_backup_save_status(status):
+    path = _auto_backup_status_path()
+    with open(path + '.tmp', 'w', encoding='utf-8') as fh:
+        json.dump(status, fh)
+    os.replace(path + '.tmp', path)
+
+def _db_modified_at():
+    """Latest change time of the library file or its write-ahead log, as a timestamp."""
+    times = []
+    for p in (DATABASE, DATABASE + '-wal'):
+        try:
+            times.append(os.path.getmtime(p))
+        except OSError:
+            pass
+    return max(times) if times else 0
+
+def _auto_backup_prune(folder, keep):
+    """Delete the oldest automatic snapshots beyond keep, and stale temp files. Nothing else."""
+    names = sorted((f for f in os.listdir(folder) if _AUTO_BACKUP_RE.match(f)), reverse=True)
+    for old in names[keep:]:
+        try:
+            os.remove(os.path.join(folder, old))
+        except OSError:
+            pass
+    for f in os.listdir(folder):
+        if f.startswith('PromptLibrary_auto_') and f.endswith('.db.tmp'):
+            fp = os.path.join(folder, f)
+            try:
+                if time.time() - os.path.getmtime(fp) > 3600:
+                    os.remove(fp)
+            except OSError:
+                pass
+
+def run_auto_backup(force=False):
+    """Take one automatic snapshot if due. Never raises. Returns the saved status."""
+    if not _auto_backup_lock.acquire(blocking=False):
+        return _auto_backup_status()
+    tmp_path = None
+    status = {}
+    try:
+        cfg = _auto_backup_config()
+        status = _auto_backup_status()
+        if not force and not cfg['enabled']:
+            return status
+        now = datetime.now()
+        if not force:
+            last = max(status.get('last_ok_ts', 0), status.get('last_check_ts', 0))
+            if last and time.time() - last < cfg['every_hours'] * 3600:
+                return status
+        status['last_attempt_at'] = now.isoformat(timespec='seconds')
+        try:
+            folder = _backup_dir(strict=True)
+            if not force and status.get('last_ok_ts') and _db_modified_at() <= status['last_ok_ts']:
+                status['last_check_ts'] = time.time()
+                status['last_check_at'] = now.isoformat(timespec='seconds')
+                status['error'] = ''
+                return status
+            need = (os.path.getsize(DATABASE) if os.path.exists(DATABASE) else 0) * 2 + 1024 * 1024
+            if shutil.disk_usage(folder).free < need:
+                raise OSError('Not enough free space in the backup folder.')
+            taken_ts = time.time()
+            filename = f"PromptLibrary_auto_{now.strftime('%Y%m%d_%H%M%S')}.db"
+            final_path = os.path.join(folder, filename)
+            tmp_path = final_path + '.tmp'
+            src = sqlite3.connect(DATABASE, timeout=10)
+            dest = sqlite3.connect(tmp_path)
+            try:
+                with dest:
+                    src.backup(dest)
+            finally:
+                src.close()
+                dest.close()
+            problem = _snapshot_problem(tmp_path)
+            if problem:
+                raise OSError('The new snapshot failed its check: ' + problem)
+            os.replace(tmp_path, final_path)
+            tmp_path = None
+            _auto_backup_prune(folder, cfg['keep'])
+            status.update({'last_ok_ts': taken_ts, 'last_ok_at': now.isoformat(timespec='seconds'),
+                           'last_file': filename, 'last_folder': folder, 'error': '', 'error_at': ''})
+        except Exception as e:
+            status['error'] = str(e) or e.__class__.__name__
+            status['error_at'] = datetime.now().isoformat(timespec='seconds')
+        return status
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        try:
+            _auto_backup_save_status(status)
+        except Exception:
+            pass
+        _auto_backup_lock.release()
+
+def _auto_backup_loop():
+    time.sleep(20)  # let the app finish starting before the first check
+    while True:
+        try:
+            run_auto_backup()
+        except Exception:
+            pass
+        time.sleep(900)
+
+def auto_backup_start():
+    """Start the background checker once. Safe to call more than once."""
+    global _auto_backup_thread
+    if _auto_backup_thread and _auto_backup_thread.is_alive():
+        return
+    _auto_backup_thread = threading.Thread(target=_auto_backup_loop, name='auto-backup', daemon=True)
+    _auto_backup_thread.start()
+
+def _auto_backup_payload():
+    cfg = _auto_backup_config()
+    status = _auto_backup_status()
+    folder, folder_error = '', ''
+    try:
+        folder = _backup_dir(strict=True)
+        count = len([f for f in os.listdir(folder) if _AUTO_BACKUP_RE.match(f)])
+    except OSError as e:
+        count, folder_error = 0, str(e)
+    return {
+        'config': cfg,
+        'folder': (get_setting('backup_folder') or '').strip(),
+        'effective_folder': folder,
+        'default_folder': _default_backup_dir(),
+        'folder_error': folder_error,
+        'count': count,
+        'status': {k: status.get(k, '') for k in ('last_ok_at', 'last_check_at', 'last_attempt_at', 'last_file', 'error', 'error_at')},
+        'hours_options': list(_AUTO_BACKUP_HOURS),
+        'keep_options': list(_AUTO_BACKUP_KEEP),
+    }
+
+@app.route('/api/backup/auto', methods=['GET'])
+def get_auto_backup():
+    return jsonify(_auto_backup_payload())
+
+@app.route('/api/backup/auto', methods=['POST'])
+def set_auto_backup():
+    """Save the automatic backup choices. Folder is checked by writing a test file into it."""
+    body = request.get_json(silent=True) or {}
+    cfg = _auto_backup_config()
+    if 'enabled' in body:
+        cfg['enabled'] = bool(body['enabled'])
+    if 'every_hours' in body:
+        if body['every_hours'] not in _AUTO_BACKUP_HOURS:
+            return jsonify({'error': 'Pick one of the listed times.'}), 400
+        cfg['every_hours'] = body['every_hours']
+    if 'keep' in body:
+        if body['keep'] not in _AUTO_BACKUP_KEEP:
+            return jsonify({'error': 'Pick one of the listed counts.'}), 400
+        cfg['keep'] = body['keep']
+    if 'folder' in body:
+        folder = str(body['folder'] or '').strip()
+        if folder:
+            if not os.path.isabs(folder):
+                return jsonify({'error': 'Use a full folder path, for example D:\\Backups.'}), 400
+            data_real = os.path.realpath(get_data_dir())
+            if os.path.realpath(folder).startswith(data_real):
+                return jsonify({'error': 'Choose a folder outside the library folder, or a loss of that folder would take the backups too.'}), 400
+            try:
+                os.makedirs(folder, exist_ok=True)
+                probe = os.path.join(folder, '.plp_write_test')
+                with open(probe, 'w') as fh:
+                    fh.write('ok')
+                os.remove(probe)
+            except OSError as e:
+                return jsonify({'error': 'Cannot write to that folder: ' + str(e)}), 400
+        set_setting('backup_folder', folder)
+    set_setting('auto_backup', json.dumps(cfg))
+    return jsonify(_auto_backup_payload())
+
+@app.route('/api/backup/auto/run', methods=['POST'])
+def run_auto_backup_now():
+    """Take an automatic-style snapshot now, so the keep-count and status apply to it."""
+    run_auto_backup(force=True)
+    return jsonify(_auto_backup_payload())
 
 
 def _eval_cases_key(pid):
@@ -3915,6 +4764,33 @@ def set_ui_prefs():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/settings/ws-org', methods=['GET'])
+def get_ws_org():
+    """Workspace favourites, folders, categories and tags, kept here because WebView localStorage can reset between launches."""
+    try:
+        with get_db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'ws_org'").fetchone()
+        data = json.loads(row['value']) if row else {}
+    except Exception:
+        data = {}
+    return jsonify(data if isinstance(data, dict) else {})
+
+@app.route('/api/settings/ws-org', methods=['POST'])
+def set_ws_org():
+    """Replace the saved workspace organisation with the posted object."""
+    data = _json_body()
+    if data.get('v') != 1:
+        return jsonify({'error': 'unrecognised data'}), 400
+    text = json.dumps(data, ensure_ascii=False)
+    if len(text) > 200000:
+        return jsonify({'error': 'too large'}), 400
+    try:
+        with get_db() as con:
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", ('ws_org', text))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/skill-foundry', methods=['GET'])
 def get_skill_foundry():
     """Skill Foundry skills as one JSON string, kept here because WebView localStorage can reset between launches."""
@@ -3939,6 +4815,193 @@ def set_skill_foundry():
     try:
         with get_db() as con:
             con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", ('skill_foundry', data))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# Recipes: a prompt plus its ingredients. Kept in the settings table (key recipes), so no schema change and backups carry them.
+RECIPES_KEY = 'recipes'
+RECIPE_TYPES = ('context', 'example', 'style', 'rules', 'format', 'prompt', 'code', 'other')
+RECIPE_MAX_ING = 60
+RECIPE_MAX_TEXT = 200000
+
+def _recipes_read(conn):
+    row = conn.execute('SELECT value FROM settings WHERE key=?', (RECIPES_KEY,)).fetchone()
+    try:
+        items = json.loads(row['value']) if row and row['value'] else []
+    except (ValueError, TypeError):
+        items = []
+    return items if isinstance(items, list) else []
+
+def _recipes_write(conn, items):
+    conn.execute(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        (RECIPES_KEY, json.dumps(items, default=str))
+    )
+
+def _recipe_prompt_ids():
+    conn = get_db()
+    try:
+        return {int(r.get('prompt_id')) for r in _recipes_read(conn) if str(r.get('prompt_id', '')).isdigit()}
+    finally:
+        conn.close()
+
+def _recipe_clean_ingredients(raw):
+    out = []
+    for ing in (raw if isinstance(raw, list) else [])[:RECIPE_MAX_ING]:
+        if not isinstance(ing, dict):
+            continue
+        kind = ing.get('type') if ing.get('type') in RECIPE_TYPES else 'other'
+        item = {
+            'id': str(ing.get('id') or uuid.uuid4().hex[:10])[:24],
+            'name': str(ing.get('name') or '').strip()[:120],
+            'type': kind,
+            'content': str(ing.get('content') or '')[:RECIPE_MAX_TEXT],
+        }
+        if kind == 'code':
+            item['language'] = str(ing.get('language') or '').strip()[:30]
+        if kind == 'prompt' and str(ing.get('source_id') or '').isdigit():
+            item['source_id'] = int(ing['source_id'])
+        out.append(item)
+    return out
+
+@app.route('/api/recipes', methods=['GET'])
+def recipes_list():
+    conn = get_db()
+    try:
+        return jsonify(_recipes_read(conn))
+    finally:
+        conn.close()
+
+@app.route('/api/recipes', methods=['POST'])
+def recipes_create():
+    """Make a recipe from a saved prompt. One recipe per prompt: asking again returns the existing one."""
+    body = _json_body()
+    pid = body.get('prompt_id')
+    if not str(pid).isdigit():
+        return jsonify({'error': 'prompt_id is required'}), 400
+    pid = int(pid)
+    conn = get_db()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT id, title, content FROM prompts WHERE id=?', (pid,)).fetchone()
+        if not row:
+            conn.rollback()
+            return jsonify({'error': 'Prompt not found'}), 404
+        items = _recipes_read(conn)
+        for r in items:
+            if r.get('prompt_id') == pid:
+                conn.rollback()
+                return jsonify(r)
+        now = datetime.utcnow().isoformat()
+        rec = {'id': uuid.uuid4().hex[:12], 'prompt_id': pid, 'title': row['title'] or 'Untitled',
+               'snapshot': row['content'] or '', 'ingredients': [], 'created_at': now, 'updated_at': now}
+        items.append(rec)
+        _recipes_write(conn, items)
+        conn.commit()
+        return jsonify(rec), 201
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/recipes/<rid>', methods=['PUT'])
+def recipes_update(rid):
+    """Replace a recipe's ingredients (and refresh its saved copy of the prompt while the prompt still exists)."""
+    body = _json_body()
+    conn = get_db()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        items = _recipes_read(conn)
+        rec = next((r for r in items if r.get('id') == rid), None)
+        if not rec:
+            conn.rollback()
+            return jsonify({'error': 'Recipe not found'}), 404
+        if 'ingredients' in body:
+            rec['ingredients'] = _recipe_clean_ingredients(body.get('ingredients'))
+        row = conn.execute('SELECT title, content FROM prompts WHERE id=?', (rec.get('prompt_id'),)).fetchone()
+        if row:
+            rec['title'] = row['title'] or rec.get('title') or 'Untitled'
+            rec['snapshot'] = row['content'] or ''
+        rec['updated_at'] = datetime.utcnow().isoformat()
+        _recipes_write(conn, items)
+        conn.commit()
+        return jsonify(rec)
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/recipes/<rid>', methods=['DELETE'])
+def recipes_delete(rid):
+    conn = get_db()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        items = _recipes_read(conn)
+        keep = [r for r in items if r.get('id') != rid]
+        _recipes_write(conn, keep)
+        conn.commit()
+        return jsonify({'ok': True, 'removed': len(items) - len(keep)})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        conn.close()
+
+@app.route('/api/prompt-packs', methods=['GET'])
+def get_prompt_packs():
+    """Prompt Pack Builder packs as one JSON string, kept here because WebView localStorage can reset between launches."""
+    try:
+        with get_db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'prompt_packs'").fetchone()
+        return jsonify({'data': row['value'] if row else None})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/prompt-packs', methods=['POST'])
+def set_prompt_packs():
+    """Save the Prompt Pack Builder JSON string whole. It must parse as an object and stay under 8 MB."""
+    data = _json_body().get('data')
+    if not isinstance(data, str) or len(data) > 8 * 1024 * 1024:
+        return jsonify({'error': 'invalid or too large'}), 400
+    try:
+        if not isinstance(json.loads(data), dict):
+            raise ValueError('not an object')
+    except Exception:
+        return jsonify({'error': 'not valid JSON'}), 400
+    try:
+        with get_db() as con:
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", ('prompt_packs', data))
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/context-packs', methods=['GET'])
+def get_context_packs():
+    """Context Pack Builder packs as one JSON string, kept here because WebView localStorage can reset between launches."""
+    try:
+        with get_db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'context_packs'").fetchone()
+        return jsonify({'data': row['value'] if row else None})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/context-packs', methods=['POST'])
+def set_context_packs():
+    """Save the Context Pack Builder JSON string whole. It must parse as an object and stay under 16 MB."""
+    data = _json_body().get('data')
+    if not isinstance(data, str) or len(data) > 16 * 1024 * 1024:
+        return jsonify({'error': 'invalid or too large'}), 400
+    try:
+        if not isinstance(json.loads(data), dict):
+            raise ValueError('not an object')
+    except Exception:
+        return jsonify({'error': 'not valid JSON'}), 400
+    try:
+        with get_db() as con:
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", ('context_packs', data))
         return jsonify({'ok': True})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
